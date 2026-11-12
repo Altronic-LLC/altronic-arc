@@ -510,6 +510,8 @@ src/
 │   ├── coatingChecks.ts          Conformal Coating Checks CRUD, year-scoped on the indexed MeasuredAt — spec figures copied on, admin-gated delete
 │   ├── operationsAlertRecipients.ts Operations Alert Recipients — who each Operations email goes to; admin-managed list, read fresh at send
 │   ├── shopFloor.ts              Shop Floor — SAP open operations, work centers + last load from Fabric (`schedules` / `work_centers` / `vw_board_statuses`), READ-ONLY, paged
+│   ├── shopFloorClaims.ts        SFB Claims (PMO) — the kiosk's operator claims; the lock is two UNIQUE columns. Create / update / test-cleanup delete, refusal signature
+│   ├── shopFloorLockTest.ts      Runs the claim lock test (two creates at once × N rounds) through graphFetch — dev page only
 │   ├── mcns.ts                   MCNs CRUD + the workflow (fresh read, one PATCH per step) + comments (Operations, PMO site) — no delete
 │   ├── mcnRoles.ts               MCN Roles (member / approver / admin) + MCN Distribution Groups (Name <email> lines)
 │   ├── plantLayouts.ts           Plant Layouts — one row per VERSION, the layout as JSON; never writes a Published row or over JSON it can't read
@@ -921,6 +923,7 @@ src/
 │   ├── shopFloor.ts              THE shop floor board rules (pure) — status first-match, late days + bands, next up, board order, counts per work center
 │   ├── plantTime.ts              Plant time (America/New_York) — Fabric's plant-local times with a stray Z → real instants, plant days, formatting
 │   ├── shopFloorKiosk.ts         The kiosk board (pure) — sections, late pill, badge normalising (6 digits), what Start / Finish would say
+│   ├── shopFloorLockTest.ts      The claim lock test's pass rule (pure) — exactly one winner every round, one refusal signature, restart after Finish
 │   ├── harnessPartRequest.ts     A harness part number request — new / retired / already listed, and its email (pure)
 │   ├── mcnFields.ts              MCN columns as DATA — the 10 Requires…/Incorporate lines, $select, scope JSON, people-as-lines
 │   ├── mcnMapper.ts              Graph item ⇄ Mcn; diffed update payload; refuses to write over an unreadable scope
@@ -1304,7 +1307,8 @@ src/
 │   ├── ManualView.tsx            In-app user manual
 │   ├── DevQzPrintTestView.tsx    Dev-only QZ Tray connection/print test harness — never renders in production
 │   ├── DevEmailGroupingTestView.tsx  Dev-only: sends test emails to yourself to check Outlook conversation grouping — never renders in production
-│   └── DevFabricTestView.tsx     Dev-only Fabric GraphQL harness (CORS probe, token claims, run a query) — never renders in production
+│   ├── DevFabricTestView.tsx     Dev-only Fabric GraphQL harness (CORS probe, token claims, run a query) — never renders in production
+│   └── DevShopFloorLockTestView.tsx Dev-only SFB Claims lock test (/dev/shop-floor-lock-test) — can two people start one job? Never in production
 │
 └── styles/
     └── globals.css               Tailwind + CSS variable theme tokens + @page (letter)
@@ -8937,6 +8941,42 @@ Six things that are load-bearing:
   Claims list, the unique-column lock test, then flip that const.
 - **Idle reset**: badge, selection and message clear after a minute untouched
   (`KIOSK_IDLE_RESET_MS`), so nobody acts under the previous badge.
+#### Operator claims — SFB Claims on PMO, and the lock test
+
+Tim, 2026-11-12: the claims list lives on **Altronic_PMO** (handoff D4).
+`scripts/create-shop-floor-lists.ps1` creates **SFB Claims** with the
+contract's columns (§6; the names are also the Fabric pipeline's, so keep them
+stable), `OPEN_JOB_KEY` and `OPEN_BADGE_KEY` **indexed + Enforce unique values
+at creation**, then writes and reads back every column and tries ONE duplicate.
+`VITE_SP_SFB_CLAIMS_LIST_ID` (no default; in `deploy.yml`, `.env.example`).
+
+**The lock test** (handoff Phase 0) is `/dev/shop-floor-lock-test`
+(`DevShopFloorLockTestView`, `npm run dev`, real mode). It goes through ARC's
+OWN path — the browser, `graphFetch`, the signed-in person — because that's
+the path Start will take; a PowerShell race would prove PowerShell. Two tests:
+
+1. **Two people, one job** — each round fires two creates with the SAME
+   `OPEN_JOB_KEY` at once, then frees the winner the way Finish will
+   (`key#id`) and starts the job again.
+2. **One badge, two jobs** — the same `OPEN_BADGE_KEY` on two jobs.
+
+PASS (`summarizeLockRounds`): exactly one winner in every round, ONE distinct
+refusal signature (what the kiosk will recognise as "already started"), every
+restart after Finish succeeds, and no key held twice when the list is read
+back. Rows are tagged `WORK_CENTER = LOCKTEST-<run>` (indexed, so findable —
+Graph refuses a filter on an unindexed column) and deleted at the end.
+FAIL = the plan's fallback, a SQL database. **Not run yet** — record the
+result and the refusal signature here when it is.
+
+`deleteSfbClaimItem` exists for the test's cleanup only: a real claim is the
+record of who worked a job — closed, never deleted.
+
+**Permissions**: the plan's "lists editable only by ARC's service identity"
+doesn't fit ARC — it writes as each signed-in person, so operators (or the
+kiosk account) need Contribute on the list, and anyone with that can edit a
+claim in SharePoint. A tamper-proof claim needs a backend; decide before the
+pilot, don't assume it.
+
 - Check it by eye at the real size: `SHOT_WIDTH=1920 SHOT_HEIGHT=1080 node
   scripts/screenshot-page.mjs … '[data-testid="shop-floor-kiosk"]' out.png`
   (`SHOT_HEIGHT` was added for this).

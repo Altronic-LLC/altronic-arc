@@ -1,0 +1,207 @@
+<#
+.SYNOPSIS
+    Creates the Shop Floor board's "SFB Claims" list on Altronic_PMO
+    (Operations). Idempotent; -WhatIf reports only.
+
+.DESCRIPTION
+    One row per job an operator starts at a work center kiosk. The handoff's
+    APP_CONTRACT §6 is the spec; the column names are the contract with ARC
+    AND with the Fabric pipeline that will copy this list into the warehouse,
+    so keep them stable once created.
+
+      SFB Claims   Title (shown "Claim" - "<order> · <op> · <badge>", set by ARC),
+                   ORDER_OP_KEY (indexed), ORDER_NO, OPERATION,
+                   WORK_CENTER (indexed), BADGE_ID, EMPLOYEE_NAME, DEVICE_ID,
+                   FINISHED_UTC (indexed), FINISH_REASON (choice: finished /
+                   switched / stale / released), CLOSED_BY,
+                   OPEN_JOB_KEY (UNIQUE, indexed), OPEN_BADGE_KEY (UNIQUE, indexed)
+                   STARTED_UTC is the item's own Created (server time).
+
+    THE LOCK: SharePoint refuses a second item carrying a value already held
+    in an "Enforce unique values" column. So:
+
+      Start   creates a row with OPEN_JOB_KEY = ORDER_OP_KEY and
+              OPEN_BADGE_KEY = BADGE_ID. A second Start on the same job (or by
+              the same badge) is refused by SharePoint itself.
+      Finish  PATCHes OPEN_JOB_KEY to ORDER_OP_KEY#<item id> (and the badge
+              key the same way) - still unique, and the job is free again.
+
+    Unique columns must be INDEXED, and both are set here at creation, while
+    the list is empty (SharePoint can't add the constraint once duplicates
+    exist).
+
+    After creating, this script writes and reads back every column with a
+    throwaway row, then tries ONE duplicate create and prints what SharePoint
+    answers. That single try is NOT the lock test - two creates at the same
+    moment are. Run the dev page for that:
+
+        npm run dev  ->  http://localhost:5173/dev/shop-floor-lock-test
+
+    RUN IN YOUR OWN TERMINAL - the sign-in is interactive.
+
+.EXAMPLE
+    .\create-shop-floor-lists.ps1 -WhatIf
+    .\create-shop-floor-lists.ps1
+#>
+
+[CmdletBinding()]
+param(
+    [switch]$WhatIf,
+    [switch]$DeviceCode
+)
+
+$ErrorActionPreference = "Stop"
+Import-Module Microsoft.Graph.Authentication
+
+$siteId = "coopermachineryservices.sharepoint.com,915a6183-2b71-4dfd-a8b9-181126dfbe78,3eb6cb9c-6535-4c69-a8d7-e90b2f90a9eb"
+$graph = "https://graph.microsoft.com/v1.0/sites/$siteId"
+$CLAIMS_NAME = "SFB Claims"
+
+$text = @{ maxLength = 255 }
+
+$claimColumns = @(
+    @{ name = "ORDER_OP_KEY"; displayName = "ORDER_OP_KEY"; text = $text; indexed = $true
+       description = "SAP order + internal op counter, from Fabric shopfloor.schedule. Opaque - never parsed." },
+    @{ name = "ORDER_NO"; displayName = "ORDER_NO"; text = $text },
+    @{ name = "OPERATION"; displayName = "OPERATION"; text = $text },
+    @{ name = "WORK_CENTER"; displayName = "WORK_CENTER"; text = $text; indexed = $true },
+    @{ name = "BADGE_ID"; displayName = "BADGE_ID"; text = $text
+       description = "The operator's employee number (badge), six digits." },
+    @{ name = "EMPLOYEE_NAME"; displayName = "EMPLOYEE_NAME"; text = $text },
+    @{ name = "DEVICE_ID"; displayName = "DEVICE_ID"; text = $text },
+    @{ name = "FINISHED_UTC"; displayName = "FINISHED_UTC"; indexed = $true
+       dateTime = @{ format = "dateTime"; displayAs = "standard" }
+       description = "Blank while the job is running." },
+    @{ name = "FINISH_REASON"; displayName = "FINISH_REASON"
+       choice = @{ allowTextEntry = $false; displayAs = "dropDownMenu"; choices = @("finished", "switched", "stale", "released") } },
+    @{ name = "CLOSED_BY"; displayName = "CLOSED_BY"; text = $text
+       description = "Badge of whoever closed it, when not the operator (a supervisor release)." },
+    @{ name = "OPEN_JOB_KEY"; displayName = "OPEN_JOB_KEY"; text = $text; indexed = $true; enforceUniqueValues = $true
+       description = "THE LOCK. = ORDER_OP_KEY while running; ORDER_OP_KEY#<id> once closed." },
+    @{ name = "OPEN_BADGE_KEY"; displayName = "OPEN_BADGE_KEY"; text = $text; indexed = $true; enforceUniqueValues = $true
+       description = "One job per operator. = BADGE_ID while running; BADGE_ID#<id> once closed." }
+)
+
+# --- auth -------------------------------------------------------------------
+$ctx = Get-MgContext
+if (-not $ctx -or $ctx.Scopes -notcontains "Sites.Manage.All") {
+    Write-Host "Signing in for write access (Sites.Manage.All)..." -ForegroundColor Cyan
+    if ($DeviceCode) { Connect-MgGraph -Scopes "Sites.Manage.All" -UseDeviceCode -NoWelcome }
+    else             { Connect-MgGraph -Scopes "Sites.Manage.All" -NoWelcome }
+}
+if ($WhatIf) { Write-Host "`n*** -WhatIf: nothing will be changed ***" -ForegroundColor Magenta }
+
+# --- find the list (paged: an unpaged call silently returns a subset) --------
+$found = @{}
+$uri = "$graph/lists?`$select=id,displayName&`$top=200"
+while ($uri) {
+    $page = Invoke-MgGraphRequest -Method GET -Uri $uri
+    foreach ($l in $page.value) { $found[$l.displayName] = $l.id }
+    $uri = $page["@odata.nextLink"]
+}
+
+Write-Host "`n=== $CLAIMS_NAME ===" -ForegroundColor Cyan
+$claimsId = $found[$CLAIMS_NAME]
+if ($claimsId) {
+    Write-Host "  EXISTS  $CLAIMS_NAME ($claimsId)" -ForegroundColor Yellow
+} elseif ($WhatIf) {
+    Write-Host "  WOULD CREATE  $CLAIMS_NAME with $($claimColumns.Count) columns" -ForegroundColor Cyan
+} else {
+    Write-Host "  CREATE  $CLAIMS_NAME..." -ForegroundColor Green
+    $body = @{ displayName = $CLAIMS_NAME; list = @{ template = "genericList" } } | ConvertTo-Json -Depth 4
+    $claimsId = (Invoke-MgGraphRequest -Method POST -Uri "$graph/lists" -Body $body -ContentType "application/json")["id"]
+}
+
+if ($claimsId) {
+    $have = (Invoke-MgGraphRequest -Method GET -Uri "$graph/lists/$claimsId/columns").value
+    foreach ($c in $claimColumns) {
+        $existing = $have | Where-Object { $_["name"] -eq $c.name }
+        if (-not $existing) {
+            if ($WhatIf) { Write-Host "    WOULD ADD  $($c.name)" -ForegroundColor Cyan; continue }
+            Invoke-MgGraphRequest -Method POST -Uri "$graph/lists/$claimsId/columns" `
+                -Body ($c | ConvertTo-Json -Depth 6) -ContentType "application/json" | Out-Null
+            Write-Host "    added      $($c.name)" -ForegroundColor Green
+            continue
+        }
+        # An existing column missing its index or its unique constraint is fixed
+        # here - the lock does nothing without them.
+        $patch = @{}
+        if ($c.indexed -and -not $existing["indexed"]) { $patch.indexed = $true }
+        if ($c.enforceUniqueValues -and -not $existing["enforceUniqueValues"]) { $patch.enforceUniqueValues = $true }
+        if ($patch.Count -gt 0) {
+            if ($WhatIf) { Write-Host "    WOULD SET  $($c.name): $($patch.Keys -join ', ')" -ForegroundColor Cyan; continue }
+            Invoke-MgGraphRequest -Method PATCH -Uri "$graph/lists/$claimsId/columns/$($existing["id"])" `
+                -Body ($patch | ConvertTo-Json) -ContentType "application/json" | Out-Null
+            Write-Host "    set        $($c.name): $($patch.Keys -join ', ')" -ForegroundColor Green
+        }
+    }
+
+    # Title: app-set, so nobody types it.
+    $title = (Invoke-MgGraphRequest -Method GET -Uri "$graph/lists/$claimsId/columns").value |
+        Where-Object { $_["name"] -eq "Title" }
+    if (-not $WhatIf) {
+        Invoke-MgGraphRequest -Method PATCH -Uri "$graph/lists/$claimsId/columns/$($title["id"])" `
+            -Body (@{ displayName = "Claim"; required = $false } | ConvertTo-Json) -ContentType "application/json" | Out-Null
+        Write-Host "    Title shown as 'Claim'" -ForegroundColor Green
+    }
+
+    # --- confirm the two lock columns really are unique + indexed ------------
+    $cols = (Invoke-MgGraphRequest -Method GET -Uri "$graph/lists/$claimsId/columns").value
+    foreach ($n in @("OPEN_JOB_KEY", "OPEN_BADGE_KEY")) {
+        $col = $cols | Where-Object { $_["name"] -eq $n }
+        if (-not $col) { if (-not $WhatIf) { Write-Host "  $n is MISSING" -ForegroundColor Red }; continue }
+        $ok = $col["indexed"] -and $col["enforceUniqueValues"]
+        $colour = if ($ok) { "Green" } else { "Red" }
+        Write-Host ("  {0}: indexed={1} enforceUniqueValues={2}" -f $n, $col["indexed"], $col["enforceUniqueValues"]) -ForegroundColor $colour
+    }
+}
+
+# --- write and read back every column, then ONE duplicate try ----------------
+if (-not $WhatIf -and $claimsId) {
+    Write-Host "`n=== Write/read-back check ===" -ForegroundColor Cyan
+    $key = "VERIFY-" + [guid]::NewGuid().ToString("N").Substring(0, 8)
+    $fields = @{
+        Title = "VERIFY"; ORDER_OP_KEY = $key; ORDER_NO = "0"; OPERATION = "0000"; WORK_CENTER = "VERIFY"
+        BADGE_ID = "000000"; EMPLOYEE_NAME = "verify"; DEVICE_ID = "verify"; FINISH_REASON = "released"
+        CLOSED_BY = "000000"; OPEN_JOB_KEY = $key; OPEN_BADGE_KEY = "$key-BADGE"
+    }
+    $row = Invoke-MgGraphRequest -Method POST -Uri "$graph/lists/$claimsId/items" -ContentType "application/json" `
+        -Body (@{ fields = $fields } | ConvertTo-Json -Depth 4)
+    Invoke-MgGraphRequest -Method PATCH -Uri "$graph/lists/$claimsId/items/$($row.id)/fields" -ContentType "application/json" `
+        -Body (@{ FINISHED_UTC = "2026-01-15T14:30:00Z" } | ConvertTo-Json) | Out-Null
+    $back = Invoke-MgGraphRequest -Method GET -Uri "$graph/lists/$claimsId/items/$($row.id)?`$expand=fields"
+    $bad = @()
+    foreach ($k in $fields.Keys) {
+        if ("$($back.fields[$k])" -ne "$($fields[$k])") { $bad += "$k = '$($back.fields[$k])' (wrote '$($fields[$k])')" }
+    }
+    $fin = $back.fields["FINISHED_UTC"]
+    $finIso = if ($fin -is [datetime]) { $fin.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm") } else { "$fin".Substring(0, 16) }
+    if ($finIso -ne "2026-01-15T14:30") { $bad += "FINISHED_UTC = '$fin'" }
+
+    Write-Host "  One duplicate create (same OPEN_JOB_KEY)..." -ForegroundColor Gray
+    $dupe = @{} + $fields
+    $dupe.OPEN_BADGE_KEY = "$key-OTHER"
+    try {
+        $second = Invoke-MgGraphRequest -Method POST -Uri "$graph/lists/$claimsId/items" -ContentType "application/json" `
+            -Body (@{ fields = $dupe } | ConvertTo-Json -Depth 4)
+        $bad += "A DUPLICATE OPEN_JOB_KEY WAS ACCEPTED - the unique constraint isn't working"
+        Invoke-MgGraphRequest -Method DELETE -Uri "$graph/lists/$claimsId/items/$($second.id)" | Out-Null
+    } catch {
+        Write-Host "    refused, as it should be:" -ForegroundColor Green
+        Write-Host "    $($_.Exception.Message)" -ForegroundColor Gray
+        if ($_.ErrorDetails.Message) { Write-Host "    $($_.ErrorDetails.Message)" -ForegroundColor Gray }
+    }
+
+    Invoke-MgGraphRequest -Method DELETE -Uri "$graph/lists/$claimsId/items/$($row.id)" | Out-Null
+    if ($bad) {
+        Write-Host "  These did NOT read back as written - fix before using ARC:" -ForegroundColor Red
+        $bad | ForEach-Object { Write-Host "    $_" -ForegroundColor Red }
+    } else {
+        Write-Host "  Every column wrote and read back correctly (test row deleted)." -ForegroundColor Green
+    }
+}
+
+Write-Host "`n=== Next ===" -ForegroundColor Cyan
+if ($claimsId) { Write-Host "  VITE_SP_SFB_CLAIMS_LIST_ID = $claimsId" -ForegroundColor Green }
+Write-Host "  Put it in .env.local, restart npm run dev, then run the lock test at" -ForegroundColor Gray
+Write-Host "  http://localhost:5173/dev/shop-floor-lock-test (needs VITE_USE_MOCK=false)." -ForegroundColor Gray

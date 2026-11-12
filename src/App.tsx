@@ -442,6 +442,11 @@ const PrintPanelQcIssueView = lazy(() =>
 const DevQzPrintTestView = lazy(() =>
   import("@/views/DevQzPrintTestView").then((m) => ({ default: m.DevQzPrintTestView })),
 );
+// Dev-only Shop Floor claim lock test (two people can't start one job) — same
+// `import.meta.env.DEV` guard on its <Route> below.
+const DevShopFloorLockTestView = lazy(() =>
+  import("@/views/DevShopFloorLockTestView").then((m) => ({ default: m.DevShopFloorLockTestView })),
+);
 // Dev-only Outlook conversation-grouping test (BusinessIT#7) — same
 // `import.meta.env.DEV` guard on its <Route> below.
 const DevEmailGroupingTestView = lazy(() =>
@@ -1601,6 +1606,16 @@ export function App() {
                 element={
                   <Suspense fallback={<LoadingTasks noun="the QZ print test page" />}>
                     <DevQzPrintTestView />
+                  </Suspense>
+                }
+              />
+            )}
+            {import.meta.env.DEV && (
+              <Route
+                path="/dev/shop-floor-lock-test"
+                element={
+                  <Suspense fallback={<LoadingTasks noun="the lock test page" />}>
+                    <DevShopFloorLockTestView />
                   </Suspense>
                 }
               />

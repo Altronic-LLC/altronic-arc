@@ -936,6 +936,14 @@ export const SP_COATING_SPECS_LIST_ID = import.meta.env.VITE_SP_COATING_SPECS_LI
 export const SP_COATING_CHECKS_LIST_ID = import.meta.env.VITE_SP_COATING_CHECKS_LIST_ID || "";
 
 /**
+ * "SFB Claims" (Altronic_PMO) — the Shop Floor kiosk's operator claims: one
+ * row per job started, the lock held by the UNIQUE OPEN_JOB_KEY / OPEN_BADGE_KEY
+ * columns. Created by scripts/create-shop-floor-lists.ps1. No default: unset
+ * means Start / Finish stay off.
+ */
+export const SP_SFB_CLAIMS_LIST_ID = import.meta.env.VITE_SP_SFB_CLAIMS_LIST_ID || "";
+
+/**
  * "Operations Alert Recipients" — who the Operations department's emails go
  * to (an out-of-spec coating check), one row per person per alert. ARC admins
  * manage it at /operations/alert-recipients, no redeploy. Unset = nobody is
