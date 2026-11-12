@@ -8965,6 +8965,11 @@ Six things that are load-bearing:
   the whole table — it's personal data, and the whole read took 9 s. The
   scanned text is trimmed and a short run of digits padded back to six
   (`normalizeBadge`). Mock badges are invented (900101, 900102, 000103).
+- **FOB = the same input** (Tim, 2026-11-12): most fobs carry the badge
+  number and the reader types it like a barcode scanner, so nothing is built
+  for it. To check on a kiosk: a reader sending MORE than six digits is
+  refused by `normalizeBadge`. People whose fob differs will get a fob column
+  on the Fabric employee table; the lookup then tries badge, then fob.
 - **Start / Finish record to SFB Claims** (below). `boardActionProblem` asks
   first: a job, a badge, a recognised badge, a startable job — and for Finish,
   a BOARD claim (a SAP partial is finished in SAP) held by THIS badge ("Only
