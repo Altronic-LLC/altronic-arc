@@ -91,6 +91,53 @@ async function readAll<T>(
   throw new Error(`The shop floor ${table} table ran past ${MAX_PAGES * PAGE_SIZE} rows — not reading a partial table.`);
 }
 
+/**
+ * The order's BASIC finish (AFKO.GLTRP) — the date planners set and Ops calls
+ * "due". The warehouse has only ORDER_DUE_DATE today, which is GLTRS, the
+ * SCHEDULED finish SAP calculates (02_rpt_vw_shopfloor_schedule.sql). So the
+ * schedule reads ASK for this column and, when Fabric answers that the field
+ * doesn't exist, read without it and remember that for the session — the
+ * MRB Watchers arrangement. The day Fabric adds the column, "late" moves to
+ * the basic finish with no change here (toShopFloorOp prefers it).
+ */
+export const ORDER_BASIC_FINISH_FIELD = "ORDER_BASIC_FINISH";
+let basicFinishAvailable: boolean | null = null;
+
+/** Tests: forget what was learned about ORDER_BASIC_FINISH. */
+export function __resetShopFloorFieldProbe(): void {
+  basicFinishAvailable = null;
+}
+
+/** Which date "late" is measured against right now, for the screens to say. */
+export function orderDueDateSource(): "basic finish" | "scheduled finish" | null {
+  return basicFinishAvailable === null ? null : basicFinishAvailable ? "basic finish" : "scheduled finish";
+}
+
+function namesUnknownField(err: unknown, field: string): boolean {
+  return (
+    err instanceof FabricRequestError &&
+    err.cause === "graphql" &&
+    JSON.stringify(err.detail.errors ?? err.message).includes(field)
+  );
+}
+
+async function readSchedule(
+  fields: readonly string[],
+  opts?: Parameters<typeof readAll>[2],
+): Promise<ShopFloorScheduleRow[]> {
+  if (basicFinishAvailable !== false) {
+    try {
+      const rows = await readAll<ShopFloorScheduleRow>(SHOP_FLOOR_SCHEDULE_TABLE, [...fields, ORDER_BASIC_FINISH_FIELD], opts);
+      basicFinishAvailable = true;
+      return rows;
+    } catch (err) {
+      if (!namesUnknownField(err, ORDER_BASIC_FINISH_FIELD)) throw err;
+      basicFinishAvailable = false;
+    }
+  }
+  return readAll<ShopFloorScheduleRow>(SHOP_FLOOR_SCHEDULE_TABLE, fields, opts);
+}
+
 /** The last good SAP load — what "Schedule from SAP at 2:30 PM" reads. */
 export async function getShopFloorBoardStatus(): Promise<ShopFloorBoardStatus> {
   if (!SHOP_FLOOR_LIVE) return mockDelay(toShopFloorBoardStatus(buildMockShopFloorStatus()));
@@ -110,7 +157,7 @@ export async function listShopFloorWorkCenters(): Promise<ShopFloorWorkCenter[]>
 /** EVERY open operation, lean columns — the plant-wide overview. */
 export async function listShopFloorSchedule(): Promise<ShopFloorOp[]> {
   if (!SHOP_FLOOR_LIVE) return mockDelay(buildMockShopFloorSchedule().map(toShopFloorOp));
-  const rows = await readAll<ShopFloorScheduleRow>(SHOP_FLOOR_SCHEDULE_TABLE, SHOP_FLOOR_OVERVIEW_FIELDS);
+  const rows = await readSchedule(SHOP_FLOOR_OVERVIEW_FIELDS);
   return rows.map(toShopFloorOp);
 }
 
@@ -123,7 +170,7 @@ export async function listShopFloorWorkCenterOps(workCenter: string): Promise<Sh
         .map(toShopFloorOp),
     );
   }
-  const rows = await readAll<ShopFloorScheduleRow>(SHOP_FLOOR_SCHEDULE_TABLE, SHOP_FLOOR_DETAIL_FIELDS, {
+  const rows = await readSchedule(SHOP_FLOOR_DETAIL_FIELDS, {
     varDefs: "$wc: String!",
     filterArg: "filter: { WORK_CENTER: { eq: $wc } }",
     variables: { wc: workCenter },

@@ -14,15 +14,14 @@ import { useIsPhone } from "@/hooks/useIsPhone";
 import { DetailTopBar } from "@/components/DetailTopBar";
 import { LoadingTasks } from "@/components/LoadingTasks";
 import { SortableHeader } from "@/components/SortableTableHeader";
-import { LateChip, SapLoadStamp, ShopFloorCountTiles, ShopFloorStatusChip } from "@/components/shopFloorAtoms";
+import { SapLoadStamp, ShopFloorCountTiles, ShopFloorStatusChip, TimingChip } from "@/components/shopFloorAtoms";
 import { formatPlantWhen } from "@/lib/plantTime";
 import {
   boardRank,
   countOps,
   formatQty,
   isBoardOp,
-  isSapPartial,
-  lateDays,
+  jobTiming,
   nextUp,
   orderOpLabel,
   SHOP_FLOOR_STATUS_LABEL,
@@ -69,13 +68,18 @@ const COLUMNS = (now: Date, claimed: ReadonlySet<string>): SortColumn<ShopFloorO
   },
   {
     key: "late",
-    label: "Late",
+    label: "Late / behind",
     kind: "number",
+    // Filter by kind; sort with every late job (order past due) above every
+    // behind one, most days first on a descending sort.
     value: (o) => {
-      const d = lateDays(o, now, claimed);
-      return d === null ? "" : d <= 0 ? "Today" : d <= 3 ? "1–3 days" : "4+ days";
+      const t = jobTiming(o, now, claimed);
+      return t ? (t.kind === "late" ? "Late" : "Behind") : "";
     },
-    sortValue: (o) => lateDays(o, now, claimed),
+    sortValue: (o) => {
+      const t = jobTiming(o, now, claimed);
+      return t ? (t.kind === "late" ? 100_000 : 0) + t.days : null;
+    },
   },
   { key: "control", label: "Control key", value: (o) => o.controlKey },
   {
@@ -200,7 +204,7 @@ export function ShopFloorWorkCenterView() {
                 </thead>
                 <tbody>
                   {table.rows.map((o) => {
-                    const days = lateDays(o, now, claimed);
+                    const timing = jobTiming(o, now, claimed);
                     return (
                       <tr
                         key={o.key}
@@ -227,7 +231,7 @@ export function ShopFloorWorkCenterView() {
                         <td className="whitespace-nowrap px-3 py-2">
                           {o.schedStart ? formatPlantWhen(o.schedStart, now) : "—"}
                         </td>
-                        <td className="whitespace-nowrap px-3 py-2">{days !== null ? <LateChip days={days} /> : "—"}</td>
+                        <td className="whitespace-nowrap px-3 py-2">{timing ? <TimingChip timing={timing} /> : "—"}</td>
                         <td className="whitespace-nowrap px-3 py-2 font-mono text-[12px]">{o.controlKey || "—"}</td>
                         <td className="whitespace-nowrap px-3 py-2">{o.orderDueDate ?? "—"}</td>
                       </tr>
@@ -249,7 +253,7 @@ function StatusCell({ op, isNext, who }: { op: ShopFloorOp; isNext: boolean; who
   const status = shopFloorStatus(op, claimed);
   return (
     <span className="inline-flex flex-col gap-0.5">
-      <ShopFloorStatusChip status={status} sapPartial={isSapPartial(op, claimed)} />
+      <ShopFloorStatusChip status={status} />
       {who && <span className="text-[11px] font-semibold text-fg">{who}</span>}
       {isNext && <span className="text-[11px] font-semibold text-fg">Next up</span>}
       {status === "waiting" && op.waitingOnOp && (
@@ -262,7 +266,7 @@ function StatusCell({ op, isNext, who }: { op: ShopFloorOp; isNext: boolean; who
   );
 }
 
-/** The job to start next — yellow, or red when it's already late (the mockup). */
+/** The job to start next — yellow, or red when its order is past due (the mockup); a Behind chip when it's only past its op start. */
 function NextUpCard({ op, now }: { op: ShopFloorOp | null; now: Date }) {
   if (!op) {
     return (
@@ -271,8 +275,8 @@ function NextUpCard({ op, now }: { op: ShopFloorOp | null; now: Date }) {
       </div>
     );
   }
-  const days = lateDays(op, now);
-  const late = days !== null;
+  const timing = jobTiming(op, now);
+  const late = timing?.kind === "late";
   return (
     <section
       aria-label="Next up"
@@ -283,7 +287,7 @@ function NextUpCard({ op, now }: { op: ShopFloorOp | null; now: Date }) {
     >
       <div className="flex items-center gap-2">
         <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-fg">Next up</span>
-        {late && <LateChip days={days} />}
+        {timing && <TimingChip timing={timing} />}
       </div>
       <div className="font-display text-xl font-bold text-fg sm:text-2xl">{orderOpLabel(op)}</div>
       <div className="text-sm text-fg">
@@ -301,7 +305,7 @@ function NextUpCard({ op, now }: { op: ShopFloorOp | null; now: Date }) {
 }
 
 function OpCard({ op, now, who }: { op: ShopFloorOp; now: Date; who?: string }) {
-  const days = lateDays(op, now, who !== undefined ? new Set([op.key]) : undefined);
+  const timing = jobTiming(op, now, who !== undefined ? new Set([op.key]) : undefined);
   return (
     <div className={cn("flex flex-col gap-2 rounded-lg border border-border bg-surface p-3", op.stale && "opacity-70")}>
       <div className="flex items-start justify-between gap-2">
@@ -318,7 +322,7 @@ function OpCard({ op, now, who }: { op: ShopFloorOp; now: Date; who?: string }) 
           {formatQty(op.qtyRemaining)} {uomLabel(op.uom)}
         </span>
         {op.schedStart && <span>· {formatPlantWhen(op.schedStart, now)}</span>}
-        {days !== null && <LateChip days={days} />}
+        {timing && <TimingChip timing={timing} />}
       </div>
     </div>
   );

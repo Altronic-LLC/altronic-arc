@@ -13,7 +13,7 @@ import { useSortableTable } from "@/hooks/useSortableTable";
 import { useIsPhone } from "@/hooks/useIsPhone";
 import { LoadingTasks } from "@/components/LoadingTasks";
 import { SortableHeader } from "@/components/SortableTableHeader";
-import { LateChip, SapLoadStamp, ShopFloorCountTiles } from "@/components/shopFloorAtoms";
+import { SapLoadStamp, ShopFloorCountTiles, TimingChip } from "@/components/shopFloorAtoms";
 import { formatPlantWhen } from "@/lib/plantTime";
 import {
   addCounts,
@@ -48,7 +48,8 @@ const COLUMNS = (now: Date): SortColumn<WorkCenterSummary>[] => [
   count("running", "Running"),
   count("queued", "In queue"),
   count("late", "Late"),
-  count("late4plus", "4+ days late"),
+  count("behind", "Behind"),
+  count("sapStarted", "Started in SAP"),
   count("missingParts", "Missing parts"),
   count("waiting", "Waiting"),
   {
@@ -61,7 +62,9 @@ const COLUMNS = (now: Date): SortColumn<WorkCenterSummary>[] => [
     sortValue: (w) => w.nextUp?.schedStart ?? null,
     noFilter: true,
   },
-  count("old", "Old"),
+  // No Old column: the plant-wide count is in the note above the table, and
+  // each work center's page lists its old orders. It pushed the table past
+  // the page at 1300px.
 ];
 
 export function ShopFloorView() {
@@ -140,9 +143,10 @@ export function ShopFloorView() {
         <>
           <ShopFloorCountTiles counts={totals} />
           <p className="text-[11px] text-fg-muted">
-            Running counts jobs started at the work center boards and operations SAP shows as partly confirmed. Jobs
-            finished at a board are hidden until SAP confirms them. Late means a queued job is past its scheduled
-            start.
+            Running means somebody started the job at a work center board. Late means a queued job's order is past
+            its due date; Behind means it's past its scheduled start but the order isn't due yet. Started in SAP is
+            work SAP shows as partly confirmed with nobody on it at a board. Jobs finished at a board are hidden
+            until SAP confirms them.
             {totals.old > 0 &&
               ` ${totals.old.toLocaleString()} operation${totals.old === 1 ? " is" : "s are"} on old orders (scheduled over 90 days ago and never closed) and left out of these counts.`}
           </p>
@@ -187,9 +191,9 @@ export function ShopFloorView() {
                         <dt className="text-fg-muted">Next up</dt>
                         <dd className="text-fg">
                           {orderOpLabel(w.nextUp)}
-                          {w.nextUpLateDays !== null && (
+                          {w.nextUpTiming && (
                             <span className="ml-1">
-                              <LateChip days={w.nextUpLateDays} />
+                              <TimingChip timing={w.nextUpTiming} />
                             </span>
                           )}
                         </dd>
@@ -232,7 +236,8 @@ export function ShopFloorView() {
                       <Num n={w.running} />
                       <Num n={w.queued} />
                       <Num n={w.late} />
-                      <Num n={w.late4plus} />
+                      <Num n={w.behind} />
+                      <Num n={w.sapStarted} />
                       <Num n={w.missingParts} />
                       <Num n={w.waiting} />
                       <td className="whitespace-nowrap px-3 py-2">
@@ -241,16 +246,19 @@ export function ShopFloorView() {
                             <span className="font-medium">
                               {w.nextUp.orderNo} · {w.nextUp.operation}
                             </span>
-                            <span className="inline-flex items-center gap-2 text-[12px] text-fg-muted">
+                            <span className="text-[12px] text-fg-muted">
                               {w.nextUp.schedStart ? formatPlantWhen(w.nextUp.schedStart, now) : "No start date"}
-                              {w.nextUpLateDays !== null && <LateChip days={w.nextUpLateDays} />}
                             </span>
+                            {w.nextUpTiming && (
+                              <span>
+                                <TimingChip timing={w.nextUpTiming} />
+                              </span>
+                            )}
                           </span>
                         ) : (
                           "—"
                         )}
                       </td>
-                      <Num n={w.old} muted />
                     </tr>
                   ))}
                 </tbody>

@@ -18,12 +18,12 @@ import {
 } from "@/hooks/useShopFloor";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { formatPlantDate, formatPlantTime, formatPlantWhen } from "@/lib/plantTime";
-import { formatQty, isLoadStale, lateDays, uomLabel, type ShopFloorOp } from "@/lib/shopFloor";
+import { formatQty, isLoadStale, jobTiming, shopFloorStatus, uomLabel, type ShopFloorOp } from "@/lib/shopFloor";
 import {
   boardActionProblem,
   buildKioskBoard,
   elapsedText,
-  latePillText,
+  timingPill,
   normalizeBadge,
   visibleRunning,
   type BadgeState,
@@ -70,6 +70,8 @@ const C = {
   late: "#B3261E",
   mspt: "#5E5E63",
   waiting: "#1C3F6E",
+  /** Started in SAP, nobody on it at a board — a dimmed running green. */
+  sapStarted: "#2F4A3A",
   message: "#FFD166",
 };
 
@@ -188,6 +190,7 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
     () => [
       ...(board.nextUp ? [board.nextUp] : []),
       ...board.queue,
+      ...board.sapStarted,
       ...board.waiting,
       ...board.missingParts,
       ...board.other,
@@ -302,7 +305,7 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
   }
 
   const stale = status.data ? isLoadStale(status.data, now) : false;
-  const rows = [...board.queue, ...board.waiting, ...board.missingParts, ...board.other];
+  const rows = [...board.queue, ...board.sapStarted, ...board.waiting, ...board.missingParts, ...board.other];
   const shownRows = rows.length > MAX_ROWS ? rows.slice(0, MAX_ROWS - 1) : rows;
   const moreRows = rows.length - shownRows.length;
   const moreText = moreRowsText(rows.slice(shownRows.length));
@@ -409,7 +412,13 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
               ) : (
                 <>
                   {board.nextUp ? (
-                    <NextUp op={board.nextUp} now={now} selected={selectedKey === board.nextUp.key} onSelect={select} />
+                    <NextUp
+                      op={board.nextUp}
+                      now={now}
+                      claimed={claimed}
+                      selected={selectedKey === board.nextUp.key}
+                      onSelect={select}
+                    />
                   ) : (
                     <Notice>No jobs waiting at this work center</Notice>
                   )}
@@ -421,6 +430,7 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
                         op={op}
                         rank={board.queue.includes(op) ? String(i + 2) : "–"}
                         now={now}
+                        claimed={claimed}
                         selected={selectedKey === op.key}
                         onSelect={select}
                       />
@@ -615,15 +625,16 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
 
           {/* Legend ----------------------------------------------------------- */}
           <div style={{ flex: "none", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 22, color: "#C8C8CB" }}>
-            <div style={{ display: "flex", gap: 36, alignItems: "center" }}>
+            <div style={{ display: "flex", gap: 26, alignItems: "center" }}>
               <LegendItem color={C.runningBtn}>Running</LegendItem>
               <LegendItem color={C.next}>Next up</LegendItem>
-              <LegendItem color="#C62828">Late</LegendItem>
+              <LegendItem color="#C62828">Late (order due)</LegendItem>
+              <LegendItem color="transparent" ring={C.next}>
+                Behind
+              </LegendItem>
+              <LegendItem color={C.sapStarted}>Started in SAP</LegendItem>
               <LegendItem color={C.mspt}>Missing parts</LegendItem>
               <LegendItem color={C.waiting}>Waiting</LegendItem>
-              <LegendItem color={C.tile} outline>
-                Queued
-              </LegendItem>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 32 }}>
               <span>Tap a job, scan badge, press Start</span>
@@ -642,15 +653,17 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
 
 /** What the rows that didn't fit are: "3 queued, 1 waiting, 2 missing parts". */
 export function moreRowsText(ops: ShopFloorOp[]): string {
-  const n = { queued: 0, waiting: 0, missing: 0, other: 0 };
+  const n = { queued: 0, sapStarted: 0, waiting: 0, missing: 0, other: 0 };
   for (const o of ops) {
     if (o.missingParts) n.missing++;
     else if (o.waitingOnPrevOp) n.waiting++;
+    else if (o.partiallyConfirmed) n.sapStarted++;
     else if (o.queueSeq === null) n.other++;
     else n.queued++;
   }
   return [
     n.queued && `${n.queued} queued`,
+    n.sapStarted && `${n.sapStarted} started in SAP`,
     n.waiting && `${n.waiting} waiting`,
     n.missing && `${n.missing} missing parts`,
     n.other && `${n.other} not scheduled`,
@@ -701,22 +714,25 @@ function Notice({ children }: { children: ReactNode }) {
 function NextUp({
   op,
   now,
+  claimed,
   selected,
   onSelect,
 }: {
   op: ShopFloorOp;
   now: Date;
+  claimed: ReadonlySet<string>;
   selected: boolean;
   onSelect: (op: ShopFloorOp) => void;
 }) {
-  const days = lateDays(op, now);
-  const late = days !== null;
+  const timing = jobTiming(op, now, claimed);
+  const late = timing?.kind === "late";
+  const days = timing?.days ?? 0;
   return (
     <button
       type="button"
       onClick={() => onSelect(op)}
       aria-pressed={selected}
-      aria-label={`Next up: order ${op.orderNo} op ${op.operation}${late ? ", late" : ""}`}
+      aria-label={`Next up: order ${op.orderNo} op ${op.operation}${late ? ", late" : timing ? ", behind" : ""}`}
       style={{
         display: "flex",
         flexDirection: "column",
@@ -734,11 +750,11 @@ function NextUp({
     >
       <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
         <span style={{ fontSize: 30, fontWeight: 700, letterSpacing: "0.14em" }}>NEXT UP</span>
-        {late && (
+        {timing && (
           <span
             style={{
-              background: "#fff",
-              color: C.late,
+              background: late ? "#fff" : "#1A1300",
+              color: late ? C.late : C.next,
               borderRadius: 999,
               padding: "4px 18px",
               fontSize: 22,
@@ -746,7 +762,11 @@ function NextUp({
               letterSpacing: "0.08em",
             }}
           >
-            {days === 0 ? "LATE" : `LATE · ${days} ${days === 1 ? "DAY" : "DAYS"}`}
+            {late
+              ? `LATE · ORDER DUE ${days} ${days === 1 ? "DAY" : "DAYS"} AGO`
+              : days <= 0
+                ? "BEHIND"
+                : `BEHIND · ${days} ${days === 1 ? "DAY" : "DAYS"}`}
           </span>
         )}
       </div>
@@ -779,28 +799,35 @@ function QueueRow({
   op,
   rank,
   now,
+  claimed,
   selected,
   onSelect,
 }: {
   op: ShopFloorOp;
   rank: string;
   now: Date;
+  claimed: ReadonlySet<string>;
   selected: boolean;
   onSelect: (op: ShopFloorOp) => void;
 }) {
-  const late = latePillText(op, now);
-  const kind = op.missingParts ? "mspt" : op.waitingOnPrevOp ? "waiting" : op.queueSeq === null ? "other" : late ? "late" : "queued";
+  const status = shopFloorStatus(op, claimed);
+  const timing = timingPill(op, now, claimed);
+  const neutral: CSSProperties = { background: C.tile, color: "#E6E6E8", border: `1px solid ${C.lineStrong}` };
   const pill: { text: string; style: CSSProperties } =
-    kind === "mspt"
+    status === "missing-parts"
       ? { text: "Missing parts", style: { fontSize: 19, background: C.mspt, color: "#fff" } }
-      : kind === "waiting"
+      : status === "waiting"
         ? { text: "Waiting", style: { background: C.waiting, color: "#fff" } }
-        : kind === "other"
-          ? { text: "No date", style: { background: C.tile, color: "#E6E6E8", border: `1px solid ${C.lineStrong}` } }
-          : kind === "late"
-            ? { text: late as string, style: { background: C.late, color: "#fff" } }
-            : { text: "Queued", style: { background: C.tile, color: "#E6E6E8", border: `1px solid ${C.lineStrong}` } };
-  const dimmed = kind === "mspt" || kind === "waiting" || kind === "other";
+        : status === "sap-started"
+          ? { text: "Started in SAP", style: { fontSize: 18, background: C.sapStarted, color: "#D5E8DB" } }
+          : status === "other"
+            ? { text: "No date", style: neutral }
+            : timing?.kind === "late"
+              ? { text: timing.text, style: { background: C.late, color: "#fff" } }
+              : timing
+                ? { text: timing.text, style: { background: "transparent", color: "#F5DFA0", border: `2px solid ${C.next}` } }
+                : { text: "Queued", style: neutral };
+  const dimmed = status === "missing-parts" || status === "waiting" || status === "other";
   return (
     <button
       type="button"
@@ -829,7 +856,7 @@ function QueueRow({
       <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
         <span style={{ fontSize: 26, fontWeight: 700 }}>{op.material}</span>
         <span style={{ fontSize: 22, color: C.text2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-          {kind === "waiting" ? `Waits on op ${op.waitingOnOp ?? "—"} · ` : ""}
+          {status === "waiting" ? `Waits on op ${op.waitingOnOp ?? "—"} · ` : ""}
           {op.materialDesc}
         </span>
       </span>
@@ -1075,7 +1102,17 @@ function BigButton({
   );
 }
 
-function LegendItem({ color, outline, children }: { color: string; outline?: boolean; children: ReactNode }) {
+function LegendItem({
+  color,
+  outline,
+  ring,
+  children,
+}: {
+  color: string;
+  outline?: boolean;
+  ring?: string;
+  children: ReactNode;
+}) {
   return (
     <span style={{ display: "inline-flex", alignItems: "center" }}>
       <i
@@ -1086,7 +1123,8 @@ function LegendItem({ color, outline, children }: { color: string; outline?: boo
           borderRadius: 5,
           marginRight: 10,
           background: color,
-          border: outline ? `1px solid ${C.lineStrong}` : undefined,
+          border: ring ? `3px solid ${ring}` : outline ? `1px solid ${C.lineStrong}` : undefined,
+          boxSizing: "border-box",
         }}
       />
       {children}

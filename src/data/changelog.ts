@@ -24,8 +24,10 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-11-12",
     changes: [
       "New under Operations: Shop Floor Management, every work center's open operations from SAP in one place",
-      "See at a glance what's running, what's in the queue, what's late (late today, 1 to 3 days, or 4+ days), what's missing parts and what's waiting on an earlier step, plant-wide and per work center",
-      "Each work center shows its next-up job, red when it's already late, and opens to its whole queue in SAP's order; columns sort and filter from their headers",
+      "See at a glance what's running, what's in the queue, what's late, what's behind, what was started in SAP, what's missing parts and what's waiting on an earlier step, plant-wide and per work center",
+      "Late means the job's order is past its due date (red); Behind means the job is past its scheduled start but the order isn't due yet (amber)",
+      "Running means somebody started the job at a work center board; work SAP shows as partly confirmed with nobody on it is listed as Started in SAP, after the queue",
+      "Each work center shows its next-up job, red when its order is late, and opens to its whole queue in SAP's order; columns sort and filter from their headers",
       "The screen says when SAP's schedule was last loaded and turns amber if that's over an hour old; times are plant time",
       "A full-screen kiosk board for each work center, opened from its page (Open kiosk board): Next up, the queue behind it, what's running, and a badge scan that shows whose badge it is",
       "Tap a job, scan your badge and press Start: the job moves to Running with your name and how long it's been going, on every screen within seconds. Two people can't start the same job",

@@ -1,11 +1,12 @@
 import {
   countOps,
   isBoardOp,
-  lateDays,
+  jobTiming,
   nextUp,
   shopFloorStatus,
   withoutRecentlyFinished,
   type BoardClaim,
+  type JobTiming,
   type ShopFloorCounts,
   type ShopFloorOp,
   type ShopFloorStatus,
@@ -38,6 +39,12 @@ export interface KioskBoard {
   nextUp: ShopFloorOp | null;
   /** The queue after Next up, in SAP's order (rank 2, 3, …). */
   queue: ShopFloorOp[];
+  /**
+   * Partly confirmed in SAP, nobody on it at a board — listed AFTER the queue
+   * (Tim, 2026-11-12) so dozens of stalled jobs can't bury Next up. Scanning
+   * one in with Start makes it Running.
+   */
+  sapStarted: ShopFloorOp[];
   /** Behind an earlier milestone step — "coming next", can't be started. */
   waiting: ShopFloorOp[];
   /** Can't be started: the order is missing parts. */
@@ -107,6 +114,7 @@ export function buildKioskBoard(
     queue: of("queued")
       .filter((o) => o.key !== next?.key)
       .sort((a, b) => (a.queueSeq as number) - (b.queueSeq as number)),
+    sapStarted: of("sap-started").sort(byStart),
     waiting: of("waiting").sort(byStart),
     missingParts: of("missing-parts").sort(byStart),
     other: of("other").sort(byStart),
@@ -114,11 +122,12 @@ export function buildKioskBoard(
   };
 }
 
-/** A late pill's words: "Late" today, else "3 d late". */
-export function latePillText(op: ShopFloorOp, now: Date, claimed?: ReadonlySet<string>): string | null {
-  const days = lateDays(op, now, claimed);
-  if (days === null) return null;
-  return days <= 0 ? "Late" : `${days} d late`;
+/** A queue row's pill: "3 d late" (order past due, red) or "Behind 2 d" (amber). */
+export function timingPill(op: ShopFloorOp, now: Date, claimed?: ReadonlySet<string>): (JobTiming & { text: string }) | null {
+  const t = jobTiming(op, now, claimed);
+  if (!t) return null;
+  if (t.kind === "late") return { ...t, text: `${t.days} d late` };
+  return { ...t, text: t.days <= 0 ? "Behind" : `Behind ${t.days} d` };
 }
 
 /** "1 h 42 m", "38 m" — how long a claim has been running. */
@@ -194,10 +203,13 @@ export function boardActionProblem(
     if (status === "missing-parts") return "This job is missing parts";
     if (status === "waiting") return `This job is waiting on op ${op.waitingOnOp ?? "an earlier step"}`;
     if (status === "other") return "This job isn't in SAP's queue yet";
+    // Queued, or Started in SAP — scanning in takes it over.
     return null;
   }
   if (!claim) {
-    if (op && op.partiallyConfirmed) return "This job was started in SAP, not on the board. Confirm it in SAP";
+    if (op && op.partiallyConfirmed) {
+      return "This job was started in SAP, not on the board. Press Start to take it over, or confirm it in SAP";
+    }
     return "Only a running job can be finished";
   }
   if (claim.badgeId !== badge.number) return `Only ${claim.employeeName || "the operator who started it"} can finish this job`;

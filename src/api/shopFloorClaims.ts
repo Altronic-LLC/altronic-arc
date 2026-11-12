@@ -133,34 +133,43 @@ interface MockRow {
 let mockRows: MockRow[] | null = null;
 let mockNextId = 1;
 
+/** An open demo claim — invented people and badges (data/shopFloorMockData's orders). */
+function seedClaim(order: string, op: string, wc: string, badge: string, name: string, minutesAgo: number): MockRow {
+  const key = `00${order}-0000${op}`;
+  return {
+    id: mockNextId++,
+    created: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+    fields: {
+      Title: `${order} · ${op} · ${badge}`,
+      ORDER_OP_KEY: key,
+      ORDER_NO: order,
+      OPERATION: op,
+      WORK_CENTER: wc,
+      BADGE_ID: badge,
+      EMPLOYEE_NAME: name,
+      DEVICE_ID: "demo",
+      OPEN_JOB_KEY: key,
+      OPEN_BADGE_KEY: badge,
+      CLAIM_STATE: "open",
+    },
+  };
+}
+
 function mockStore(): MockRow[] {
   if (!mockRows) {
-    // One operator already on a job at SMT LINE 1 (invented — data/shopFloorMockData).
-    const created = new Date(Date.now() - 38 * 60_000).toISOString();
     mockRows = [
-      {
-        id: mockNextId++,
-        created,
-        fields: {
-          Title: "1009100106 · 0020 · 900102",
-          ORDER_OP_KEY: "001009100106-00000020",
-          ORDER_NO: "1009100106",
-          OPERATION: "0020",
-          WORK_CENTER: "90100001",
-          BADGE_ID: "900102",
-          EMPLOYEE_NAME: "M. Lopez",
-          DEVICE_ID: "demo",
-          OPEN_JOB_KEY: "001009100106-00000020",
-          OPEN_BADGE_KEY: "900102",
-          CLAIM_STATE: "open",
-        },
-      },
+      // SMT LINE 1: one operator on a job.
+      seedClaim("1009100106", "0020", "90100001", "900102", "M. Lopez", 38),
+      // HAND ASSEMBLY: three — more than the kiosk's two running cards.
+      seedClaim("1009100501", "0010", "90500001", "900104", "A. Brown", 170),
+      seedClaim("1009100502", "0010", "90500001", "900105", "K. Nguyen", 95),
+      seedClaim("1009100503", "0010", "90500001", "900106", "T. Ward", 20),
     ];
   }
   return mockRows;
 }
 
-/** Tests: back to the one seeded claim. */
+/** Tests: back to the seeded claims. */
 export function __resetSfbClaimsMock(): void {
   mockRows = null;
   mockNextId = 1;

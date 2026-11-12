@@ -8876,16 +8876,36 @@ Six things that are load-bearing:
 - **The rules are the contract's §4, in `lib/shopFloor.ts` and nowhere else**
   — the kiosk must reuse them, not copy them. Hidden: `IS_NON_WORK`,
   `IS_QTY_COMPLETE`. Old (`IS_STALE`) ops are left out of every count and
-  shown only behind a checkbox. Status, first match wins: Running (a claim, or
-  `IS_PARTIALLY_CONFIRMED` = "SAP partial") → Missing parts → Waiting
-  (`IS_WAITING_ON_PREV_OP`) → Queued (`SAP_QUEUE_SEQ` set) → other. Next up =
-  lowest `SAP_QUEUE_SEQ` with no claim. ARC never re-derives the milestone
-  (ZP03) logic — Fabric already did.
-- **Late is live, only for QUEUED jobs**: scheduled start passed, from the
-  clock, never `DAYS_PAST_SCHED_START` (that's as of the load). Shown in bands
-  (late today / 1–3 d / 4+ d) because most of the live queue is late (pilot
-  44120001: ~100 of 130). "At risk" is NOT built — it waits on engineering
-  confirming the standard-time slots.
+  shown only behind a checkbox. Status, first match wins: Running (an open
+  board claim — ONLY) → Missing parts → Waiting (`IS_WAITING_ON_PREV_OP`) →
+  **Started in SAP** (`IS_PARTIALLY_CONFIRMED`, no claim) → Queued
+  (`SAP_QUEUE_SEQ` set) → other. Next up = lowest `SAP_QUEUE_SEQ` with no
+  claim. ARC never re-derives the milestone (ZP03) logic — Fabric already did.
+- **Running is a badge scan only** (Tim, 2026-11-12). PCNF says somebody
+  confirmed SOME quantity at some point: live, 392 PCNF ops were counted as
+  running, 390 of them weeks past their start, 47 on one work center. They're
+  "Started in SAP" now — their own count, listed AFTER the queue on the kiosk
+  (86 at one work center would bury Next up), never late, and Start is allowed
+  on one (scanning in takes it over). The confirmation date (AFRU ENTERED_AT)
+  could later split "active in SAP" from idle; AFRU isn't mirrored yet.
+- **Late is the ORDER's due date** (Tim, 2026-11-12), red; **Behind** is the
+  op's scheduled start passed but the order not due yet, amber (`jobTiming`).
+  Queued jobs only, live from the clock (never `DAYS_PAST_SCHED_START`). Late
+  days count from the due date (1–3 / 4+ bands — "due today" isn't late).
+  The op start still sets the queue ORDER. Measured live that day: op start
+  → 3,097 of 3,908 queued late (2,436 4+ days); order due date → 2,040
+  (pilot 44120001: 105 → 25). Op finish instead of start changed nothing, and
+  tightening the 90-day "old" cutoff mostly hid real backlog — both rejected.
+  "At risk" is NOT built — it waits on engineering confirming the
+  standard-time slots.
+- **Which due date: basic finish (GLTRP) when Fabric has it.** The warehouse's
+  `ORDER_DUE_DATE` is **GLTRS**, the scheduled finish SAP calculates (line 154
+  of `02_rpt_vw_shopfloor_schedule.sql`), not the planners' basic finish. The
+  schedule reads ask for `ORDER_BASIC_FINISH` and, on Fabric's "field does
+  not exist", read without it and remember for the session
+  (`api/shopFloor.ts`, the MRB Watchers arrangement); `toShopFloorOp` prefers
+  it. So adding the column in Fabric switches "late" over with no ARC change.
+  Confirm with Ops that basic finish is the date they mean by "due".
 - **The schedule is re-read only when SAP reloads**: the status view is asked
   when a load is due (`nextLoadCheckMs`: 30 min after the last load + 30 s,
   then every minute until it lands; never asleep more than 5 min), and the
@@ -8920,8 +8940,10 @@ Six things that are load-bearing:
   settles the handoff's "how does Manrope reach the kiosk PCs". The global h1
   rule sets ARC's display font, so the board's h1 sets `fontFamily` itself.
   The wordmark is the official `brand/Wordmark`.
-- **Room for 4 queue rows + a summary row** ("+ 6 more: 3 queued, 1 waiting,
-  2 missing parts") and **always 2 running cards** (Tim, 2026-11-12 — a
+- **Room for 5 rows, or 4 + a summary row** ("+ 6 more: 3 queued, 1 started
+  in SAP, 1 waiting, 2 missing parts"), in order: the queue, Started in SAP,
+  waiting, missing parts, unscheduled. Late pills are red, Behind ones an
+  amber OUTLINE (yellow is Next up's colour) and **always 2 running cards** (Tim, 2026-11-12 — a
   work center can have 10 running). Past two, "+ N more running · tap to see
   all" opens a list of every running job, drawn on the stage; picking one
   selects it for Finish, and `visibleRunning` puts a picked hidden job in the

@@ -18,7 +18,9 @@ vi.mock("./config", async (importOriginal) => {
 
 import { FabricAuthError, FabricRequestError } from "./fabric";
 import {
+  __resetShopFloorFieldProbe,
   describeShopFloorFailure,
+  orderDueDateSource,
   findShopFloorEmployee,
   getShopFloorBoardStatus,
   listShopFloorSchedule,
@@ -28,6 +30,7 @@ import {
 
 beforeEach(() => {
   fabricQuery.mockReset();
+  __resetShopFloorFieldProbe();
 });
 
 const row = (key: string) => ({
@@ -67,6 +70,46 @@ describe("listShopFloorSchedule", () => {
   it("refuses to hand back a partial table when the cursor never ends", async () => {
     fabricQuery.mockResolvedValue({ schedules: { items: [row("x")], endCursor: "again", hasNextPage: true } });
     await expect(listShopFloorSchedule()).rejects.toThrow(/partial table/);
+  });
+});
+
+describe("the order's basic finish (GLTRP), when Fabric has it", () => {
+  const unknownField = new FabricRequestError("GraphQL error", "graphql", {
+    errors: [{ message: "The field `ORDER_BASIC_FINISH` does not exist on the type `schedule`." }],
+  });
+
+  it("asks for it; if Fabric doesn't know it, reads without and stops asking", async () => {
+    fabricQuery
+      .mockRejectedValueOnce(unknownField)
+      .mockResolvedValue({ schedules: { items: [row("a")], endCursor: null, hasNextPage: false } });
+
+    await listShopFloorSchedule();
+    expect(fabricQuery.mock.calls[0][0]).toContain("ORDER_BASIC_FINISH");
+    expect(fabricQuery.mock.calls[1][0]).not.toContain("ORDER_BASIC_FINISH");
+    expect(orderDueDateSource()).toBe("scheduled finish");
+
+    await listShopFloorSchedule();
+    expect(fabricQuery).toHaveBeenCalledTimes(3);
+    expect(fabricQuery.mock.calls[2][0]).not.toContain("ORDER_BASIC_FINISH");
+  });
+
+  it("uses it as the due date once it's there", async () => {
+    fabricQuery.mockResolvedValue({
+      schedules: {
+        items: [{ ...row("a"), ORDER_DUE_DATE: "2026-12-01T00:00:00Z", ORDER_BASIC_FINISH: "2026-11-20T00:00:00Z" }],
+        endCursor: null,
+        hasNextPage: false,
+      },
+    });
+    const [op] = await listShopFloorSchedule();
+    expect(op.orderDueDate).toBe("2026-11-20");
+    expect(orderDueDateSource()).toBe("basic finish");
+  });
+
+  it("any other error is not mistaken for a missing column", async () => {
+    fabricQuery.mockRejectedValueOnce(new FabricRequestError("boom", "http", { status: 500 }));
+    await expect(listShopFloorSchedule()).rejects.toThrow("boom");
+    expect(fabricQuery).toHaveBeenCalledTimes(1);
   });
 });
 

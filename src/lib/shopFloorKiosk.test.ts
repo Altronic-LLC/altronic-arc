@@ -4,7 +4,7 @@ import {
   boardActionProblem,
   buildKioskBoard,
   elapsedText,
-  latePillText,
+  timingPill,
   normalizeBadge,
   visibleRunning,
   type BadgeState,
@@ -23,6 +23,7 @@ function op(over: Partial<ShopFloorScheduleRow> = {}) {
       OPERATION: "0010",
       WORK_CENTER: "90100001",
       SCHED_START: "2026-11-10T16:00:00Z",
+      ORDER_DUE_DATE: "2026-11-20T00:00:00Z",
       IS_MISSING_PARTS: 0,
       IS_PARTIALLY_CONFIRMED: 0,
       IS_STALE: 0,
@@ -56,15 +57,17 @@ describe("buildKioskBoard", () => {
     const q3 = op({ SAP_QUEUE_SEQ: 3 });
     const q1 = op({ SAP_QUEUE_SEQ: 1 });
     const q2 = op({ SAP_QUEUE_SEQ: 2 });
-    const run = op({ IS_PARTIALLY_CONFIRMED: 1, SAP_QUEUE_SEQ: null });
+    const sap = op({ IS_PARTIALLY_CONFIRMED: 1, SAP_QUEUE_SEQ: null });
     const wait = op({ IS_WAITING_ON_PREV_OP: 1, SAP_QUEUE_SEQ: null, WAITING_ON_OP: "0010" });
     const mspt = op({ IS_MISSING_PARTS: 1 });
     const old = op({ IS_STALE: 1, SAP_QUEUE_SEQ: null });
-    const b = buildKioskBoard([q3, q1, q2, run, wait, mspt, old], NOW);
+    const b = buildKioskBoard([q3, q1, q2, sap, wait, mspt, old], NOW);
 
     expect(b.nextUp?.key).toBe(q1.key);
     expect(b.queue.map((o) => o.key)).toEqual([q2.key, q3.key]);
-    expect(b.running.map((e) => [e.key, e.claim])).toEqual([[run.key, null]]);
+    // A SAP partial with nobody on it is Started in SAP — not Running.
+    expect(b.running).toEqual([]);
+    expect(b.sapStarted.map((o) => o.key)).toEqual([sap.key]);
     expect(b.waiting.map((o) => o.key)).toEqual([wait.key]);
     expect(b.missingParts.map((o) => o.key)).toEqual([mspt.key]);
     // Old orders never reach the kiosk, not even in the counts.
@@ -79,7 +82,7 @@ describe("buildKioskBoard", () => {
     expect(b.nextUp?.key).toBe(b2.key);
     expect(b.running).toHaveLength(1);
     expect(b.running[0]).toMatchObject({ key: a.key, op: a, claim: { employeeName: "J. Smith" } });
-    expect(b.counts).toMatchObject({ running: 1, sapPartial: 0, queued: 1 });
+    expect(b.counts).toMatchObject({ running: 1, queued: 1 });
   });
 
   it("keeps a claim whose op SAP has dropped, so it can still be finished", () => {
@@ -98,11 +101,12 @@ describe("buildKioskBoard", () => {
   });
 });
 
-describe("latePillText / elapsedText", () => {
-  it("says Late for today, else the days", () => {
-    expect(latePillText(op({ SCHED_START: "2026-11-10T14:00:00Z" }), NOW)).toBe("Late");
-    expect(latePillText(op({ SCHED_START: "2026-11-07T08:00:00Z" }), NOW)).toBe("3 d late");
-    expect(latePillText(op(), NOW)).toBeNull();
+describe("timingPill / elapsedText", () => {
+  it("red when the order is past due, amber 'Behind' when only the op start has passed", () => {
+    expect(timingPill(op({ ORDER_DUE_DATE: "2026-11-07T00:00:00Z" }), NOW)).toMatchObject({ kind: "late", text: "3 d late" });
+    expect(timingPill(op({ SCHED_START: "2026-11-10T14:00:00Z" }), NOW)).toMatchObject({ kind: "behind", text: "Behind" });
+    expect(timingPill(op({ SCHED_START: "2026-11-07T08:00:00Z" }), NOW)).toMatchObject({ text: "Behind 3 d" });
+    expect(timingPill(op(), NOW)).toBeNull();
   });
 
   it("says how long a job has run", () => {
@@ -136,10 +140,10 @@ describe("boardActionProblem", () => {
     expect(boardActionProblem("start", t(), { kind: "checking", number: "000001" })).toMatch(/Checking/);
   });
 
-  it("Start: only a queued job nobody has", () => {
+  it("Start: a queued job nobody has, or one Started in SAP (scanning in takes it over)", () => {
     expect(boardActionProblem("start", t(), known)).toBeNull();
+    expect(boardActionProblem("start", t(op({ IS_PARTIALLY_CONFIRMED: 1, SAP_QUEUE_SEQ: null })), known)).toBeNull();
     expect(boardActionProblem("start", t(op({ IS_MISSING_PARTS: 1 })), known)).toBe("This job is missing parts");
-    expect(boardActionProblem("start", t(op({ IS_PARTIALLY_CONFIRMED: 1 })), known)).toBe("This job is already running");
     expect(
       boardActionProblem("start", t(op({ IS_WAITING_ON_PREV_OP: 1, SAP_QUEUE_SEQ: null, WAITING_ON_OP: "0020" })), known),
     ).toBe("This job is waiting on op 0020");

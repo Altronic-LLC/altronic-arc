@@ -3,20 +3,24 @@ import {
   boardRank,
   countOps,
   isLoadStale,
+  jobTiming,
   lateBand,
   lateDays,
   minutesSinceLoad,
   nextLoadCheckMs,
   nextUp,
+  recentlyFinishedKeys,
   shopFloorStatus,
   summarizeWorkCenters,
   toShopFloorBoardStatus,
   toShopFloorOp,
+  withoutRecentlyFinished,
   type ShopFloorOp,
   type ShopFloorScheduleRow,
 } from "./shopFloor";
 
-// The board rules (APP_CONTRACT §4). All values invented.
+// The board rules (APP_CONTRACT §4, with Tim's 2026-11-12 changes: Running is
+// a badge scan only, late is the ORDER's due date). All values invented.
 
 // Tue Nov 10 2026, 2:47 PM at the plant (EST).
 const NOW = new Date("2026-11-10T19:47:00Z");
@@ -31,6 +35,7 @@ function op(over: Partial<ShopFloorScheduleRow> = {}): ShopFloorOp {
       OPERATION: "0010",
       WORK_CENTER: "90100001",
       SCHED_START: "2026-11-10T16:00:00Z", // 4 PM plant, later today
+      ORDER_DUE_DATE: "2026-11-20T00:00:00Z", // not due yet
       IS_MISSING_PARTS: 0,
       IS_PARTIALLY_CONFIRMED: 0,
       IS_STALE: 0,
@@ -55,16 +60,34 @@ describe("toShopFloorOp", () => {
     expect(o.partiallyConfirmed).toBe(false);
     expect(o.waitingOnOp).toBeNull();
   });
+
+  it("takes the planner's basic finish as the due date when Fabric has it, else SAP's scheduled finish", () => {
+    expect(op({ ORDER_DUE_DATE: "2026-12-01T00:00:00Z" }).orderDueDate).toBe("2026-12-01");
+    expect(op({ ORDER_DUE_DATE: "2026-12-01T00:00:00Z", ORDER_BASIC_FINISH: "2026-11-20T00:00:00Z" }).orderDueDate).toBe(
+      "2026-11-20",
+    );
+  });
 });
 
 describe("shopFloorStatus — first match wins", () => {
-  it("a claim or a SAP partial confirmation is Running", () => {
-    expect(shopFloorStatus(op({ IS_PARTIALLY_CONFIRMED: 1, IS_MISSING_PARTS: 1 }))).toBe("running");
+  it("Running is a badge scan only", () => {
     const o = op();
     expect(shopFloorStatus(o, new Set([o.key]))).toBe("running");
+    // A claim wins over anything SAP says.
+    const p = op({ IS_PARTIALLY_CONFIRMED: 1, IS_MISSING_PARTS: 1 });
+    expect(shopFloorStatus(p, new Set([p.key]))).toBe("running");
   });
 
-  it("then missing parts, waiting, queued, other", () => {
+  it("a SAP partial confirmation with no claim is Started in SAP — not Running", () => {
+    expect(shopFloorStatus(op({ IS_PARTIALLY_CONFIRMED: 1, SAP_QUEUE_SEQ: null }))).toBe("sap-started");
+  });
+
+  it("missing parts and waiting come before Started in SAP — they're what's stopping it", () => {
+    expect(shopFloorStatus(op({ IS_PARTIALLY_CONFIRMED: 1, IS_MISSING_PARTS: 1 }))).toBe("missing-parts");
+    expect(shopFloorStatus(op({ IS_PARTIALLY_CONFIRMED: 1, IS_WAITING_ON_PREV_OP: 1 }))).toBe("waiting");
+  });
+
+  it("then queued, then other", () => {
     expect(shopFloorStatus(op({ IS_MISSING_PARTS: 1, IS_WAITING_ON_PREV_OP: 1 }))).toBe("missing-parts");
     expect(shopFloorStatus(op({ IS_WAITING_ON_PREV_OP: 1, SAP_QUEUE_SEQ: null }))).toBe("waiting");
     expect(shopFloorStatus(op())).toBe("queued");
@@ -72,29 +95,36 @@ describe("shopFloorStatus — first match wins", () => {
   });
 });
 
-describe("lateDays", () => {
-  it("is null for a queued job not yet due", () => {
-    expect(lateDays(op(), NOW)).toBeNull();
+describe("jobTiming — red Late (order past due) vs amber Behind (op start passed)", () => {
+  it("is nothing for a queued job not yet started and not yet due", () => {
+    expect(jobTiming(op(), NOW)).toBeNull();
   });
 
-  it("is 0 for a job due earlier today", () => {
-    expect(lateDays(op({ SCHED_START: "2026-11-10T14:30:00Z" }), NOW)).toBe(0);
+  it("is Behind when the op start has passed but the order isn't due — 0 = earlier today", () => {
+    expect(jobTiming(op({ SCHED_START: "2026-11-10T14:30:00Z" }), NOW)).toEqual({ kind: "behind", days: 0 });
+    expect(jobTiming(op({ SCHED_START: "2026-11-07T23:00:00Z" }), NOW)).toEqual({ kind: "behind", days: 3 });
   });
 
-  it("counts plant calendar days", () => {
-    expect(lateDays(op({ SCHED_START: "2026-11-07T23:00:00Z" }), NOW)).toBe(3);
-    expect(lateDays(op({ SCHED_START: "2026-10-02T14:36:00Z" }), NOW)).toBe(39);
+  it("is Late when the ORDER's due date has passed, counted from the due date", () => {
+    const o = op({ SCHED_START: "2026-10-02T14:36:00Z", ORDER_DUE_DATE: "2026-11-07T00:00:00Z" });
+    expect(jobTiming(o, NOW)).toEqual({ kind: "late", days: 3 });
+    expect(lateDays(o, NOW)).toBe(3);
   });
 
-  it("is never late when it isn't queued — running, waiting or missing parts", () => {
-    const past = { SCHED_START: "2026-11-01T08:00:00Z" };
-    expect(lateDays(op({ ...past, IS_PARTIALLY_CONFIRMED: 1 }), NOW)).toBeNull();
-    expect(lateDays(op({ ...past, IS_MISSING_PARTS: 1 }), NOW)).toBeNull();
-    expect(lateDays(op({ ...past, IS_WAITING_ON_PREV_OP: 1, SAP_QUEUE_SEQ: null }), NOW)).toBeNull();
+  it("an order due TODAY isn't late yet", () => {
+    expect(jobTiming(op({ ORDER_DUE_DATE: "2026-11-10T00:00:00Z" }), NOW)).toBeNull();
   });
 
-  it("bands: today / 1–3 / 4+", () => {
-    expect(lateBand(0)).toBe("today");
+  it("never applies to a job that isn't queued — running, Started in SAP, waiting or missing parts", () => {
+    const past = { SCHED_START: "2026-11-01T08:00:00Z", ORDER_DUE_DATE: "2026-11-02T00:00:00Z" };
+    const claimed = op(past);
+    expect(jobTiming(claimed, NOW, new Set([claimed.key]))).toBeNull();
+    expect(jobTiming(op({ ...past, IS_PARTIALLY_CONFIRMED: 1, SAP_QUEUE_SEQ: null }), NOW)).toBeNull();
+    expect(jobTiming(op({ ...past, IS_MISSING_PARTS: 1 }), NOW)).toBeNull();
+    expect(jobTiming(op({ ...past, IS_WAITING_ON_PREV_OP: 1, SAP_QUEUE_SEQ: null }), NOW)).toBeNull();
+  });
+
+  it("bands late days: 1–3 / 4+", () => {
     expect(lateBand(1)).toBe("1-3");
     expect(lateBand(3)).toBe("1-3");
     expect(lateBand(4)).toBe("4+");
@@ -121,43 +151,57 @@ describe("nextUp", () => {
 });
 
 describe("countOps", () => {
-  it("counts each status, the late bands, and old ops apart from everything else", () => {
+  it("counts each status, late (by order) and behind (by op start), and old ops apart", () => {
+    const claimedOp = op();
     const c = countOps(
       [
-        op({ IS_PARTIALLY_CONFIRMED: 1 }),
-        op(), // queued, not late
-        op({ SCHED_START: "2026-11-10T14:30:00Z" }), // late today
-        op({ SCHED_START: "2026-11-08T08:00:00Z" }), // 2 days
-        op({ SCHED_START: "2026-10-02T08:00:00Z" }), // 39 days
+        claimedOp, // running (a claim)
+        op({ IS_PARTIALLY_CONFIRMED: 1, SAP_QUEUE_SEQ: null }), // started in SAP
+        op(), // queued, nothing wrong
+        op({ SCHED_START: "2026-11-10T14:30:00Z" }), // behind
+        op({ SCHED_START: "2026-11-01T08:00:00Z", ORDER_DUE_DATE: "2026-11-08T00:00:00Z" }), // late 2 days
+        op({ SCHED_START: "2026-10-02T08:00:00Z", ORDER_DUE_DATE: "2026-10-20T00:00:00Z" }), // late 21 days
         op({ IS_MISSING_PARTS: 1 }),
         op({ IS_WAITING_ON_PREV_OP: 1, SAP_QUEUE_SEQ: null }),
         op({ SAP_QUEUE_SEQ: null }),
-        op({ IS_STALE: 1, IS_PARTIALLY_CONFIRMED: 1 }), // old wins over running
+        op({ IS_STALE: 1, IS_PARTIALLY_CONFIRMED: 1 }), // old wins
         op({ IS_NON_WORK: 1 }), // never counted
         op({ IS_QTY_COMPLETE: 1 }), // never counted
       ],
       NOW,
+      new Set([claimedOp.key]),
     );
     expect(c).toEqual({
       running: 1,
-      sapPartial: 1,
       queued: 4,
-      late: 3,
-      lateToday: 1,
+      late: 2,
       late1to3: 1,
       late4plus: 1,
+      behind: 1,
+      sapStarted: 1,
       missingParts: 1,
       waiting: 1,
       other: 1,
       old: 1,
     });
   });
+});
 
-  it("a claimed job is Running but not a SAP partial", () => {
-    const o = op();
-    const c = countOps([o], NOW, new Set([o.key]));
-    expect(c.running).toBe(1);
-    expect(c.sapPartial).toBe(0);
+describe("recently finished on a board", () => {
+  it("only a real finish hides a job — switched / released / stale left it undone", () => {
+    const keys = recentlyFinishedKeys([
+      { orderOpKey: "a", finishReason: "finished" },
+      { orderOpKey: "b", finishReason: "switched" },
+      { orderOpKey: "c", finishReason: "released" },
+    ]);
+    expect([...keys]).toEqual(["a"]);
+  });
+
+  it("hides it until SAP confirms it — unless somebody starts it again", () => {
+    const a = op();
+    const b = op();
+    expect(withoutRecentlyFinished([a, b], new Set([a.key]))).toEqual([b]);
+    expect(withoutRecentlyFinished([a, b], new Set([a.key]), new Set([a.key]))).toEqual([a, b]);
   });
 });
 
@@ -176,25 +220,32 @@ describe("summarizeWorkCenters", () => {
     expect(out[2].nextUp?.key).toBe(orphan.key);
   });
 
-  it("says how late the next-up job is", () => {
-    const [w] = summarizeWorkCenters([op({ SCHED_START: "2026-11-05T08:00:00Z" })], [], NOW);
-    expect(w.nextUpLateDays).toBe(5);
+  it("says whether the next-up job is late or behind", () => {
+    const [w] = summarizeWorkCenters(
+      [op({ SCHED_START: "2026-11-01T08:00:00Z", ORDER_DUE_DATE: "2026-11-05T00:00:00Z" })],
+      [],
+      NOW,
+    );
+    expect(w.nextUpTiming).toEqual({ kind: "late", days: 5 });
   });
 });
 
 describe("boardRank", () => {
-  it("orders running, then the queue by SAP sequence, waiting, missing parts, other, old", () => {
+  it("orders running, the queue by SAP sequence, Started in SAP, waiting, missing parts, other, old", () => {
+    const claimedOp = op({ SAP_QUEUE_SEQ: null });
     const ops = [
       op({ IS_STALE: 1 }),
       op({ SAP_QUEUE_SEQ: null }),
       op({ IS_MISSING_PARTS: 1 }),
       op({ IS_WAITING_ON_PREV_OP: 1, SAP_QUEUE_SEQ: null }),
+      op({ IS_PARTIALLY_CONFIRMED: 1, SAP_QUEUE_SEQ: null }),
       op({ SAP_QUEUE_SEQ: 7 }),
       op({ SAP_QUEUE_SEQ: 2 }),
-      op({ IS_PARTIALLY_CONFIRMED: 1, SAP_QUEUE_SEQ: null }),
+      claimedOp,
     ];
-    const sorted = [...ops].sort((a, b) => boardRank(a) - boardRank(b));
-    expect(sorted.map((o) => ops.indexOf(o))).toEqual([6, 5, 4, 3, 2, 1, 0]);
+    const claimed = new Set([claimedOp.key]);
+    const sorted = [...ops].sort((a, b) => boardRank(a, claimed) - boardRank(b, claimed));
+    expect(sorted.map((o) => ops.indexOf(o))).toEqual([7, 6, 5, 4, 3, 2, 1, 0]);
   });
 });
 

@@ -1,4 +1,4 @@
-import { fabricDateOnly, plantDaysBetween, plantLocalToInstant } from "./plantTime";
+import { fabricDateOnly, plantDayKey, plantDaysBetween, plantLocalToInstant } from "./plantTime";
 
 // =============================================================================
 // Shop Floor Management — the board rules (pure).
@@ -34,7 +34,14 @@ export interface ShopFloorScheduleRow {
   OP_QTY_REMAINING?: number | null;
   SCHED_START?: string | null;
   SCHED_FINISH?: string | null;
+  /** AFKO.GLTRS — the order's SCHEDULED finish, calculated by SAP from the routing. */
   ORDER_DUE_DATE?: string | null;
+  /**
+   * AFKO.GLTRP — the order's BASIC finish, set by planners: the date Ops
+   * calls "due". Not in the warehouse yet; read when it is (api/shopFloor.ts
+   * asks for it and falls back), and preferred over ORDER_DUE_DATE.
+   */
+  ORDER_BASIC_FINISH?: string | null;
   PROD_SUPERVISOR?: string | null;
   MRP_CONTROLLER?: string | null;
   STD_MIN_REMAINING?: number | null;
@@ -61,6 +68,7 @@ export const SHOP_FLOOR_OVERVIEW_FIELDS = [
   "WORK_CENTER_NAME",
   "MATERIAL_DISPLAY",
   "SCHED_START",
+  "ORDER_DUE_DATE",
   "IS_MISSING_PARTS",
   "IS_PARTIALLY_CONFIRMED",
   "IS_STALE",
@@ -81,7 +89,6 @@ export const SHOP_FLOOR_DETAIL_FIELDS = [
   "OP_QTY",
   "OP_QTY_REMAINING",
   "SCHED_FINISH",
-  "ORDER_DUE_DATE",
   "PROD_SUPERVISOR",
   "MRP_CONTROLLER",
   "STD_MIN_REMAINING",
@@ -107,7 +114,7 @@ export interface ShopFloorOp {
   /** Real instants — read from plant-local wall clock, never as UTC. */
   schedStart: Date | null;
   schedFinish: Date | null;
-  /** `yyyy-mm-dd`. */
+  /** `yyyy-mm-dd` — the order's basic finish (GLTRP) when Fabric has it, else its scheduled finish (GLTRS). */
   orderDueDate: string | null;
   prodSupervisor: string;
   mrpController: string;
@@ -144,7 +151,8 @@ export function toShopFloorOp(row: ShopFloorScheduleRow, id: number): ShopFloorO
     qtyRemaining: num(row.OP_QTY_REMAINING),
     schedStart: plantLocalToInstant(row.SCHED_START),
     schedFinish: plantLocalToInstant(row.SCHED_FINISH),
-    orderDueDate: fabricDateOnly(row.ORDER_DUE_DATE),
+    // The planner's basic finish when Fabric has it, else SAP's scheduled finish.
+    orderDueDate: fabricDateOnly(row.ORDER_BASIC_FINISH) ?? fabricDateOnly(row.ORDER_DUE_DATE),
     prodSupervisor: text(row.PROD_SUPERVISOR),
     mrpController: text(row.MRP_CONTROLLER),
     stdMinRemaining: num(row.STD_MIN_REMAINING),
@@ -277,65 +285,98 @@ export function isBoardOp(op: ShopFloorOp): boolean {
   return !op.nonWork && !op.qtyComplete;
 }
 
-export type ShopFloorStatus = "running" | "missing-parts" | "waiting" | "queued" | "other";
+/**
+ * Running is a BADGE SCAN only (Tim, 2026-11-12). An op SAP shows as partly
+ * confirmed (PCNF) with no claim is "Started in SAP": PCNF only says somebody
+ * confirmed SOME quantity at some point — live, 390 of the 392 were weeks
+ * old — so counting them as Running put 47 "running" jobs on one work center.
+ */
+export type ShopFloorStatus = "running" | "missing-parts" | "waiting" | "sap-started" | "queued" | "other";
 
 export const SHOP_FLOOR_STATUS_LABEL: Record<ShopFloorStatus, string> = {
   running: "Running",
   "missing-parts": "Missing parts",
   waiting: "Waiting",
+  "sap-started": "Started in SAP",
   queued: "Queued",
   other: "Not scheduled",
 };
 
-/** First match wins (contract §4). */
+/**
+ * First match wins (contract §4, with Running narrowed to a claim). Missing
+ * parts and waiting come before Started in SAP: they're what's stopping it.
+ */
 export function shopFloorStatus(op: ShopFloorOp, claimed?: ReadonlySet<string>): ShopFloorStatus {
-  if (claimed?.has(op.key) || op.partiallyConfirmed) return "running";
+  if (claimed?.has(op.key)) return "running";
   if (op.missingParts) return "missing-parts";
   if (op.waitingOnPrevOp) return "waiting";
+  if (op.partiallyConfirmed) return "sap-started";
   if (op.queueSeq !== null) return "queued";
   return "other";
 }
 
-/** "Running" with no operator claim behind it — SAP has a partial confirmation. */
-export function isSapPartial(op: ShopFloorOp, claimed?: ReadonlySet<string>): boolean {
-  return op.partiallyConfirmed && !claimed?.has(op.key);
-}
-
 /**
- * Plant days a QUEUED job is past its scheduled start, or null when it isn't
- * late. 0 = it was due earlier today. Running, waiting and missing-parts jobs
- * are never "late" on the board — late is a nudge to start the next job.
+ * Is a queued job late? Two levels (Tim, 2026-11-12):
  *
- * Computed live from the clock, never from DAYS_PAST_SCHED_START (that is
- * as of the last load).
+ *   late    RED   — the ORDER's due date has passed. What a customer notices,
+ *                   and what planners keep current: live, 3,097 queued ops were
+ *                   past their op start but 2,040 past their order due date
+ *                   (pilot 44120001: 105 vs 25).
+ *   behind  AMBER — the op's scheduled start has passed but the order isn't
+ *                   due yet: an early step slipping, flagged before the order
+ *                   is late.
+ *
+ * Only QUEUED jobs — not running, waiting, missing parts or Started in SAP.
+ * `days` = plant days past the due date (late) or the op start (behind; 0 =
+ * earlier today). Computed live, never from DAYS_PAST_SCHED_START. The op
+ * start still sets the queue ORDER.
  */
-export function lateDays(op: ShopFloorOp, now: Date, claimed?: ReadonlySet<string>): number | null {
-  if (shopFloorStatus(op, claimed) !== "queued") return null;
-  if (!op.schedStart || op.schedStart.getTime() >= now.getTime()) return null;
-  return Math.max(0, plantDaysBetween(op.schedStart, now));
+export interface JobTiming {
+  kind: "late" | "behind";
+  days: number;
 }
 
-/**
- * Most of the live queue is late (pilot 44120001: ~100 of 130), so the board
- * reads a band rather than turning everything red.
- */
-export type LateBand = "today" | "1-3" | "4+";
+function keyDays(fromKey: string, toKey: string): number {
+  const [a, b] = [fromKey, toKey].map((k) => {
+    const [y, m, d] = k.split("-").map(Number);
+    return Date.UTC(y, m - 1, d);
+  });
+  return Math.round((b - a) / 86_400_000);
+}
+
+export function jobTiming(op: ShopFloorOp, now: Date, claimed?: ReadonlySet<string>): JobTiming | null {
+  if (shopFloorStatus(op, claimed) !== "queued") return null;
+  const today = plantDayKey(now);
+  if (op.orderDueDate && op.orderDueDate < today) return { kind: "late", days: keyDays(op.orderDueDate, today) };
+  if (op.schedStart && op.schedStart.getTime() < now.getTime()) {
+    return { kind: "behind", days: Math.max(0, plantDaysBetween(op.schedStart, now)) };
+  }
+  return null;
+}
+
+/** Plant days the ORDER is past due, or null when it isn't (see jobTiming). */
+export function lateDays(op: ShopFloorOp, now: Date, claimed?: ReadonlySet<string>): number | null {
+  const t = jobTiming(op, now, claimed);
+  return t?.kind === "late" ? t.days : null;
+}
+
+/** Late is at least a day: the due date is a date, and "due today" isn't late. */
+export type LateBand = "1-3" | "4+";
 
 export function lateBand(days: number): LateBand {
-  if (days <= 0) return "today";
-  if (days <= 3) return "1-3";
-  return "4+";
+  return days <= 3 ? "1-3" : "4+";
 }
 
-export const LATE_BAND_LABEL: Record<LateBand, string> = {
-  today: "Late today",
-  "1-3": "1–3 days late",
-  "4+": "4+ days late",
-};
-
 export function lateText(days: number): string {
-  if (days <= 0) return "Late today";
   return days === 1 ? "1 day late" : `${days.toLocaleString()} days late`;
+}
+
+export function behindText(days: number): string {
+  return days <= 0 ? "Behind" : `Behind ${days.toLocaleString()} d`;
+}
+
+export function timingText(t: JobTiming): string {
+  return t.kind === "late" ? lateText(t.days) : behindText(t.days);
 }
 
 // ---------------------------------------------------------------------------
@@ -392,18 +433,20 @@ export function nextUp(ops: ShopFloorOp[], claimed?: ReadonlySet<string>): ShopF
 const GROUP_ORDER: Record<ShopFloorStatus, number> = {
   running: 0,
   queued: 1,
-  waiting: 2,
-  "missing-parts": 3,
-  other: 4,
+  "sap-started": 2,
+  waiting: 3,
+  "missing-parts": 4,
+  other: 5,
 };
 
 /**
  * The board's own order as ONE number, so the sortable table can open on it:
- * running, then the queue by SAP_QUEUE_SEQ, then waiting, missing parts,
- * unscheduled; within those by scheduled start. Old (stale) ops go last.
+ * running, then the queue by SAP_QUEUE_SEQ, then Started in SAP (after the
+ * queue, Tim — dozens of stalled jobs must not bury Next up), waiting, missing
+ * parts, unscheduled; within those by scheduled start. Old (stale) ops last.
  */
 export function boardRank(op: ShopFloorOp, claimed?: ReadonlySet<string>): number {
-  const group = op.stale ? 5 : GROUP_ORDER[shopFloorStatus(op, claimed)];
+  const group = op.stale ? 6 : GROUP_ORDER[shopFloorStatus(op, claimed)];
   const within =
     !op.stale && op.queueSeq !== null && group === 1
       ? op.queueSeq
@@ -418,14 +461,17 @@ export function boardRank(op: ShopFloorOp, claimed?: ReadonlySet<string>): numbe
 // ---------------------------------------------------------------------------
 
 export interface ShopFloorCounts {
+  /** Started at a board (a badge scan). */
   running: number;
-  /** Of `running`, how many are only SAP partial confirmations. */
-  sapPartial: number;
   queued: number;
+  /** Queued jobs whose ORDER is past due — red. */
   late: number;
-  lateToday: number;
   late1to3: number;
   late4plus: number;
+  /** Queued jobs past their op start, order not due yet — amber. */
+  behind: number;
+  /** Partly confirmed in SAP, nobody on it at a board. */
+  sapStarted: number;
   missingParts: number;
   waiting: number;
   other: number;
@@ -437,19 +483,19 @@ export interface WorkCenterSummary extends ShopFloorCounts {
   code: string;
   name: string;
   nextUp: ShopFloorOp | null;
-  /** Days the next-up job is late, or null. */
-  nextUpLateDays: number | null;
+  /** Whether the next-up job is late or behind, or null. */
+  nextUpTiming: JobTiming | null;
 }
 
 export function emptyCounts(): ShopFloorCounts {
   return {
     running: 0,
-    sapPartial: 0,
     queued: 0,
     late: 0,
-    lateToday: 0,
     late1to3: 0,
     late4plus: 0,
+    behind: 0,
+    sapStarted: 0,
     missingParts: 0,
     waiting: 0,
     other: 0,
@@ -466,22 +512,19 @@ export function countOps(ops: ShopFloorOp[], now: Date, claimed?: ReadonlySet<st
       continue;
     }
     const status = shopFloorStatus(op, claimed);
-    if (status === "running") {
-      c.running++;
-      if (isSapPartial(op, claimed)) c.sapPartial++;
-    } else if (status === "missing-parts") c.missingParts++;
+    if (status === "running") c.running++;
+    else if (status === "missing-parts") c.missingParts++;
     else if (status === "waiting") c.waiting++;
+    else if (status === "sap-started") c.sapStarted++;
     else if (status === "other") c.other++;
     else {
       c.queued++;
-      const days = lateDays(op, now, claimed);
-      if (days !== null) {
+      const t = jobTiming(op, now, claimed);
+      if (t?.kind === "late") {
         c.late++;
-        const band = lateBand(days);
-        if (band === "today") c.lateToday++;
-        else if (band === "1-3") c.late1to3++;
+        if (lateBand(t.days) === "1-3") c.late1to3++;
         else c.late4plus++;
-      }
+      } else if (t?.kind === "behind") c.behind++;
     }
   }
   return c;
@@ -498,7 +541,7 @@ export function addCounts(all: ShopFloorCounts[]): ShopFloorCounts {
 
 /** True when a work center has anything open on it at all (old ops included). */
 export function hasOpenWork(c: ShopFloorCounts): boolean {
-  return c.running + c.queued + c.missingParts + c.waiting + c.other + c.old > 0;
+  return c.running + c.queued + c.sapStarted + c.missingParts + c.waiting + c.other + c.old > 0;
 }
 
 /**
@@ -532,7 +575,7 @@ export function summarizeWorkCenters(
         name,
         ...countOps(list, now, claimed),
         nextUp: next,
-        nextUpLateDays: next ? lateDays(next, now, claimed) : null,
+        nextUpTiming: next ? jobTiming(next, now, claimed) : null,
       };
     })
     .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));

@@ -8,7 +8,8 @@ import { __resetSfbClaimsMock, listOpenSfbClaims } from "@/api/shopFloorClaims";
 // Mock mode: invented schedule (data/shopFloorMockData.ts), invented badges
 // 900101 J. Smith, 900102 M. Lopez, 000103 R. Patel, and the demo claims
 // store — which enforces the same unique keys SharePoint does — seeded with
-// M. Lopez on 1009100106 · 0020 at SMT LINE 1.
+// M. Lopez on 1009100106 · 0020 at SMT LINE 1 and three operators at HAND
+// ASSEMBLY. At SMT, 1009100101 / 0102 are SAP partials: Started in SAP.
 
 beforeEach(() => {
   __resetSfbClaimsMock();
@@ -35,17 +36,23 @@ describe("ShopFloorKioskView", () => {
     expect(link).toHaveAttribute("href", "/operations/shop-floor/kiosk?wc=90100001");
   });
 
-  it("shows the work center, its counts, Next up (late, red) and what's running", async () => {
+  it("shows the work center, Next up (red: its ORDER is past due) and who's running", async () => {
     board();
     expect(await screen.findByRole("button", { name: /Next up: order 1009100103 op 0020, late/ })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "90100001 · SMT LINE 1" })).toBeInTheDocument();
-    expect(screen.getByText("LATE · 9 DAYS")).toBeInTheDocument();
-    expect(screen.getByText("Order 1009100101 · Op 0020")).toBeInTheDocument();
-    // Running: two SAP partials, and M. Lopez's board claim behind "+ 1 more".
-    expect(screen.getAllByText("SAP partial")).toHaveLength(2);
-    await userEvent.click(screen.getByRole("button", { name: "+ 1 more running · tap to see all" }));
-    expect(within(screen.getByRole("dialog")).getByText("M. Lopez")).toBeInTheDocument();
-    expect(within(screen.getByRole("dialog")).getByText("38 m")).toBeInTheDocument();
+    expect(screen.getByText("LATE · ORDER DUE 2 DAYS AGO")).toBeInTheDocument();
+    // Running is a badge scan only: M. Lopez, how long, and no SAP partials.
+    expect(await screen.findByText("M. Lopez")).toBeInTheDocument();
+    expect(screen.getByText("38 m")).toBeInTheDocument();
+    expect(screen.queryByText("SAP partial")).toBeNull();
+    expect(screen.queryByRole("button", { name: /more running/ })).toBeNull();
+    // The queue: Behind is amber (op start passed, order not due); Started in
+    // SAP comes after the queue; the rest is summed up.
+    expect(screen.getByText("Behind 2 d")).toBeInTheDocument();
+    // Each also in the legend.
+    expect(screen.getAllByText("Behind")).toHaveLength(2);
+    expect(screen.getAllByText("Started in SAP")).toHaveLength(2);
+    expect(screen.getByText(/\+ 3 more: 1 started in SAP, 1 waiting, 1 missing parts/)).toBeInTheDocument();
   });
 
   it("walks Start through its checks: a job, a badge, a recognised badge, a startable job", async () => {
@@ -82,8 +89,7 @@ describe("ShopFloorKioskView", () => {
 
   it("Finish: only by the operator who started the job, and the job then leaves the board", async () => {
     board();
-    await userEvent.click(await screen.findByRole("button", { name: /\+ 1 more running/ }));
-    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /M\. Lopez/ }));
+    await userEvent.click(await screen.findByText("Order 1009100106 · Op 0020"));
 
     await scan("900101");
     await screen.findByText("Badge 900101 · J. Smith");
@@ -94,10 +100,10 @@ describe("ShopFloorKioskView", () => {
     await screen.findByText("Badge 900102 · M. Lopez");
     await userEvent.click(screen.getByRole("button", { name: "FINISH" }));
     expect(await screen.findByText("Finished Order 1009100106 · Op 0020 · M. Lopez")).toBeInTheDocument();
-    expect(await listOpenSfbClaims()).toEqual([]);
+    expect((await listOpenSfbClaims()).filter((c) => c.workCenter === "90100001")).toEqual([]);
     // Hidden until SAP confirms it — not back in the queue.
+    expect(await screen.findByText("Nothing running")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText("1009100106 · 0020")).toBeNull());
-    expect(screen.queryByRole("button", { name: /more running/ })).toBeNull();
   });
 
   it("one job per operator: starting another closes the first as switched", async () => {
@@ -111,40 +117,51 @@ describe("ShopFloorKioskView", () => {
         "Started Order 1009100103 · Op 0020 · M. Lopez (Order 1009100106 · Op 0020 closed as switched)",
       ),
     ).toBeInTheDocument();
-    const open = await listOpenSfbClaims();
+    const open = (await listOpenSfbClaims()).filter((c) => c.workCenter === "90100001");
     expect(open.map((c) => c.orderOpKey)).toEqual(["001009100103-00000020"]);
     // Switched, not finished: the first job goes back to the queue.
     expect(await screen.findByText("1009100106 · 0020")).toBeInTheDocument();
   });
 
-  it("won't start a job that's already running", async () => {
+  it("won't start a job somebody is already on", async () => {
     board();
-    await userEvent.click(await screen.findByText("Order 1009100101 · Op 0020"));
+    await userEvent.click(await screen.findByText("Order 1009100106 · Op 0020"));
     await scan("900101");
     await screen.findByText("Badge 900101 · J. Smith");
     await userEvent.click(screen.getByRole("button", { name: "START" }));
-    expect(screen.getByText("This job is already running")).toBeInTheDocument();
+    expect(screen.getByText("Already started by M. Lopez")).toBeInTheDocument();
+  });
+
+  it("a job Started in SAP can be scanned in — it becomes Running", async () => {
+    board();
+    await userEvent.click(await screen.findByText("1009100101 · 0020"));
+    await scan("900101");
+    await screen.findByText("Badge 900101 · J. Smith");
+    await userEvent.click(screen.getByRole("button", { name: "START" }));
+    expect(await screen.findByText("Started Order 1009100101 · Op 0020 · J. Smith")).toBeInTheDocument();
+    expect(await screen.findByText("J. Smith")).toBeInTheDocument();
   });
 
   it("always shows two running cards; the rest open from '+ N more', and any of them can be picked for Finish", async () => {
-    board("90500001"); // HAND ASSEMBLY: five running
-    const more = await screen.findByRole("button", { name: "+ 3 more running · tap to see all" });
-    expect(screen.getAllByText("SAP partial")).toHaveLength(2);
+    board("90500001"); // HAND ASSEMBLY: three operators on jobs
+    const more = await screen.findByRole("button", { name: "+ 1 more running · tap to see all" });
+    expect(screen.getByText("A. Brown")).toBeInTheDocument();
+    expect(screen.getByText("K. Nguyen")).toBeInTheDocument();
 
     await userEvent.click(more);
     const list = screen.getByRole("dialog", { name: "Running now" });
-    expect(within(list).getAllByRole("button", { name: /SAP partial/ })).toHaveLength(5);
+    expect(within(list).getAllByRole("button", { name: /Order 10091005/ })).toHaveLength(3);
 
-    await userEvent.click(within(list).getByRole("button", { name: /Order 1009100505/ }));
+    await userEvent.click(within(list).getByRole("button", { name: /T\. Ward/ }));
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByText("Selected: Order 1009100505 · Op 0010")).toBeInTheDocument();
+    expect(screen.getByText("Selected: Order 1009100503 · Op 0010")).toBeInTheDocument();
     // The picked job now shows on the board, outlined, in the second slot.
-    expect(screen.getByRole("button", { name: /Order 1009100505 · Op 0010/, pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /T\. Ward/, pressed: true })).toBeInTheDocument();
 
     await scan("900102");
     await screen.findByText("Badge 900102 · M. Lopez");
     await userEvent.click(screen.getByRole("button", { name: "FINISH" }));
-    expect(screen.getByText(/started in SAP, not on the board/)).toBeInTheDocument();
+    expect(screen.getByText("Only T. Ward can finish this job")).toBeInTheDocument();
   });
 
   it("closes the running list with Escape or Close", async () => {

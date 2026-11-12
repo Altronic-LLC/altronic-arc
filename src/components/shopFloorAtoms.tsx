@@ -3,8 +3,9 @@ import { cn } from "@/lib/cn";
 import { formatPlantDate, formatPlantTime } from "@/lib/plantTime";
 import {
   isLoadStale,
-  lateText,
   minutesSinceLoad,
+  timingText,
+  type JobTiming,
   SHOP_FLOOR_STATUS_LABEL,
   type ShopFloorBoardStatus,
   type ShopFloorCounts,
@@ -19,33 +20,37 @@ import {
 
 const STATUS_DOT: Record<ShopFloorStatus, string> = {
   running: "bg-cooper-green",
+  "sap-started": "bg-cooper-green/40",
   queued: "bg-fg-muted",
   waiting: "bg-superior-blue",
   "missing-parts": "bg-cooper-gray",
   other: "bg-border",
 };
 
-export function ShopFloorStatusChip({ status, sapPartial }: { status: ShopFloorStatus; sapPartial?: boolean }) {
+export function ShopFloorStatusChip({ status }: { status: ShopFloorStatus }) {
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-fg">
       <span className={cn("h-2 w-2 shrink-0 rounded-full", STATUS_DOT[status])} />
       {SHOP_FLOOR_STATUS_LABEL[status]}
-      {sapPartial && <span className="text-fg-muted">· SAP partial</span>}
     </span>
   );
 }
 
-/** "Late today", "3 days late" — red dot; 4+ days solid. */
-export function LateChip({ days }: { days: number }) {
+/**
+ * "3 days late" (red — the ORDER is past due) or "Behind 2 d" (amber — the op
+ * is past its start, the order isn't due yet). See jobTiming.
+ */
+export function TimingChip({ timing }: { timing: JobTiming }) {
+  const late = timing.kind === "late";
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium",
-        days >= 4 ? "border-cooper-red/50 bg-cooper-red/15 text-fg" : "border-cooper-red/30 bg-cooper-red/5 text-fg",
+        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium text-fg",
+        late ? "border-cooper-red/40 bg-cooper-red/10" : "border-ajax-yellow/50 bg-ajax-yellow/10",
       )}
     >
-      <span className="h-2 w-2 shrink-0 rounded-full bg-cooper-red" />
-      {lateText(days)}
+      <span className={cn("h-2 w-2 shrink-0 rounded-full", late ? "bg-cooper-red" : "bg-ajax-yellow")} />
+      {timingText(timing)}
     </span>
   );
 }
@@ -115,27 +120,24 @@ interface TileSpec {
 /** The headline counts, as tiles. */
 export function ShopFloorCountTiles({ counts }: { counts: ShopFloorCounts }) {
   const tiles: TileSpec[] = [
+    { label: "Running", value: counts.running, sub: "started at a board", dot: "bg-cooper-green" },
+    { label: "In queue", value: counts.queued, dot: "bg-fg-muted" },
     {
-      label: "Running",
-      value: counts.running,
-      sub: counts.sapPartial > 0 ? `${counts.sapPartial.toLocaleString()} SAP partial` : undefined,
-      dot: "bg-cooper-green",
-    },
-    { label: "In queue", value: counts.queued, dot: "bg-ajax-yellow" },
-    {
-      label: "Late",
+      label: "Late · order due",
       value: counts.late,
       sub:
         counts.late > 0
-          ? `${counts.lateToday.toLocaleString()} today · ${counts.late1to3.toLocaleString()} 1–3 d · ${counts.late4plus.toLocaleString()} 4+ d`
+          ? `${counts.late1to3.toLocaleString()} at 1–3 d · ${counts.late4plus.toLocaleString()} at 4+ d`
           : undefined,
       dot: "bg-cooper-red",
     },
+    { label: "Behind", value: counts.behind, sub: "past op start, order not due", dot: "bg-ajax-yellow" },
+    { label: "Started in SAP", value: counts.sapStarted, sub: "nobody on it at a board", dot: "bg-cooper-green/40" },
     { label: "Missing parts", value: counts.missingParts, dot: "bg-cooper-gray" },
     { label: "Waiting", value: counts.waiting, sub: "on an earlier step", dot: "bg-superior-blue" },
   ];
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
       {tiles.map((t) => (
         <div key={t.label} className="flex flex-col gap-0.5 rounded-lg border border-border bg-surface p-3">
           <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-fg-muted">

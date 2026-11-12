@@ -2936,7 +2936,7 @@ const SECTIONS: ManualSection[] = [
       "finish",
     ],
     searchText:
-      "Shop Floor Management shows every work center's open operations from SAP. Reach it from the Shop Floor Management card on the Dashboard or the Departments menu under Operations. The top tiles add up the whole plant: Running, In queue, Late, Missing parts and Waiting. Running means SAP shows the operation as partly confirmed; jobs started at the work center boards will be counted too once those are live. Late means a queued job is past its scheduled start, split into late today, 1 to 3 days late and 4 or more days late. Missing parts means the order has SAP's missing parts status and can't be started. Waiting means an earlier milestone step on the same order isn't confirmed yet. Operations on old orders, scheduled over 90 days ago and never closed, are left out of the counts. The table lists each work center with its counts and its next-up job, the lowest in SAP's queue order, with a red late chip if it's already late. Work centers with nothing open are hidden until you tick the box. Columns sort and filter from their headers. Pick a work center to see its queue: the next-up job at the top, red when late, then every operation in board order, running first, then the queue in SAP's order, then waiting, missing parts and unscheduled. Tick the box to show old orders. All times are plant time. The top right says when SAP's schedule was last loaded; SAP's copy refreshes every 30 minutes, and the line turns amber if the last load is over an hour old. Reading the schedule needs access to SAP data in Fabric; if your account doesn't have it, the screen says so. Each work center has a full-screen kiosk board for a screen on the floor: press Open kiosk board on the work center's page, and use that address as the kiosk browser's start page (it ends in kiosk?wc= and the work center number). Opened with no work center, it lists them to pick from. The board shows the work center's counts, the next-up job (red when it's late, with how many days), the queue behind it with each job's status, and what's running. Two running jobs always show; when more are running, tap the + more button to see them all and tap one to select it. Tap a job to select it, then scan your badge: the board shows your name. Press Start: the job moves to Running with your name and how long it's been going, on every screen within seconds. If somebody started it a moment before you, the board says who. You can have one job running at a time; starting another closes your first one, which goes back to the queue. To finish, tap your running job, scan your badge and press Finish; only the person who started a job can finish it. A finished job leaves the board until SAP confirms it. Jobs SAP shows as partly confirmed are marked SAP partial and are finished in SAP, not on the board. The board picks up SAP's new schedule by itself every half hour. The badge and the selection clear after a minute untouched, so the next person never acts under your badge.",
+      "Shop Floor Management shows every work center's open operations from SAP. Reach it from the Shop Floor Management card on the Dashboard or the Departments menu under Operations. The top tiles add up the whole plant: Running, In queue, Late, Behind, Started in SAP, Missing parts and Waiting. Running means somebody started the job at a work center board. Late means a queued job's order is past its due date, split into 1 to 3 days and 4 or more days late. Behind means the job is past its scheduled start but its order isn't due yet. Started in SAP means SAP shows the work as partly confirmed but nobody is on it at a board; scanning in at the board makes it Running. Missing parts means the order has SAP's missing parts status and can't be started. Waiting means an earlier milestone step on the same order isn't confirmed yet. Operations on old orders, scheduled over 90 days ago and never closed, are left out of the counts. The table lists each work center with its counts and its next-up job, the lowest in SAP's queue order, with a red late chip if it's already late. Work centers with nothing open are hidden until you tick the box. Columns sort and filter from their headers. Pick a work center to see its queue: the next-up job at the top, red when late, then every operation in board order, running first, then the queue in SAP's order, then waiting, missing parts and unscheduled. Tick the box to show old orders. All times are plant time. The top right says when SAP's schedule was last loaded; SAP's copy refreshes every 30 minutes, and the line turns amber if the last load is over an hour old. Reading the schedule needs access to SAP data in Fabric; if your account doesn't have it, the screen says so. Each work center has a full-screen kiosk board for a screen on the floor: press Open kiosk board on the work center's page, and use that address as the kiosk browser's start page (it ends in kiosk?wc= and the work center number). Opened with no work center, it lists them to pick from. The board shows the work center's counts, the next-up job (red when it's late, with how many days), the queue behind it with each job's status, and what's running. Two running jobs always show; when more are running, tap the + more button to see them all and tap one to select it. Tap a job to select it, then scan your badge: the board shows your name. Press Start: the job moves to Running with your name and how long it's been going, on every screen within seconds. If somebody started it a moment before you, the board says who. You can have one job running at a time; starting another closes your first one, which goes back to the queue. To finish, tap your running job, scan your badge and press Finish; only the person who started a job can finish it. A finished job leaves the board until SAP confirms it. Jobs SAP shows as partly confirmed are marked SAP partial and are finished in SAP, not on the board. The board picks up SAP's new schedule by itself every half hour. The badge and the selection clear after a minute untouched, so the next person never acts under your badge.",
     render: () => (
       <>
         <P>
@@ -2948,13 +2948,20 @@ const SECTIONS: ManualSection[] = [
         <H3>The plant at a glance</H3>
         <UL>
           <LI>
-            <strong>Running</strong>: SAP shows the operation as partly confirmed.
-            Jobs started at the work center boards will be counted too once those
-            are live.
+            <strong>Running</strong>: somebody started the job at a work center board.
           </LI>
           <LI>
-            <strong>Late</strong>: a queued job past its scheduled start, split into
-            late today, 1 to 3 days and 4 or more days.
+            <strong>Late</strong> (red): a queued job whose <strong>order</strong> is past
+            its due date, split into 1 to 3 days and 4 or more days.
+          </LI>
+          <LI>
+            <strong>Behind</strong> (amber): the job is past its scheduled start, but
+            its order isn't due yet.
+          </LI>
+          <LI>
+            <strong>Started in SAP</strong>: SAP shows the work as partly confirmed, but
+            nobody is on it at a board. It's listed after the queue; scanning in at the
+            board makes it Running.
           </LI>
           <LI>
             <strong>Missing parts</strong>: the order has SAP's missing parts status
@@ -2998,8 +3005,9 @@ const SECTIONS: ManualSection[] = [
             lists them to pick from.
           </LI>
           <LI>
-            It shows the counts, the <strong>next-up</strong> job (red when it's late,
-            with how many days), the queue behind it, and what's running. Two running
+            It shows the counts, the <strong>next-up</strong> job (red when its order is
+            late, with how many days), the queue behind it with Late and Behind marked,
+            the jobs Started in SAP, and what's running. Two running
             jobs always show; when more are running, tap <strong>+ more running</strong>{" "}
             to see them all, and tap one to select it.
           </LI>
