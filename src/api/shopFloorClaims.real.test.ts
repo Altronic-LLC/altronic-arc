@@ -19,6 +19,7 @@ vi.mock("./config", async (importOriginal) => {
 import { GraphError } from "./graph";
 import {
   claimRefusalSignature,
+  isClaimLockRefusal,
   createSfbClaimItem,
   listSfbClaimRowsForWorkCenter,
   updateSfbClaimItem,
@@ -54,6 +55,20 @@ describe("SFB Claims requests", () => {
     expect(path).toContain("$filter=fields/WORK_CENTER%20eq%20");
     expect(path).toContain("'O''TEST'"); // the quote doubled — it can't end the literal
     expect(path).not.toContain("O'TEST");
+  });
+
+  it("recognises the lock refusal SharePoint actually sends (a 400, by its message)", () => {
+    // Verbatim from the live list, 2026-11-12.
+    const body =
+      '{"error":{"code":"invalidRequest","message":"One or more fields with unique constraints already has the provided value."}}';
+    expect(isClaimLockRefusal(new GraphError(400, "Bad Request", body, "u"))).toBe(true);
+    expect(claimRefusalSignature(new GraphError(400, "Bad Request", body, "u"))).toBe(
+      "400 invalidRequest: One or more fields with unique constraints already has the provided value.",
+    );
+    // Any other bad request, or a throttle, is NOT "somebody has this job".
+    expect(isClaimLockRefusal(new GraphError(400, "Bad Request", '{"error":{"code":"invalidRequest","message":"Field X is not recognized"}}', "u"))).toBe(false);
+    expect(isClaimLockRefusal(new GraphError(429, "Too Many Requests", "unique constraints", "u"))).toBe(false);
+    expect(isClaimLockRefusal(new Error("unique constraints"))).toBe(false);
   });
 
   it("reads a refusal as one comparable line", () => {

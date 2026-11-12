@@ -87,6 +87,20 @@ export async function listSfbClaimRowsForWorkCenter(workCenter: string): Promise
 }
 
 /**
+ * True when SharePoint refused a write because a lock value is already held.
+ *
+ * Seen live 2026-11-12 (scripts/create-shop-floor-lists.ps1): a **400**
+ * `invalidRequest` — NOT a 409 — reading "One or more fields with unique
+ * constraints already has the provided value." The code is generic (any bad
+ * field is invalidRequest), so it's recognised by the message. It doesn't say
+ * WHICH key clashed: the caller reads the open claims to tell "somebody has
+ * this job" from "you already have a job".
+ */
+export function isClaimLockRefusal(err: unknown): boolean {
+  return err instanceof GraphError && err.status === 400 && /unique constraints/i.test(err.body);
+}
+
+/**
  * A refused write as one comparable line — "409 nameAlreadyExists: …" — so
  * the lock test can say whether the loser ALWAYS gets the same answer, which
  * is what the kiosk will recognise as "already started by somebody".

@@ -8965,8 +8965,17 @@ refusal signature (what the kiosk will recognise as "already started"), every
 restart after Finish succeeds, and no key held twice when the list is read
 back. Rows are tagged `WORK_CENTER = LOCKTEST-<run>` (indexed, so findable —
 Graph refuses a filter on an unindexed column) and deleted at the end.
-FAIL = the plan's fallback, a SQL database. **Not run yet** — record the
-result and the refusal signature here when it is.
+FAIL = the plan's fallback, a SQL database.
+
+**The list exists** (2026-11-12): `30b60fbe-e550-40d9-9e37-a8a1c31e7719`,
+both lock columns confirmed indexed + unique, every column read back. A single
+duplicate create is refused with **400 `invalidRequest`** (not 409):
+*"One or more fields with unique constraints already has the provided
+value."* — `isClaimLockRefusal` recognises it by that message, since
+`invalidRequest` covers any bad field. It doesn't name the clashing key, so
+Start must read the open claims to say WHO has the job (or that the operator
+already has one). **The race test has not been run yet** — record its result
+here when it is.
 
 `deleteSfbClaimItem` exists for the test's cleanup only: a real claim is the
 record of who worked a job — closed, never deleted.
