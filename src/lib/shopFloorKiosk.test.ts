@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { toShopFloorOp, type ShopFloorScheduleRow } from "./shopFloor";
-import { boardActionProblem, buildKioskBoard, latePillText, normalizeBadge, type BadgeState } from "./shopFloorKiosk";
+import {
+  boardActionProblem,
+  buildKioskBoard,
+  latePillText,
+  normalizeBadge,
+  visibleRunning,
+  type BadgeState,
+} from "./shopFloorKiosk";
 
 // Values invented. Tue Nov 10 2026, 2:47 PM at the plant (EST).
 const NOW = new Date("2026-11-10T19:47:00Z");
@@ -97,5 +104,23 @@ describe("boardActionProblem", () => {
     expect(boardActionProblem("finish", op({ IS_PARTIALLY_CONFIRMED: 1 }), known)).toMatch(/started in SAP/);
     const claimed = op();
     expect(boardActionProblem("finish", claimed, known, new Set([claimed.key]))).toBeNull();
+  });
+});
+
+describe("visibleRunning", () => {
+  const running = [1, 2, 3, 4, 5].map(() => op({ IS_PARTIALLY_CONFIRMED: 1 }));
+
+  it("always shows two when there are at least two, the rest behind 'more'", () => {
+    const { shown, more } = visibleRunning(running, null);
+    expect(shown.map((o) => o.key)).toEqual([running[0].key, running[1].key]);
+    expect(more).toBe(3);
+    expect(visibleRunning(running.slice(0, 2), null)).toEqual({ shown: running.slice(0, 2), more: 0 });
+    expect(visibleRunning(running.slice(0, 1), null).shown).toHaveLength(1);
+  });
+
+  it("a job picked from the list takes the second slot, so it's the one outlined", () => {
+    const { shown, more } = visibleRunning(running, running[4].key);
+    expect(shown.map((o) => o.key)).toEqual([running[0].key, running[4].key]);
+    expect(more).toBe(3);
   });
 });

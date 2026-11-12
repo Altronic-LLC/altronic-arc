@@ -16,6 +16,7 @@ import {
   buildKioskBoard,
   latePillText,
   normalizeBadge,
+  visibleRunning,
   type BadgeState,
   type BoardAction,
 } from "@/lib/shopFloorKiosk";
@@ -134,7 +135,7 @@ function useStageScale(): number {
 
 /** Queue rows that fit under Next up; past this the last row says how many more. */
 const MAX_ROWS = 5;
-/** Running cards that fit above the badge panel. */
+/** Running cards always shown when there are that many; the rest open from "+ N more". */
 const MAX_RUNNING = 2;
 
 function KioskBoardScreen({ workCenter }: { workCenter: string }) {
@@ -156,6 +157,7 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
   const [badgeNumber, setBadgeNumber] = useState<string | null>(null);
   const [badgeInvalid, setBadgeInvalid] = useState(false);
   const [message, setMessage] = useState("");
+  const [runningListOpen, setRunningListOpen] = useState(false);
   const badgeRef = useRef<HTMLInputElement>(null);
   const employee = useShopFloorEmployee(badgeNumber);
 
@@ -196,13 +198,14 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
   // Anything untouched for a minute is cleared — the next person must never
   // act under the previous badge (handoff open item 2).
   useEffect(() => {
-    if (!badgeText && !badgeNumber && !selectedKey && !message) return;
+    if (!badgeText && !badgeNumber && !selectedKey && !message && !runningListOpen) return;
     const t = setTimeout(() => {
+      setRunningListOpen(false);
       setSelectedKey(null);
       clearAll();
     }, KIOSK_IDLE_RESET_MS);
     return () => clearTimeout(t);
-  }, [badgeText, badgeNumber, selectedKey, message]);
+  }, [badgeText, badgeNumber, selectedKey, message, runningListOpen]);
 
   function select(op: ShopFloorOp) {
     setSelectedKey(op.key);
@@ -233,8 +236,7 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
   const shownRows = rows.length > MAX_ROWS ? rows.slice(0, MAX_ROWS - 1) : rows;
   const moreRows = rows.length - shownRows.length;
   const moreText = moreRowsText(rows.slice(shownRows.length));
-  const shownRunning = board.running.length > MAX_RUNNING ? board.running.slice(0, MAX_RUNNING - 1) : board.running;
-  const moreRunning = board.running.length - shownRunning.length;
+  const { shown: shownRunning, more: moreRunning } = visibleRunning(board.running, selectedKey, MAX_RUNNING);
 
   return (
     <div
@@ -378,7 +380,7 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
 
             <div style={{ display: "flex", flexDirection: "column", gap: 20, minHeight: 0 }}>
               <div style={label}>RUNNING NOW</div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 16, flex: 1, minHeight: 0, overflow: "hidden" }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: 12, flex: 1, minHeight: 0, overflow: "hidden" }}>
                 {board.running.length === 0 ? (
                   <div
                     style={{
@@ -397,9 +399,24 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
                   ))
                 )}
                 {moreRunning > 0 && (
-                  <div style={{ fontSize: 24, fontWeight: 600, color: "#C8C8CB", padding: "4px 8px" }}>
-                    + {moreRunning.toLocaleString()} more running
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setRunningListOpen(true)}
+                    style={{
+                      flex: "none",
+                      height: 56,
+                      borderRadius: 14,
+                      border: "2px dashed #2C6B43",
+                      background: "transparent",
+                      color: "#D5E8DB",
+                      fontSize: 24,
+                      fontWeight: 700,
+                      fontFamily: FONT,
+                      cursor: "pointer",
+                    }}
+                  >
+                    + {moreRunning.toLocaleString()} more running · tap to see all
+                  </button>
                 )}
               </div>
 
@@ -492,6 +509,21 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
               </div>
             </div>
           </div>
+
+          {runningListOpen && (
+            <RunningListDialog
+              running={board.running}
+              selectedKey={selectedKey}
+              onPick={(op) => {
+                setRunningListOpen(false);
+                select(op);
+              }}
+              onClose={() => {
+                setRunningListOpen(false);
+                badgeRef.current?.focus();
+              }}
+            />
+          )}
 
           {/* Legend ----------------------------------------------------------- */}
           <div style={{ flex: "none", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 22, color: "#C8C8CB" }}>
@@ -757,17 +789,17 @@ function RunningCard({
         display: "flex",
         flexDirection: "column",
         alignItems: "flex-start",
-        gap: 6,
+        gap: 4,
         textAlign: "left",
         width: "100%",
         boxSizing: "border-box",
         borderRadius: 18,
-        padding: "18px 28px",
+        padding: "14px 28px",
         background: C.running,
         color: "#fff",
         border: selected ? "4px solid #fff" : "1px solid #2C6B43",
         fontFamily: FONT,
-        lineHeight: 1.15,
+        lineHeight: 1.1,
         cursor: "pointer",
         flex: "none",
       }}
@@ -791,6 +823,119 @@ function RunningCard({
         {op.material} {op.materialDesc}
       </span>
     </button>
+  );
+}
+
+/**
+ * Every running job, for when there are more than the board shows. Tapping
+ * one selects it (for Finish) and closes the list. Drawn on the stage, so it
+ * scales with the board.
+ */
+function RunningListDialog({
+  running,
+  selectedKey,
+  onPick,
+  onClose,
+}: {
+  running: ShopFloorOp[];
+  selectedKey: string | null;
+  onPick: (op: ShopFloorOp) => void;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div
+      style={{
+        position: "absolute",
+        inset: 0,
+        background: "rgba(0,0,0,0.7)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        zIndex: 10,
+      }}
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Running now"
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          width: 1400,
+          maxHeight: 900,
+          boxSizing: "border-box",
+          background: C.panel,
+          border: `1px solid ${C.lineStrong}`,
+          borderRadius: 22,
+          padding: "28px 32px",
+          display: "flex",
+          flexDirection: "column",
+          gap: 16,
+        }}
+      >
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div style={{ fontSize: 36, fontWeight: 800 }}>Running now · {running.length.toLocaleString()}</div>
+          <BigButton
+            onClick={onClose}
+            style={{ border: "2px solid #8E8E93", background: "transparent", color: C.text, width: 220 }}
+          >
+            CLOSE
+          </BigButton>
+        </div>
+        <div style={{ fontSize: 22, color: C.muted }}>Tap a job to select it, then scan your badge and press Finish.</div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 10, overflowY: "auto", minHeight: 0 }}>
+          {running.map((op) => (
+            <button
+              key={op.key}
+              type="button"
+              onClick={() => onPick(op)}
+              aria-pressed={selectedKey === op.key}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 24,
+                minHeight: 76,
+                flex: "none",
+                boxSizing: "border-box",
+                padding: "10px 24px",
+                borderRadius: 14,
+                background: C.running,
+                color: "#fff",
+                border: selectedKey === op.key ? "4px solid #fff" : "1px solid #2C6B43",
+                fontFamily: FONT,
+                cursor: "pointer",
+                textAlign: "left",
+              }}
+            >
+              <span style={{ width: 170, flex: "none", fontSize: 24, fontWeight: 700 }}>SAP partial</span>
+              <span style={{ width: 430, flex: "none", fontSize: 28, fontWeight: 800, whiteSpace: "nowrap" }}>
+                Order {op.orderNo} · Op {op.operation}
+              </span>
+              <span
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  fontSize: 22,
+                  color: "#E3EFE7",
+                  whiteSpace: "nowrap",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                }}
+              >
+                {op.material} {op.materialDesc}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
   );
 }
 

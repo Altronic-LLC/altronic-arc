@@ -29,6 +29,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "The screen says when SAP's schedule was last loaded and turns amber if that's over an hour old; times are plant time",
       "A full-screen kiosk board for each work center, opened from its page (Open kiosk board): Next up, the queue behind it, what's running, and a badge scan that shows whose badge it is",
       "Start and Finish on the kiosk check the job and the badge but don't record anything yet; that comes next",
+      "The kiosk always shows two running jobs; when more are running, tap + more to see them all and pick the one to finish",
     ],
   },
   {

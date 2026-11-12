@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "@/test/render";
 import { KIOSK_IDLE_RESET_MS, moreRowsText, ShopFloorKioskView } from "./ShopFloorKioskView";
@@ -72,6 +72,37 @@ describe("ShopFloorKioskView", () => {
     await screen.findByText("Badge 900101 · J. Smith");
     await userEvent.click(screen.getByRole("button", { name: "START" }));
     expect(screen.getByText("This job is already running")).toBeInTheDocument();
+  });
+
+  it("always shows two running cards; the rest open from '+ N more', and any of them can be picked for Finish", async () => {
+    board("90500001"); // HAND ASSEMBLY: five running
+    const more = await screen.findByRole("button", { name: "+ 3 more running · tap to see all" });
+    expect(screen.getAllByText("SAP partial")).toHaveLength(2);
+
+    await userEvent.click(more);
+    const list = screen.getByRole("dialog", { name: "Running now" });
+    expect(within(list).getAllByRole("button", { name: /SAP partial/ })).toHaveLength(5);
+
+    await userEvent.click(within(list).getByRole("button", { name: /Order 1009100505/ }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByText("Selected: Order 1009100505 · Op 0010")).toBeInTheDocument();
+    // The picked job now shows on the board, outlined, in the second slot.
+    expect(screen.getByRole("button", { name: /Order 1009100505 · Op 0010/, pressed: true })).toBeInTheDocument();
+
+    await scan("900102");
+    await screen.findByText("Badge 900102 · M. Lopez");
+    await userEvent.click(screen.getByRole("button", { name: "FINISH" }));
+    expect(screen.getByText(/started in SAP, not on the board/)).toBeInTheDocument();
+  });
+
+  it("closes the running list with Escape or Close", async () => {
+    board("90500001");
+    await userEvent.click(await screen.findByRole("button", { name: /more running/ }));
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /more running/ }));
+    await userEvent.click(screen.getByRole("button", { name: "CLOSE" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("clears the badge and the selection after a minute untouched", async () => {

@@ -8914,7 +8914,12 @@ Six things that are load-bearing:
   rule sets ARC's display font, so the board's h1 sets `fontFamily` itself.
   The wordmark is the official `brand/Wordmark`.
 - **Room for 4 queue rows + a summary row** ("+ 6 more: 3 queued, 1 waiting,
-  2 missing parts") and 2 running cards. Order: queue by SAP sequence, then
+  2 missing parts") and **always 2 running cards** (Tim, 2026-11-12 — a
+  work center can have 10 running). Past two, "+ N more running · tap to see
+  all" opens a list of every running job, drawn on the stage; picking one
+  selects it for Finish, and `visibleRunning` puts a picked hidden job in the
+  second card slot so the selected job is always the outlined one. The cards
+  are a little tighter than the mockup's so the button fits under them. Order: queue by SAP sequence, then
   waiting, missing parts, unscheduled. Late pills say the days ("2 d late");
   a late Next up is red with "LATE · 9 DAYS".
 - **The previous SAP copy stays on screen while the next load is read**

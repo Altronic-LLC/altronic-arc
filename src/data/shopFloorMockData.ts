@@ -22,6 +22,7 @@ export const MOCK_SHOP_FLOOR_WORK_CENTERS: ShopFloorWorkCenterRow[] = [
   { WORK_CENTER: "90200001", WORK_CENTER_NAME: "FINAL ASSEMBLY" },
   { WORK_CENTER: "90300001", WORK_CENTER_NAME: "TEST & INSPECTION" },
   { WORK_CENTER: "90400001", WORK_CENTER_NAME: "COIL WINDING" },
+  { WORK_CENTER: "90500001", WORK_CENTER_NAME: "HAND ASSEMBLY" },
 ];
 
 /** An instant as Fabric returns a plant-local time: wall clock + a stray Z. */
@@ -82,6 +83,15 @@ const SEEDS: Seed[] = [
   // TEST & INSPECTION — a waiting op only, plus an unscheduled one.
   { wc: "90300001", order: "1009100301", op: "0060", text: "TEST & INSPECT", material: "9100-0301-00", desc: "IGNITION SYSTEM, 16 CYL", qty: 12, startIn: 6, waitingOn: "0050" },
   { wc: "90300001", order: "1009100401", op: "0010", text: "TEST & INSPECT", material: "9100-0401-00", desc: "SPARE PARTS KIT", qty: 5, startIn: Number.NaN },
+
+  // HAND ASSEMBLY — more running than the kiosk has room for (live, one
+  // work center had 10), plus one queued job.
+  { wc: "90500001", order: "1009100501", op: "0010", text: "HAND ASSEMBLY", material: "9100-0501-00", desc: "HARNESS ASSY, 8 CYL", qty: 20, startIn: -6, partial: true },
+  { wc: "90500001", order: "1009100502", op: "0010", text: "HAND ASSEMBLY", material: "9100-0502-00", desc: "HARNESS ASSY, 12 CYL", qty: 20, startIn: -5, partial: true },
+  { wc: "90500001", order: "1009100503", op: "0010", text: "HAND ASSEMBLY", material: "9100-0503-00", desc: "HARNESS ASSY, 16 CYL", qty: 10, startIn: -4, partial: true },
+  { wc: "90500001", order: "1009100504", op: "0010", text: "HAND ASSEMBLY", material: "9100-0504-00", desc: "PICKUP LEAD KIT", qty: 50, startIn: -3, partial: true },
+  { wc: "90500001", order: "1009100505", op: "0010", text: "HAND ASSEMBLY", material: "9100-0505-00", desc: "PRIMARY HARNESS", qty: 15, startIn: -2, partial: true },
+  { wc: "90500001", order: "1009100506", op: "0010", text: "HAND ASSEMBLY", material: "9100-0506-00", desc: "SECONDARY LEADS", qty: 30, startIn: 4, seq: 1 },
 
   // COIL WINDING — nothing open (shows only with "Show all work centers").
 ];

@@ -119,3 +119,21 @@ export function boardActionProblem(
   if (!claimed?.has(op.key)) return "This job was started in SAP, not on the board. Confirm it in SAP";
   return null;
 }
+
+/**
+ * The running cards the board has room for: always `max` of them when there
+ * are that many (Tim, 2026-11-12: a minimum of two). The rest sit behind a
+ * "+ N more" button. A selected job from that list takes the last visible
+ * slot, so the job about to be finished is the one outlined on the board.
+ */
+export function visibleRunning(
+  running: ShopFloorOp[],
+  selectedKey: string | null,
+  max = 2,
+): { shown: ShopFloorOp[]; more: number } {
+  if (running.length <= max) return { shown: running, more: 0 };
+  const shown = running.slice(0, max);
+  const selected = running.find((o) => o.key === selectedKey);
+  if (selected && !shown.includes(selected)) shown[max - 1] = selected;
+  return { shown, more: running.length - max };
+}
