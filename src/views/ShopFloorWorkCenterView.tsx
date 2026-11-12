@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
-import { useParams } from "react-router-dom";
-import { Warehouse } from "lucide-react";
+import { Link, useParams } from "react-router-dom";
+import { Monitor, Warehouse } from "lucide-react";
 import { describeShopFloorFailure } from "@/api/shopFloor";
 import {
   usePlantClock,
@@ -128,11 +128,20 @@ export function ShopFloorWorkCenterView() {
             </h1>
           </div>
         </div>
-        <SapLoadStamp
-          status={status.data}
-          failure={status.isError ? describeShopFloorFailure(status.error) : null}
-          now={now}
-        />
+        <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
+          <SapLoadStamp
+            status={status.data}
+            failure={status.isError ? describeShopFloorFailure(status.error) : null}
+            now={now}
+          />
+          <Link
+            to={`/operations/shop-floor/kiosk?wc=${encodeURIComponent(workCenter)}`}
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-1.5 text-sm font-medium text-fg shadow-xs hover:bg-surface-2"
+          >
+            <Monitor className="h-4 w-4" />
+            Open kiosk board
+          </Link>
+        </div>
       </header>
 
       {opsQ.error ? (

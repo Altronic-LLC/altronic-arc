@@ -140,3 +140,14 @@ export function buildMockShopFloorStatus(now: Date = new Date()): ShopFloorBoard
     SCHEDULE_ROWS: SEEDS.length,
   };
 }
+
+/**
+ * Demo badges for the kiosk — INVENTED numbers and names (the mockup's
+ * samples). Real employees are never copied here: `tbl_arc_employees` is
+ * personal data and the repo is public.
+ */
+export const MOCK_SHOP_FLOOR_EMPLOYEES: { EMPLOYEE_NUMBER: string; EMPLOYEE_NAME: string }[] = [
+  { EMPLOYEE_NUMBER: "900101", EMPLOYEE_NAME: "J. Smith" },
+  { EMPLOYEE_NUMBER: "900102", EMPLOYEE_NAME: "M. Lopez" },
+  { EMPLOYEE_NUMBER: "000103", EMPLOYEE_NAME: "R. Patel" },
+];

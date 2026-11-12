@@ -1,0 +1,97 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { renderWithProviders } from "@/test/render";
+import { KIOSK_IDLE_RESET_MS, moreRowsText, ShopFloorKioskView } from "./ShopFloorKioskView";
+
+// Mock mode: invented schedule (data/shopFloorMockData.ts) and invented
+// badges 900101 J. Smith, 900102 M. Lopez, 000103 R. Patel.
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-11-10T19:47:00Z")); // Tue 2:47 PM plant
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const board = (wc = "90100001") =>
+  renderWithProviders(<ShopFloorKioskView />, { route: `/operations/shop-floor/kiosk?wc=${wc}` });
+
+async function scan(badge: string) {
+  const box = screen.getByLabelText("SCAN BADGE");
+  await userEvent.clear(box);
+  await userEvent.type(box, `${badge}{Enter}`);
+}
+
+describe("ShopFloorKioskView", () => {
+  it("with no work center in the address, offers the list to pick from", async () => {
+    renderWithProviders(<ShopFloorKioskView />, { route: "/operations/shop-floor/kiosk" });
+    const link = await screen.findByRole("link", { name: /90100001\s*SMT LINE 1/ });
+    expect(link).toHaveAttribute("href", "/operations/shop-floor/kiosk?wc=90100001");
+  });
+
+  it("shows the work center, its counts, Next up (late, red) and what's running", async () => {
+    board();
+    expect(await screen.findByRole("button", { name: /Next up: order 1009100103 op 0020, late/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "90100001 · SMT LINE 1" })).toBeInTheDocument();
+    expect(screen.getByText("LATE · 9 DAYS")).toBeInTheDocument();
+    expect(screen.getByText("Order 1009100101 · Op 0020")).toBeInTheDocument();
+    expect(screen.getAllByText("SAP partial")).toHaveLength(2);
+    // Four queue rows fit; the rest is summed up.
+    expect(screen.getByText(/\+ 2 more: 1 waiting, 1 missing parts/)).toBeInTheDocument();
+  });
+
+  it("walks Start through its checks: a job, a badge, a recognised badge, a startable job", async () => {
+    board();
+    const start = await screen.findByRole("button", { name: "START" });
+
+    await userEvent.click(start);
+    expect(screen.getByText("Tap a job first")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: /Next up: order 1009100103/ }));
+    expect(screen.getByText("Selected: Order 1009100103 · Op 0020")).toBeInTheDocument();
+    await userEvent.click(start);
+    expect(screen.getByText("Scan your badge, then press Start")).toBeInTheDocument();
+
+    await scan("123456");
+    expect(await screen.findByText("Badge 123456 isn't recognised")).toBeInTheDocument();
+
+    // A scanner that drops the leading zero still finds 000103.
+    await scan("103");
+    expect(await screen.findByText("Badge 000103 · R. Patel")).toBeInTheDocument();
+
+    await userEvent.click(start);
+    expect(screen.getByText(/isn't switched on yet/)).toBeInTheDocument();
+  });
+
+  it("won't start a job that's already running", async () => {
+    board();
+    await userEvent.click(await screen.findByText("Order 1009100101 · Op 0020"));
+    await scan("900101");
+    await screen.findByText("Badge 900101 · J. Smith");
+    await userEvent.click(screen.getByRole("button", { name: "START" }));
+    expect(screen.getByText("This job is already running")).toBeInTheDocument();
+  });
+
+  it("clears the badge and the selection after a minute untouched", async () => {
+    board();
+    const next = await screen.findByRole("button", { name: /Next up: order 1009100103/ });
+    // Loaded with real timers; only now take over setTimeout, for the idle reset.
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(new Date("2026-11-10T19:47:00Z"));
+    fireEvent.click(next);
+    fireEvent.change(screen.getByLabelText("SCAN BADGE"), { target: { value: "900101" } });
+    expect(screen.getByText("Selected: Order 1009100103 · Op 0020")).toBeInTheDocument();
+
+    await act(() => vi.advanceTimersByTimeAsync(KIOSK_IDLE_RESET_MS + 100));
+    expect(screen.getByText("Tap a job to select it")).toBeInTheDocument();
+    expect(screen.getByLabelText("SCAN BADGE")).toHaveValue("");
+  });
+});
+
+describe("moreRowsText", () => {
+  it("is empty for nothing", () => {
+    expect(moreRowsText([])).toBe("");
+  });
+});

@@ -261,6 +261,9 @@ const OperationsAlertRecipientsView = lazy(() =>
 // Shop Floor Management — Operations: SAP's open operations per work center,
 // read from Fabric. The plant-wide overview and one work center's queue.
 const ShopFloorView = lazy(() => import("@/views/ShopFloorView").then((m) => ({ default: m.ShopFloorView })));
+const ShopFloorKioskView = lazy(() =>
+  import("@/views/ShopFloorKioskView").then((m) => ({ default: m.ShopFloorKioskView })),
+);
 const ShopFloorWorkCenterView = lazy(() =>
   import("@/views/ShopFloorWorkCenterView").then((m) => ({ default: m.ShopFloorWorkCenterView })),
 );
@@ -476,7 +479,10 @@ export function App() {
   // The kiosk view is chrome-less for the same reason — a monitor left
   // running unattended for hours shouldn't show ARC's own nav, an update
   // banner, or toasts nobody is there to dismiss.
-  const isKioskRoute = location.pathname === "/reports/kiosk";
+  // Chrome-less boards left running on a screen: the Reports cycle, and the
+  // Shop Floor work center board (its own route, not under /reports).
+  const isKioskRoute =
+    location.pathname === "/reports/kiosk" || location.pathname === "/operations/shop-floor/kiosk";
   const hideChrome = isPrintRoute || isKioskRoute;
 
   // Reset the window scroll on every route change. Without this, going
@@ -1233,6 +1239,14 @@ export function App() {
               element={
                 <Suspense fallback={<LoadingTasks noun="the shop floor schedule" />}>
                   <ShopFloorView />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/operations/shop-floor/kiosk"
+              element={
+                <Suspense fallback={<LoadingTasks noun="the shop floor board" />}>
+                  <ShopFloorKioskView />
                 </Suspense>
               }
             />

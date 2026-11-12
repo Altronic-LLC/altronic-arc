@@ -1,0 +1,101 @@
+import { describe, expect, it } from "vitest";
+import { toShopFloorOp, type ShopFloorScheduleRow } from "./shopFloor";
+import { boardActionProblem, buildKioskBoard, latePillText, normalizeBadge, type BadgeState } from "./shopFloorKiosk";
+
+// Values invented. Tue Nov 10 2026, 2:47 PM at the plant (EST).
+const NOW = new Date("2026-11-10T19:47:00Z");
+
+let n = 0;
+function op(over: Partial<ShopFloorScheduleRow> = {}) {
+  n++;
+  return toShopFloorOp(
+    {
+      ORDER_OP_KEY: `k${n}`,
+      ORDER_NO: `100${n}`,
+      OPERATION: "0010",
+      WORK_CENTER: "90100001",
+      SCHED_START: "2026-11-10T16:00:00Z",
+      IS_MISSING_PARTS: 0,
+      IS_PARTIALLY_CONFIRMED: 0,
+      IS_STALE: 0,
+      IS_NON_WORK: 0,
+      IS_QTY_COMPLETE: 0,
+      IS_WAITING_ON_PREV_OP: 0,
+      SAP_QUEUE_SEQ: 1,
+      ...over,
+    },
+    n,
+  );
+}
+
+const known: BadgeState = { kind: "known", number: "900101", name: "J. Smith" };
+
+describe("buildKioskBoard", () => {
+  it("splits Next up from the queue and sorts each section", () => {
+    const q3 = op({ SAP_QUEUE_SEQ: 3 });
+    const q1 = op({ SAP_QUEUE_SEQ: 1 });
+    const q2 = op({ SAP_QUEUE_SEQ: 2 });
+    const run = op({ IS_PARTIALLY_CONFIRMED: 1, SAP_QUEUE_SEQ: null });
+    const wait = op({ IS_WAITING_ON_PREV_OP: 1, SAP_QUEUE_SEQ: null, WAITING_ON_OP: "0010" });
+    const mspt = op({ IS_MISSING_PARTS: 1 });
+    const old = op({ IS_STALE: 1, SAP_QUEUE_SEQ: null });
+    const b = buildKioskBoard([q3, q1, q2, run, wait, mspt, old], NOW);
+
+    expect(b.nextUp?.key).toBe(q1.key);
+    expect(b.queue.map((o) => o.key)).toEqual([q2.key, q3.key]);
+    expect(b.running.map((o) => o.key)).toEqual([run.key]);
+    expect(b.waiting.map((o) => o.key)).toEqual([wait.key]);
+    expect(b.missingParts.map((o) => o.key)).toEqual([mspt.key]);
+    // Old orders never reach the kiosk, not even in the counts.
+    expect(b.counts.old).toBe(0);
+    expect(b.counts.queued).toBe(3);
+  });
+});
+
+describe("latePillText", () => {
+  it("says Late for today, else the days", () => {
+    expect(latePillText(op({ SCHED_START: "2026-11-10T14:00:00Z" }), NOW)).toBe("Late");
+    expect(latePillText(op({ SCHED_START: "2026-11-07T08:00:00Z" }), NOW)).toBe("3 d late");
+    expect(latePillText(op(), NOW)).toBeNull();
+  });
+});
+
+describe("normalizeBadge", () => {
+  it("drops the scanner's whitespace and pads a dropped leading zero back to six digits", () => {
+    expect(normalizeBadge(" 900101\r\n")).toBe("900101");
+    expect(normalizeBadge("12345")).toBe("012345");
+  });
+
+  it("refuses anything that isn't up to six digits", () => {
+    expect(normalizeBadge("")).toBeNull();
+    expect(normalizeBadge("ABC123")).toBeNull();
+    expect(normalizeBadge("1234567")).toBeNull();
+  });
+});
+
+describe("boardActionProblem", () => {
+  it("asks for a job, then a badge, then a recognised badge", () => {
+    expect(boardActionProblem("start", null, known)).toBe("Tap a job first");
+    expect(boardActionProblem("start", op(), { kind: "none" })).toBe("Scan your badge, then press Start");
+    expect(boardActionProblem("finish", op(), { kind: "none" })).toBe("Scan your badge, then press Finish");
+    expect(boardActionProblem("start", op(), { kind: "unknown", number: "000001" })).toMatch(/isn't recognised/);
+    expect(boardActionProblem("start", op(), { kind: "checking", number: "000001" })).toMatch(/Checking/);
+  });
+
+  it("Start: only a queued job", () => {
+    expect(boardActionProblem("start", op(), known)).toBeNull();
+    expect(boardActionProblem("start", op({ IS_MISSING_PARTS: 1 }), known)).toBe("This job is missing parts");
+    expect(boardActionProblem("start", op({ IS_PARTIALLY_CONFIRMED: 1 }), known)).toBe("This job is already running");
+    expect(
+      boardActionProblem("start", op({ IS_WAITING_ON_PREV_OP: 1, SAP_QUEUE_SEQ: null, WAITING_ON_OP: "0020" }), known),
+    ).toBe("This job is waiting on op 0020");
+    expect(boardActionProblem("start", op({ SAP_QUEUE_SEQ: null }), known)).toMatch(/isn't in SAP's queue/);
+  });
+
+  it("Finish: only a job the board itself started", () => {
+    expect(boardActionProblem("finish", op(), known)).toBe("Only a running job can be finished");
+    expect(boardActionProblem("finish", op({ IS_PARTIALLY_CONFIRMED: 1 }), known)).toMatch(/started in SAP/);
+    const claimed = op();
+    expect(boardActionProblem("finish", claimed, known, new Set([claimed.key]))).toBeNull();
+  });
+});

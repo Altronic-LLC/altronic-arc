@@ -920,6 +920,7 @@ src/
 │   ├── coatingAlerts.ts          The out-of-spec conformal coating email (pure)
 │   ├── shopFloor.ts              THE shop floor board rules (pure) — status first-match, late days + bands, next up, board order, counts per work center
 │   ├── plantTime.ts              Plant time (America/New_York) — Fabric's plant-local times with a stray Z → real instants, plant days, formatting
+│   ├── shopFloorKiosk.ts         The kiosk board (pure) — sections, late pill, badge normalising (6 digits), what Start / Finish would say
 │   ├── harnessPartRequest.ts     A harness part number request — new / retired / already listed, and its email (pure)
 │   ├── mcnFields.ts              MCN columns as DATA — the 10 Requires…/Incorporate lines, $select, scope JSON, people-as-lines
 │   ├── mcnMapper.ts              Graph item ⇄ Mcn; diffed update payload; refuses to write over an unreadable scope
@@ -1212,6 +1213,7 @@ src/
 │   ├── OperationsAlertRecipientsView.tsx  Operations → Who's notified (/operations/alert-recipients) — people per alert, ARC admins edit
 │   ├── ShopFloorView.tsx         Shop Floor Management (/operations/shop-floor) — plant totals + every work center's counts and next up; sortable, cards on a phone
 │   ├── ShopFloorWorkCenterView.tsx One work center's queue (/operations/shop-floor/:workCenter) — Next up, every op in board order, old orders behind a box
+│   ├── ShopFloorKioskView.tsx    The work center kiosk board (/operations/shop-floor/kiosk?wc=) — chrome-less 1920×1080 stage, badge check, Start/Finish checks (no claims yet)
 │   ├── McnsView.tsx              MCN register (/operations/mcns) — opens on open MCNs, sortable, cards on a phone
 │   ├── McnDetailView.tsx         One MCN (/operations/mcns/:id) — form-order cards, the workflow button, locks after submit
 │   ├── McnSettingsView.tsx       MCN Settings — the Manufacturing Team's roles and the eight distribution groups
@@ -8838,11 +8840,10 @@ Started 2026-11-12 (Tim), from the "Shop Floor Management Board" handoff
 (outside the repo: `C:\Working_Dir\ProcessImprovement\Arc\shopfloor managment
 dash\…\Shop_Floor_Management_Board_Handoff` — `APP_CONTRACT.md` is the
 contract, `Shop_Floor_Fabric_Plan.md` the Fabric side, `mockup/` the kiosk
-design). Phase 1 here is the plant-wide overview (`/operations/shop-floor`)
-and a read-only work center page (`/operations/shop-floor/:workCenter`). Next:
-**kiosk boards**, chrome-less like `/reports/kiosk`, with the work center in a
-URL variable, laid out like the mockup; then claims (Start / Finish) and the
-Performance tab (no data yet).
+design). Built: the plant-wide overview (`/operations/shop-floor`), a read-only work
+center page (`/operations/shop-floor/:workCenter`), and the **kiosk board**
+(`/operations/shop-floor/kiosk?wc=44120001`). Next: claims (Start / Finish
+actually recording) and the Performance tab (no data yet).
 
 Where the data is — all on ARC's existing `FABRIC_GRAPHQL_ENDPOINT`, read-only,
 the person's own delegated token (Fabric decides who may read):
@@ -8898,12 +8899,42 @@ Six things that are load-bearing:
   then Running = SAP partial only, and the "hide ops finished in the last 24 h"
   rule has nothing to read.
 
-**For the kiosk's badge scan**: `tbl_arc_employees` has `EMPLOYEE_NUMBER`,
-`EMPLOYEE_NAME`, `FIRST_NAME` and `LAST_NAME` (columns proven 2026-11-12; no
-badge or active column was found under the usual names). Whether a scanned
-badge IS the employee number has to be confirmed before relying on it. It's
-personal data: read one employee by number when a badge is scanned, never the
-whole table into a kiosk page, and never into mock data.
+#### The kiosk board (`ShopFloorKioskView`)
+
+- **Its OWN route, not under `/reports`** (Tim, 2026-11-12):
+  `/operations/shop-floor/kiosk?wc=<work center>`. No `wc` = a picker. The
+  static `kiosk` segment outranks `:workCenter`. `App.tsx`'s `isKioskRoute`
+  hides the header, footer and toasts for it, as for `/reports/kiosk`. The
+  work center page links to it ("Open kiosk board").
+- **A fixed 1920×1080 stage, scaled to the window** (`useStageScale`) — the
+  mockup's canvas exactly, so any screen shows the same board. Always dark,
+  the mockup's own hex palette (not ARC's theme), in **Manrope**, which ships
+  with ARC (`src/assets/fonts`, OFL, `@font-face` in `globals.css`) — that
+  settles the handoff's "how does Manrope reach the kiosk PCs". The global h1
+  rule sets ARC's display font, so the board's h1 sets `fontFamily` itself.
+  The wordmark is the official `brand/Wordmark`.
+- **Room for 4 queue rows + a summary row** ("+ 6 more: 3 queued, 1 waiting,
+  2 missing parts") and 2 running cards. Order: queue by SAP sequence, then
+  waiting, missing parts, unscheduled. Late pills say the days ("2 d late");
+  a late Next up is red with "LATE · 9 DAYS".
+- **The previous SAP copy stays on screen while the next load is read**
+  (`placeholderData` in `useShopFloorWorkCenterOps` — same work center only),
+  so the board never flashes "loading" every 30 minutes.
+- **Badge = `tbl_arc_employees.EMPLOYEE_NUMBER`** (Tim, 2026-11-12). Six-digit
+  string, unique, 210 rows (checked live — no values read). The kiosk looks up
+  ONE employee by number (a GraphQL variable; `findShopFloorEmployee`), never
+  the whole table — it's personal data, and the whole read took 9 s. The
+  scanned text is trimmed and a short run of digits padded back to six
+  (`normalizeBadge`). Mock badges are invented (900101, 900102, 000103).
+- **Start / Finish run every check they can** (`boardActionProblem`: a job, a
+  badge, a recognised badge, a startable / board-started job) and then say
+  recording isn't on yet (`CLAIMS_LIVE = false`). Wiring claims means: the SFB
+  Claims list, the unique-column lock test, then flip that const.
+- **Idle reset**: badge, selection and message clear after a minute untouched
+  (`KIOSK_IDLE_RESET_MS`), so nobody acts under the previous badge.
+- Check it by eye at the real size: `SHOT_WIDTH=1920 SHOT_HEIGHT=1080 node
+  scripts/screenshot-page.mjs … '[data-testid="shop-floor-kiosk"]' out.png`
+  (`SHOT_HEIGHT` was added for this).
 
 ### Manufacturing Change Notices (Operations, PMO site)
 
@@ -11481,7 +11512,8 @@ looked at. Three things it had to learn:
 - **The theme is `localStorage["aets-theme"]`**, set before the app renders.
   Check light AND dark — native controls and tinted panels differ between them.
 - **`SHOT_HEIGHT=900`** sets the window height (default 1600, which hides a
-  dialog too tall for a laptop screen — the Pull Test form's was, 2026-11-17).
+  dialog too tall for a laptop screen — the Pull Test form's was, 2026-11-17;
+  the shop floor kiosk is a 1920×1080 stage, so use `SHOT_HEIGHT=1080`).
 - **`SHOT_WIDTH=768 node scripts/…`** checks another width — EMULATED through
   the DevTools protocol, because headless Chrome won't open a window narrower
   than ~500px, so phone widths (360, 390) are real. Every run reports when the

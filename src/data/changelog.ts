@@ -27,6 +27,8 @@ export const CHANGELOG: ChangelogEntry[] = [
       "See at a glance what's running, what's in the queue, what's late (late today, 1 to 3 days, or 4+ days), what's missing parts and what's waiting on an earlier step, plant-wide and per work center",
       "Each work center shows its next-up job, red when it's already late, and opens to its whole queue in SAP's order; columns sort and filter from their headers",
       "The screen says when SAP's schedule was last loaded and turns amber if that's over an hour old; times are plant time",
+      "A full-screen kiosk board for each work center, opened from its page (Open kiosk board): Next up, the queue behind it, what's running, and a badge scan that shows whose badge it is",
+      "Start and Finish on the kiosk check the job and the badge but don't record anything yet; that comes next",
     ],
   },
   {

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { isRetryableFabricFailure } from "@/api/fabric";
 import {
+  findShopFloorEmployee,
   getShopFloorBoardStatus,
   listShopFloorSchedule,
   listShopFloorWorkCenterOps,
@@ -66,6 +67,9 @@ export function useShopFloorSchedule() {
     queryFn: listShopFloorSchedule,
     enabled: loadKey !== null,
     staleTime: Infinity,
+    // A new SAP load is a new key: keep showing the last copy while it's read,
+    // rather than a loading screen every 30 minutes.
+    placeholderData: keepPreviousData,
     // The previous load's copy is a few MB; drop it promptly once replaced.
     gcTime: 60_000,
     retry,
@@ -79,6 +83,24 @@ export function useShopFloorWorkCenterOps(workCenter: string) {
     queryFn: () => listShopFloorWorkCenterOps(workCenter),
     enabled: loadKey !== null && workCenter !== "",
     staleTime: Infinity,
+    // The last load's copy while the next is read (a kiosk must not flash
+    // "loading" every 30 minutes) — but only for the SAME work center, never
+    // another one's jobs under this one's name.
+    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[2] === workCenter ? prev : undefined),
+    retry,
+  });
+}
+
+/**
+ * The employee behind a scanned badge (already normalised to six digits).
+ * Cached for the shift, so the same operator scanning again costs nothing.
+ */
+export function useShopFloorEmployee(number: string | null) {
+  return useQuery({
+    queryKey: [...SHOP_FLOOR_KEY, "employee", number],
+    queryFn: () => findShopFloorEmployee(number as string),
+    enabled: number !== null,
+    staleTime: 8 * 60 * 60_000,
     retry,
   });
 }

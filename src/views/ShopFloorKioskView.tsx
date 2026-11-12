@@ -1,0 +1,835 @@
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { describeShopFloorFailure } from "@/api/shopFloor";
+import {
+  usePlantClock,
+  useShopFloorBoardStatus,
+  useShopFloorEmployee,
+  useShopFloorWorkCenterOps,
+  useShopFloorWorkCenters,
+} from "@/hooks/useShopFloor";
+import { Wordmark } from "@/components/brand/Wordmark";
+import { formatPlantDate, formatPlantTime, formatPlantWhen } from "@/lib/plantTime";
+import { formatQty, isLoadStale, lateDays, uomLabel, type ShopFloorOp } from "@/lib/shopFloor";
+import {
+  boardActionProblem,
+  buildKioskBoard,
+  latePillText,
+  normalizeBadge,
+  type BadgeState,
+  type BoardAction,
+} from "@/lib/shopFloorKiosk";
+
+// =============================================================================
+// The work center kiosk board — /operations/shop-floor/kiosk?wc=44120001.
+//
+// Its OWN route, deliberately not under /reports (Tim, 2026-11-12). Chrome-less
+// (App.tsx hides the header and footer), always dark, and laid out on a fixed
+// 1920×1080 stage — the handoff mockup's canvas — scaled to whatever screen
+// it's on, so a TV and a small panel PC show the same board.
+//
+// The board is the mockup's Schedule view. Start / Finish need the operator
+// claims list (SFB Claims), which isn't built yet: the buttons check
+// everything they can — the job, its status, the badge against
+// tbl_arc_employees — and then say starting from the board isn't on yet.
+// =============================================================================
+
+/** True once the SFB Claims list exists and Start / Finish write to it. */
+const CLAIMS_LIVE = false;
+const CLAIMS_NOT_LIVE = "Starting and finishing jobs from the board isn't switched on yet";
+
+/** Clear the badge and selection after this long untouched, so nobody acts under the last person's badge. */
+export const KIOSK_IDLE_RESET_MS = 60_000;
+
+const STAGE_W = 1920;
+const STAGE_H = 1080;
+
+/** The mockup's palette (design sheet §3–4). The kiosk is always dark. */
+const C = {
+  bg: "#0B0B0C",
+  panel: "#161617",
+  line: "#2B2B2D",
+  lineStrong: "#6B6B70",
+  tile: "#232325",
+  text: "#F5F5F5",
+  text2: "#DADADD",
+  muted: "#A3A3A6",
+  running: "#1F5C32",
+  runningBtn: "#2E7D3E",
+  next: "#F5B400",
+  late: "#B3261E",
+  mspt: "#5E5E63",
+  waiting: "#1C3F6E",
+  message: "#FFD166",
+};
+
+const FONT = "'Manrope', 'Segoe UI', system-ui, sans-serif";
+
+const label: CSSProperties = { fontSize: 20, fontWeight: 600, letterSpacing: "0.14em", color: C.muted };
+
+export function ShopFloorKioskView() {
+  const [params] = useSearchParams();
+  const wc = (params.get("wc") ?? "").trim();
+  return wc ? <KioskBoardScreen workCenter={wc} /> : <KioskPicker />;
+}
+
+// ---------------------------------------------------------------------------
+// No work center in the URL: pick one (set once, when a kiosk is set up)
+// ---------------------------------------------------------------------------
+
+function KioskPicker() {
+  const workCenters = useShopFloorWorkCenters();
+  return (
+    <div style={{ minHeight: "100vh", background: C.bg, color: C.text, fontFamily: FONT, padding: 32 }}>
+      <h1 style={{ fontSize: 32, fontWeight: 800, margin: 0 }}>Shop floor board</h1>
+      <p style={{ color: C.muted, fontSize: 16, maxWidth: 760 }}>
+        Pick this screen's work center. The board opens with it in the address (…/kiosk?wc=44120001); bookmark that, or
+        set it as the kiosk browser's start page.
+      </p>
+      {workCenters.isError ? (
+        <p style={{ color: C.message }}>{describeShopFloorFailure(workCenters.error)}</p>
+      ) : workCenters.isPending ? (
+        <p style={{ color: C.muted }}>Loading work centers…</p>
+      ) : (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 10, marginTop: 20 }}>
+          {workCenters.data.map((w) => (
+            <Link
+              key={w.code}
+              to={`?wc=${encodeURIComponent(w.code)}`}
+              style={{
+                display: "block",
+                padding: "14px 18px",
+                borderRadius: 12,
+                background: C.panel,
+                border: `1px solid ${C.line}`,
+                color: C.text,
+                textDecoration: "none",
+              }}
+            >
+              <div style={{ fontSize: 18, fontWeight: 700 }}>{w.code}</div>
+              <div style={{ fontSize: 14, color: C.text2 }}>{w.name}</div>
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// The board
+// ---------------------------------------------------------------------------
+
+/** Scale the 1920×1080 stage to fit the window, centred. */
+function useStageScale(): number {
+  const read = () => Math.min(window.innerWidth / STAGE_W, window.innerHeight / STAGE_H);
+  const [k, setK] = useState(read);
+  useEffect(() => {
+    const on = () => setK(read());
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, []);
+  return k;
+}
+
+/** Queue rows that fit under Next up; past this the last row says how many more. */
+const MAX_ROWS = 5;
+/** Running cards that fit above the badge panel. */
+const MAX_RUNNING = 2;
+
+function KioskBoardScreen({ workCenter }: { workCenter: string }) {
+  const k = useStageScale();
+  const now = usePlantClock(15_000);
+  const status = useShopFloorBoardStatus();
+  const opsQ = useShopFloorWorkCenterOps(workCenter);
+  const workCenters = useShopFloorWorkCenters();
+
+  const board = useMemo(() => buildKioskBoard(opsQ.data ?? [], now), [opsQ.data, now]);
+  const name =
+    workCenters.data?.find((w) => w.code === workCenter)?.name ||
+    opsQ.data?.find((o) => o.workCenterName)?.workCenterName ||
+    "";
+
+  // --- selection, badge, message ---------------------------------------------
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [badgeText, setBadgeText] = useState("");
+  const [badgeNumber, setBadgeNumber] = useState<string | null>(null);
+  const [badgeInvalid, setBadgeInvalid] = useState(false);
+  const [message, setMessage] = useState("");
+  const badgeRef = useRef<HTMLInputElement>(null);
+  const employee = useShopFloorEmployee(badgeNumber);
+
+  const allOps = useMemo(
+    () => [
+      ...(board.nextUp ? [board.nextUp] : []),
+      ...board.queue,
+      ...board.waiting,
+      ...board.missingParts,
+      ...board.other,
+      ...board.running,
+    ],
+    [board],
+  );
+  // A job that left the board (finished in SAP, reloaded) can't stay selected.
+  const selected = allOps.find((o) => o.key === selectedKey) ?? null;
+
+  const badge: BadgeState = badgeInvalid
+    ? { kind: "unknown", number: badgeText.trim() }
+    : badgeNumber === null
+      ? { kind: "none" }
+      : employee.isPending
+        ? { kind: "checking", number: badgeNumber }
+        : employee.isError
+          ? { kind: "failed", number: badgeNumber }
+          : employee.data
+            ? { kind: "known", number: badgeNumber, name: employee.data.name }
+            : { kind: "unknown", number: badgeNumber };
+
+  function clearAll() {
+    setBadgeText("");
+    setBadgeNumber(null);
+    setBadgeInvalid(false);
+    setMessage("");
+    badgeRef.current?.focus();
+  }
+
+  // Anything untouched for a minute is cleared — the next person must never
+  // act under the previous badge (handoff open item 2).
+  useEffect(() => {
+    if (!badgeText && !badgeNumber && !selectedKey && !message) return;
+    const t = setTimeout(() => {
+      setSelectedKey(null);
+      clearAll();
+    }, KIOSK_IDLE_RESET_MS);
+    return () => clearTimeout(t);
+  }, [badgeText, badgeNumber, selectedKey, message]);
+
+  function select(op: ShopFloorOp) {
+    setSelectedKey(op.key);
+    setMessage("");
+    // Keep the scanner's keystrokes landing in the badge box.
+    badgeRef.current?.focus();
+  }
+
+  function submitBadge() {
+    const n = normalizeBadge(badgeText);
+    setMessage("");
+    if (n === null) {
+      setBadgeNumber(null);
+      setBadgeInvalid(badgeText.trim() !== "");
+      return;
+    }
+    setBadgeInvalid(false);
+    setBadgeNumber(n);
+  }
+
+  function act(action: BoardAction) {
+    const problem = boardActionProblem(action, selected, badge);
+    setMessage(problem ?? (CLAIMS_LIVE ? "" : CLAIMS_NOT_LIVE));
+  }
+
+  const stale = status.data ? isLoadStale(status.data, now) : false;
+  const rows = [...board.queue, ...board.waiting, ...board.missingParts, ...board.other];
+  const shownRows = rows.length > MAX_ROWS ? rows.slice(0, MAX_ROWS - 1) : rows;
+  const moreRows = rows.length - shownRows.length;
+  const moreText = moreRowsText(rows.slice(shownRows.length));
+  const shownRunning = board.running.length > MAX_RUNNING ? board.running.slice(0, MAX_RUNNING - 1) : board.running;
+  const moreRunning = board.running.length - shownRunning.length;
+
+  return (
+    <div
+      style={{ position: "fixed", inset: 0, background: "#000", overflow: "hidden" }}
+      data-testid="shop-floor-kiosk"
+    >
+      <div
+        style={{
+          position: "absolute",
+          left: "50%",
+          top: "50%",
+          width: STAGE_W,
+          height: STAGE_H,
+          transform: `translate(-50%, -50%) scale(${k})`,
+          transformOrigin: "center",
+        }}
+      >
+        <div
+          style={{
+            width: STAGE_W,
+            height: STAGE_H,
+            boxSizing: "border-box",
+            padding: "48px 56px 40px",
+            background: C.bg,
+            color: C.text,
+            fontFamily: FONT,
+            display: "flex",
+            flexDirection: "column",
+            gap: 28,
+          }}
+        >
+          {/* Header ------------------------------------------------------- */}
+          <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 40, flex: "none" }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={label}>WORK CENTER</div>
+              <h1
+                style={{
+                  // ARC's global h1 rule sets the display font; the board is Manrope.
+                  fontFamily: FONT,
+                  fontSize: 52,
+                  fontWeight: 800,
+                  lineHeight: 1,
+                  margin: "4px 0 0",
+                  whiteSpace: "nowrap",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                }}
+              >
+                {workCenter}
+                {name && name !== workCenter ? ` · ${name}` : ""}
+              </h1>
+            </div>
+            <div style={{ display: "flex", gap: 12, flex: "none" }}>
+              <Tile n={board.counts.running} label="Running" bg="#163B24" border="#2C6B43" fg="#D5E8DB" />
+              <Tile n={board.counts.queued} label="In queue" bg="#3A2E08" border="#7A5F10" fg="#F5DFA0" />
+              <Tile n={board.counts.late} label="Late" bg="#4A1717" border="#8E2F2F" fg="#F5C9C9" />
+              <Tile n={board.counts.missingParts} label="Missing parts" bg={C.tile} border="#3D3D40" fg="#C8C8CB" />
+            </div>
+            <div style={{ textAlign: "right", flex: "none", minWidth: 360 }}>
+              <div style={{ fontSize: 60, fontWeight: 800, lineHeight: 1 }}>{formatPlantTime(now)}</div>
+              <div style={{ fontSize: 24, color: "#C8C8CB", marginTop: 4 }}>{formatPlantDate(now)}</div>
+              <div
+                style={{
+                  fontSize: 18,
+                  marginTop: 2,
+                  color: stale ? "#1A1300" : C.muted,
+                  background: stale ? C.next : "transparent",
+                  borderRadius: 6,
+                  padding: stale ? "2px 8px" : 0,
+                  display: "inline-block",
+                  fontWeight: stale ? 700 : 400,
+                }}
+              >
+                {status.isError
+                  ? "Can't check SAP's last update"
+                  : status.data?.lastLoad
+                    ? `Schedule from SAP at ${formatPlantTime(status.data.lastLoad)}${stale ? " · SAP data delayed" : ""}`
+                    : status.data
+                      ? "SAP schedule hasn't loaded"
+                      : ""}
+              </div>
+            </div>
+          </div>
+
+          {/* Main ----------------------------------------------------------- */}
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "minmax(0,1.35fr) minmax(0,1fr)",
+              gap: 48,
+              flex: 1,
+              minHeight: 0,
+            }}
+          >
+            <div style={{ display: "flex", flexDirection: "column", gap: 20, minHeight: 0 }}>
+              {opsQ.isError && !opsQ.data ? (
+                <Notice>Can't read this work center's schedule. {describeShopFloorFailure(opsQ.error)}</Notice>
+              ) : opsQ.isPending ? (
+                <Notice>Loading the schedule from SAP…</Notice>
+              ) : (
+                <>
+                  {board.nextUp ? (
+                    <NextUp op={board.nextUp} now={now} selected={selectedKey === board.nextUp.key} onSelect={select} />
+                  ) : (
+                    <Notice>No jobs waiting at this work center</Notice>
+                  )}
+                  {rows.length > 0 && <div style={{ ...label, marginTop: 4 }}>THEN</div>}
+                  <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                    {shownRows.map((op, i) => (
+                      <QueueRow
+                        key={op.key}
+                        op={op}
+                        rank={board.queue.includes(op) ? String(i + 2) : "–"}
+                        now={now}
+                        selected={selectedKey === op.key}
+                        onSelect={select}
+                      />
+                    ))}
+                    {moreRows > 0 && (
+                      <div
+                        style={{
+                          height: 76,
+                          boxSizing: "border-box",
+                          display: "flex",
+                          alignItems: "center",
+                          padding: "0 24px",
+                          borderRadius: 14,
+                          border: `1px dashed ${C.lineStrong}`,
+                          fontSize: 24,
+                          fontWeight: 600,
+                          color: C.muted,
+                        }}
+                      >
+                        + {moreRows.toLocaleString()} more: {moreText}
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div style={{ display: "flex", flexDirection: "column", gap: 20, minHeight: 0 }}>
+              <div style={label}>RUNNING NOW</div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 16, flex: 1, minHeight: 0, overflow: "hidden" }}>
+                {board.running.length === 0 ? (
+                  <div
+                    style={{
+                      borderRadius: 18,
+                      border: "2px dashed #3D3D40",
+                      padding: 28,
+                      fontSize: 28,
+                      color: C.muted,
+                    }}
+                  >
+                    Nothing running
+                  </div>
+                ) : (
+                  shownRunning.map((op) => (
+                    <RunningCard key={op.key} op={op} selected={selectedKey === op.key} onSelect={select} />
+                  ))
+                )}
+                {moreRunning > 0 && (
+                  <div style={{ fontSize: 24, fontWeight: 600, color: "#C8C8CB", padding: "4px 8px" }}>
+                    + {moreRunning.toLocaleString()} more running
+                  </div>
+                )}
+              </div>
+
+              {/* Badge panel */}
+              <div
+                style={{
+                  background: C.panel,
+                  border: `1px solid ${C.line}`,
+                  borderRadius: 22,
+                  padding: "22px 28px",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 14,
+                  flex: "none",
+                }}
+              >
+                <div style={{ fontSize: 30, fontWeight: 600 }}>
+                  {selected ? `Selected: Order ${selected.orderNo} · Op ${selected.operation}` : "Tap a job to select it"}
+                </div>
+                <label htmlFor="sfb-badge" style={label}>
+                  SCAN BADGE
+                </label>
+                <input
+                  id="sfb-badge"
+                  ref={badgeRef}
+                  autoFocus
+                  autoComplete="off"
+                  inputMode="numeric"
+                  value={badgeText}
+                  placeholder="Scan your badge"
+                  onChange={(e) => {
+                    setBadgeText(e.target.value);
+                    setBadgeNumber(null);
+                    setBadgeInvalid(false);
+                    setMessage("");
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      submitBadge();
+                    }
+                  }}
+                  onBlur={() => {
+                    if (badgeText.trim() && badgeNumber === null && !badgeInvalid) submitBadge();
+                  }}
+                  style={{
+                    height: 68,
+                    boxSizing: "border-box",
+                    borderRadius: 12,
+                    border: `2px solid ${C.lineStrong}`,
+                    background: C.bg,
+                    color: C.text,
+                    fontSize: 30,
+                    padding: "0 20px",
+                    fontFamily: FONT,
+                  }}
+                />
+                <div style={{ minHeight: 30, fontSize: 22, fontWeight: 500 }} aria-live="polite">
+                  {message ? (
+                    <span style={{ color: C.message }}>{message}</span>
+                  ) : badge.kind === "known" ? (
+                    <span style={{ color: "#BFE3C9" }}>
+                      Badge {badge.number} · {badge.name}
+                    </span>
+                  ) : badge.kind === "checking" ? (
+                    <span style={{ color: C.muted }}>Checking badge…</span>
+                  ) : badge.kind === "unknown" ? (
+                    <span style={{ color: C.message }}>Badge {badge.number} isn't recognised</span>
+                  ) : badge.kind === "failed" ? (
+                    <span style={{ color: C.message }}>Couldn't check the badge. Scan it again</span>
+                  ) : null}
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 16 }}>
+                  <BigButton onClick={() => act("start")} style={{ border: "none", background: C.runningBtn, color: "#fff" }}>
+                    START
+                  </BigButton>
+                  <BigButton onClick={() => act("finish")} style={{ border: "none", background: C.text, color: C.bg }}>
+                    FINISH
+                  </BigButton>
+                  <BigButton
+                    onClick={() => {
+                      setSelectedKey(null);
+                      clearAll();
+                    }}
+                    style={{ border: "2px solid #8E8E93", background: "transparent", color: C.text }}
+                  >
+                    CLEAR
+                  </BigButton>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Legend ----------------------------------------------------------- */}
+          <div style={{ flex: "none", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 22, color: "#C8C8CB" }}>
+            <div style={{ display: "flex", gap: 36, alignItems: "center" }}>
+              <LegendItem color={C.runningBtn}>Running</LegendItem>
+              <LegendItem color={C.next}>Next up</LegendItem>
+              <LegendItem color="#C62828">Late</LegendItem>
+              <LegendItem color={C.mspt}>Missing parts</LegendItem>
+              <LegendItem color={C.waiting}>Waiting</LegendItem>
+              <LegendItem color={C.tile} outline>
+                Queued
+              </LegendItem>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 32 }}>
+              <span>Tap a job, scan badge, press Start</span>
+              <Wordmark className="h-[26px] w-auto" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Pieces
+// ---------------------------------------------------------------------------
+
+/** What the rows that didn't fit are: "3 queued, 1 waiting, 2 missing parts". */
+export function moreRowsText(ops: ShopFloorOp[]): string {
+  const n = { queued: 0, waiting: 0, missing: 0, other: 0 };
+  for (const o of ops) {
+    if (o.missingParts) n.missing++;
+    else if (o.waitingOnPrevOp) n.waiting++;
+    else if (o.queueSeq === null) n.other++;
+    else n.queued++;
+  }
+  return [
+    n.queued && `${n.queued} queued`,
+    n.waiting && `${n.waiting} waiting`,
+    n.missing && `${n.missing} missing parts`,
+    n.other && `${n.other} not scheduled`,
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+function Tile({ n, label: text, bg, border, fg }: { n: number; label: string; bg: string; border: string; fg: string }) {
+  return (
+    <div
+      style={{
+        width: 168,
+        height: 92,
+        boxSizing: "border-box",
+        borderRadius: 14,
+        background: bg,
+        border: `1px solid ${border}`,
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <b style={{ fontSize: 44, fontWeight: 800, lineHeight: 1 }}>{n.toLocaleString()}</b>
+      <span style={{ fontSize: 20, fontWeight: 500, color: fg }}>{text}</span>
+    </div>
+  );
+}
+
+function Notice({ children }: { children: ReactNode }) {
+  return (
+    <div
+      style={{
+        borderRadius: 22,
+        border: "2px dashed #3D3D40",
+        padding: 48,
+        fontSize: 40,
+        fontWeight: 600,
+        color: C.muted,
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+function NextUp({
+  op,
+  now,
+  selected,
+  onSelect,
+}: {
+  op: ShopFloorOp;
+  now: Date;
+  selected: boolean;
+  onSelect: (op: ShopFloorOp) => void;
+}) {
+  const days = lateDays(op, now);
+  const late = days !== null;
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(op)}
+      aria-pressed={selected}
+      aria-label={`Next up: order ${op.orderNo} op ${op.operation}${late ? ", late" : ""}`}
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "flex-start",
+        gap: 10,
+        textAlign: "left",
+        borderRadius: 22,
+        padding: "24px 36px",
+        border: selected ? "5px solid #fff" : `3px solid ${late ? "#FF8A80" : "#FFD54F"}`,
+        background: late ? C.late : C.next,
+        color: late ? "#fff" : "#1A1300",
+        fontFamily: FONT,
+        cursor: "pointer",
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+        <span style={{ fontSize: 30, fontWeight: 700, letterSpacing: "0.14em" }}>NEXT UP</span>
+        {late && (
+          <span
+            style={{
+              background: "#fff",
+              color: C.late,
+              borderRadius: 999,
+              padding: "4px 18px",
+              fontSize: 22,
+              fontWeight: 700,
+              letterSpacing: "0.08em",
+            }}
+          >
+            {days === 0 ? "LATE" : `LATE · ${days} ${days === 1 ? "DAY" : "DAYS"}`}
+          </span>
+        )}
+      </div>
+      <div style={{ fontSize: 62, fontWeight: 800, lineHeight: 1.1 }}>
+        Order {op.orderNo} · Op {op.operation}
+      </div>
+      <div
+        style={{
+          fontSize: 32,
+          fontWeight: 500,
+          maxWidth: "100%",
+          whiteSpace: "nowrap",
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+        }}
+      >
+        {op.material} {op.materialDesc}
+      </div>
+      <div style={{ display: "flex", gap: 44, fontSize: 30, fontWeight: 600 }}>
+        <span>
+          {formatQty(op.qtyRemaining)} {uomLabel(op.uom)} to run
+        </span>
+        {op.schedStart && <span>Scheduled start {formatPlantWhen(op.schedStart, now)}</span>}
+      </div>
+    </button>
+  );
+}
+
+function QueueRow({
+  op,
+  rank,
+  now,
+  selected,
+  onSelect,
+}: {
+  op: ShopFloorOp;
+  rank: string;
+  now: Date;
+  selected: boolean;
+  onSelect: (op: ShopFloorOp) => void;
+}) {
+  const late = latePillText(op, now);
+  const kind = op.missingParts ? "mspt" : op.waitingOnPrevOp ? "waiting" : op.queueSeq === null ? "other" : late ? "late" : "queued";
+  const pill: { text: string; style: CSSProperties } =
+    kind === "mspt"
+      ? { text: "Missing parts", style: { fontSize: 19, background: C.mspt, color: "#fff" } }
+      : kind === "waiting"
+        ? { text: "Waiting", style: { background: C.waiting, color: "#fff" } }
+        : kind === "other"
+          ? { text: "No date", style: { background: C.tile, color: "#E6E6E8", border: `1px solid ${C.lineStrong}` } }
+          : kind === "late"
+            ? { text: late as string, style: { background: C.late, color: "#fff" } }
+            : { text: "Queued", style: { background: C.tile, color: "#E6E6E8", border: `1px solid ${C.lineStrong}` } };
+  const dimmed = kind === "mspt" || kind === "waiting" || kind === "other";
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(op)}
+      aria-pressed={selected}
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 16,
+        height: 76,
+        boxSizing: "border-box",
+        padding: "0 24px",
+        borderRadius: 14,
+        background: C.panel,
+        color: dimmed ? "#C8C8CB" : C.text,
+        border: selected ? "3px solid #fff" : dimmed ? `1px dashed ${C.lineStrong}` : `1px solid ${C.line}`,
+        fontFamily: FONT,
+        cursor: "pointer",
+        textAlign: "left",
+      }}
+    >
+      <span style={{ width: 44, fontSize: 28, fontWeight: 700, color: C.muted }}>{rank}</span>
+      <span style={{ width: 260, fontSize: 28, fontWeight: 700, whiteSpace: "nowrap" }}>
+        {op.orderNo} · {op.operation}
+      </span>
+      <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
+        <span style={{ fontSize: 26, fontWeight: 700 }}>{op.material}</span>
+        <span style={{ fontSize: 22, color: C.text2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+          {kind === "waiting" ? `Waits on op ${op.waitingOnOp ?? "—"} · ` : ""}
+          {op.materialDesc}
+        </span>
+      </span>
+      <span style={{ width: 190, display: "flex", flexDirection: "column", gap: 2 }}>
+        <span style={{ fontSize: 24, fontWeight: 600 }}>
+          {formatQty(op.qtyRemaining)} {uomLabel(op.uom)}
+        </span>
+        <span style={{ fontSize: 22, color: C.text2, whiteSpace: "nowrap" }}>
+          {op.schedStart ? formatPlantWhen(op.schedStart, now) : "—"}
+        </span>
+      </span>
+      <span
+        style={{
+          width: 160,
+          boxSizing: "border-box",
+          textAlign: "center",
+          borderRadius: 999,
+          padding: "8px 0",
+          fontSize: 22,
+          fontWeight: 600,
+          ...pill.style,
+        }}
+      >
+        {pill.text}
+      </span>
+    </button>
+  );
+}
+
+function RunningCard({
+  op,
+  selected,
+  onSelect,
+}: {
+  op: ShopFloorOp;
+  selected: boolean;
+  onSelect: (op: ShopFloorOp) => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(op)}
+      aria-pressed={selected}
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "flex-start",
+        gap: 6,
+        textAlign: "left",
+        width: "100%",
+        boxSizing: "border-box",
+        borderRadius: 18,
+        padding: "18px 28px",
+        background: C.running,
+        color: "#fff",
+        border: selected ? "4px solid #fff" : "1px solid #2C6B43",
+        fontFamily: FONT,
+        lineHeight: 1.15,
+        cursor: "pointer",
+        flex: "none",
+      }}
+    >
+      {/* No board claims yet: a job is "running" because SAP has a partial
+          confirmation, so there's no operator name or start time to show. */}
+      <span style={{ fontSize: 36, fontWeight: 700 }}>SAP partial</span>
+      <span style={{ fontSize: 30, fontWeight: 800 }}>
+        Order {op.orderNo} · Op {op.operation}
+      </span>
+      <span
+        style={{
+          fontSize: 24,
+          color: "#E3EFE7",
+          maxWidth: "100%",
+          whiteSpace: "nowrap",
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+        }}
+      >
+        {op.material} {op.materialDesc}
+      </span>
+    </button>
+  );
+}
+
+function BigButton({ children, onClick, style }: { children: ReactNode; onClick: () => void; style: CSSProperties }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      style={{
+        height: 76,
+        borderRadius: 12,
+        fontSize: 34,
+        fontWeight: 700,
+        letterSpacing: "0.08em",
+        fontFamily: FONT,
+        cursor: "pointer",
+        ...style,
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+function LegendItem({ color, outline, children }: { color: string; outline?: boolean; children: ReactNode }) {
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center" }}>
+      <i
+        style={{
+          display: "inline-block",
+          width: 22,
+          height: 22,
+          borderRadius: 5,
+          marginRight: 10,
+          background: color,
+          border: outline ? `1px solid ${C.lineStrong}` : undefined,
+        }}
+      />
+      {children}
+    </span>
+  );
+}

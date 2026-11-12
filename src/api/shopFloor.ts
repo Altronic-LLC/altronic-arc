@@ -4,6 +4,7 @@ import { mockDelay } from "./mockLatency";
 import {
   buildMockShopFloorSchedule,
   buildMockShopFloorStatus,
+  MOCK_SHOP_FLOOR_EMPLOYEES,
   MOCK_SHOP_FLOOR_WORK_CENTERS,
 } from "@/data/shopFloorMockData";
 import {
@@ -128,6 +129,40 @@ export async function listShopFloorWorkCenterOps(workCenter: string): Promise<Sh
     variables: { wc: workCenter },
   });
   return rows.map(toShopFloorOp);
+}
+
+/** `tbl_arc_employee` — the kiosk's badge check. EMPLOYEE_NUMBER IS the badge number (Tim, 2026-11-12). */
+export const SHOP_FLOOR_EMPLOYEE_TABLE = "tbl_arc_employees";
+
+export interface ShopFloorEmployee {
+  number: string;
+  name: string;
+}
+
+/**
+ * The employee a badge belongs to, or null when nobody has that number.
+ * ONE row, looked up by number — never the whole table into a kiosk page
+ * (it's personal data, and the whole read took 9 s). The number travels as a
+ * variable; EMPLOYEE_NUMBER is a six-digit string column.
+ */
+export async function findShopFloorEmployee(number: string): Promise<ShopFloorEmployee | null> {
+  if (!SHOP_FLOOR_LIVE) {
+    const row = MOCK_SHOP_FLOOR_EMPLOYEES.find((e) => e.EMPLOYEE_NUMBER === number);
+    return mockDelay(row ? { number: row.EMPLOYEE_NUMBER, name: row.EMPLOYEE_NAME } : null);
+  }
+  const data: Record<string, { items?: { EMPLOYEE_NUMBER?: string | null; EMPLOYEE_NAME?: string | null }[] | null } | null> =
+    await fabricQuery(
+      `query($n: String!) {
+  ${SHOP_FLOOR_EMPLOYEE_TABLE}(first: 1, filter: { EMPLOYEE_NUMBER: { eq: $n } }) {
+    items { EMPLOYEE_NUMBER EMPLOYEE_NAME }
+  }
+}`,
+      { n: number },
+    );
+  const row = data[SHOP_FLOOR_EMPLOYEE_TABLE]?.items?.[0];
+  if (!row) return null;
+  const name = (row.EMPLOYEE_NAME ?? "").trim();
+  return { number: (row.EMPLOYEE_NUMBER ?? number).trim(), name: name || `Badge ${number}` };
 }
 
 /** Why the schedule couldn't be read, in words. */

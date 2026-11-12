@@ -19,6 +19,7 @@ vi.mock("./config", async (importOriginal) => {
 import { FabricAuthError, FabricRequestError } from "./fabric";
 import {
   describeShopFloorFailure,
+  findShopFloorEmployee,
   getShopFloorBoardStatus,
   listShopFloorSchedule,
   listShopFloorWorkCenterOps,
@@ -101,6 +102,27 @@ describe("work centers and status", () => {
     expect(fabricQuery.mock.calls[0][0]).toContain("vw_board_statuses");
     expect(s.lastLoad?.toISOString()).toBe("2026-11-12T11:05:46.000Z");
     expect(s.scheduleRows).toBe(11377);
+  });
+});
+
+describe("findShopFloorEmployee", () => {
+  it("asks for ONE employee by number, the number as a String variable", async () => {
+    fabricQuery.mockResolvedValue({
+      tbl_arc_employees: { items: [{ EMPLOYEE_NUMBER: "900101", EMPLOYEE_NAME: " Pat Example " }] },
+    });
+
+    expect(await findShopFloorEmployee("900101")).toEqual({ number: "900101", name: "Pat Example" });
+
+    const [query, vars] = fabricQuery.mock.calls[0];
+    expect(query).toContain("$n: String!");
+    expect(query).toContain("tbl_arc_employees(first: 1, filter: { EMPLOYEE_NUMBER: { eq: $n } })");
+    expect(query).not.toContain("900101");
+    expect(vars).toEqual({ n: "900101" });
+  });
+
+  it("is null when nobody has that number", async () => {
+    fabricQuery.mockResolvedValue({ tbl_arc_employees: { items: [] } });
+    expect(await findShopFloorEmployee("000000")).toBeNull();
   });
 });
 
