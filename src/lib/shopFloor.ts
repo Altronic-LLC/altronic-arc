@@ -1,0 +1,500 @@
+import { fabricDateOnly, plantDaysBetween, plantLocalToInstant } from "./plantTime";
+
+// =============================================================================
+// Shop Floor Management — the board rules (pure).
+//
+// SAP's open operations come from Fabric (`shopfloor.schedule` in the
+// Altronic_Business_IT warehouse, reloaded every 30 minutes). Fabric already
+// worked out the SAP side — missing parts, milestones, the queue order
+// (SAP_QUEUE_SEQ). What depends on the CLOCK and on who is working what is
+// decided here, because it can't be stored: "late" changes every minute, and
+// a job somebody starts at a kiosk is running long before SAP hears of it.
+//
+// The rules are the handoff's APP_CONTRACT §4. One copy, used by the overview,
+// the work center page and (next) the kiosk boards, so they can't disagree.
+//
+// Operator claims don't exist yet (the SFB Claims list is still to be built),
+// so every function takes an optional set of claimed ORDER_OP_KEYs. Until then
+// "Running" means SAP has a partial confirmation on the operation.
+// =============================================================================
+
+/** The warehouse row, as Fabric's API for GraphQL hands it back. */
+export interface ShopFloorScheduleRow {
+  ORDER_OP_KEY: string;
+  ORDER_NO?: string | null;
+  OPERATION?: string | null;
+  OPERATION_TEXT?: string | null;
+  WORK_CENTER?: string | null;
+  WORK_CENTER_NAME?: string | null;
+  CONTROL_KEY?: string | null;
+  MATERIAL_DISPLAY?: string | null;
+  MATERIAL_DESC?: string | null;
+  UOM?: string | null;
+  OP_QTY?: number | null;
+  OP_QTY_REMAINING?: number | null;
+  SCHED_START?: string | null;
+  SCHED_FINISH?: string | null;
+  ORDER_DUE_DATE?: string | null;
+  PROD_SUPERVISOR?: string | null;
+  MRP_CONTROLLER?: string | null;
+  STD_MIN_REMAINING?: number | null;
+  IS_MISSING_PARTS?: number | null;
+  IS_PARTIALLY_CONFIRMED?: number | null;
+  IS_STALE?: number | null;
+  IS_NON_WORK?: number | null;
+  IS_QTY_COMPLETE?: number | null;
+  BLOCKS_NEXT?: number | null;
+  WAITING_ON_OP?: string | null;
+  IS_WAITING_ON_PREV_OP?: number | null;
+  SAP_QUEUE_SEQ?: number | null;
+}
+
+/**
+ * What the plant-wide overview reads for EVERY open operation (~11,000 rows).
+ * Kept lean on purpose: the whole table in one go was 2.8 s with these.
+ */
+export const SHOP_FLOOR_OVERVIEW_FIELDS = [
+  "ORDER_OP_KEY",
+  "ORDER_NO",
+  "OPERATION",
+  "WORK_CENTER",
+  "WORK_CENTER_NAME",
+  "MATERIAL_DISPLAY",
+  "SCHED_START",
+  "IS_MISSING_PARTS",
+  "IS_PARTIALLY_CONFIRMED",
+  "IS_STALE",
+  "IS_NON_WORK",
+  "IS_QTY_COMPLETE",
+  "IS_WAITING_ON_PREV_OP",
+  "WAITING_ON_OP",
+  "SAP_QUEUE_SEQ",
+] as const;
+
+/** Everything a work center's own page shows, read for that work center only. */
+export const SHOP_FLOOR_DETAIL_FIELDS = [
+  ...SHOP_FLOOR_OVERVIEW_FIELDS,
+  "OPERATION_TEXT",
+  "CONTROL_KEY",
+  "MATERIAL_DESC",
+  "UOM",
+  "OP_QTY",
+  "OP_QTY_REMAINING",
+  "SCHED_FINISH",
+  "ORDER_DUE_DATE",
+  "PROD_SUPERVISOR",
+  "MRP_CONTROLLER",
+  "STD_MIN_REMAINING",
+  "BLOCKS_NEXT",
+] as const;
+
+export interface ShopFloorOp {
+  /** Position in the read — a numeric tie-break for the sortable table only. */
+  id: number;
+  /** Opaque, stable key. Never parse it. */
+  key: string;
+  orderNo: string;
+  operation: string;
+  operationText: string;
+  workCenter: string;
+  workCenterName: string;
+  controlKey: string;
+  material: string;
+  materialDesc: string;
+  uom: string;
+  opQty: number | null;
+  qtyRemaining: number | null;
+  /** Real instants — read from plant-local wall clock, never as UTC. */
+  schedStart: Date | null;
+  schedFinish: Date | null;
+  /** `yyyy-mm-dd`. */
+  orderDueDate: string | null;
+  prodSupervisor: string;
+  mrpController: string;
+  stdMinRemaining: number | null;
+  missingParts: boolean;
+  partiallyConfirmed: boolean;
+  stale: boolean;
+  nonWork: boolean;
+  qtyComplete: boolean;
+  blocksNext: boolean;
+  waitingOnOp: string | null;
+  waitingOnPrevOp: boolean;
+  queueSeq: number | null;
+}
+
+const flag = (v: number | null | undefined) => v === 1;
+const text = (v: string | null | undefined) => (v ?? "").trim();
+const num = (v: number | null | undefined) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+export function toShopFloorOp(row: ShopFloorScheduleRow, id: number): ShopFloorOp {
+  return {
+    id,
+    key: row.ORDER_OP_KEY,
+    orderNo: text(row.ORDER_NO),
+    operation: text(row.OPERATION),
+    operationText: text(row.OPERATION_TEXT),
+    workCenter: text(row.WORK_CENTER),
+    workCenterName: text(row.WORK_CENTER_NAME),
+    controlKey: text(row.CONTROL_KEY),
+    material: text(row.MATERIAL_DISPLAY),
+    materialDesc: text(row.MATERIAL_DESC),
+    uom: text(row.UOM),
+    opQty: num(row.OP_QTY),
+    qtyRemaining: num(row.OP_QTY_REMAINING),
+    schedStart: plantLocalToInstant(row.SCHED_START),
+    schedFinish: plantLocalToInstant(row.SCHED_FINISH),
+    orderDueDate: fabricDateOnly(row.ORDER_DUE_DATE),
+    prodSupervisor: text(row.PROD_SUPERVISOR),
+    mrpController: text(row.MRP_CONTROLLER),
+    stdMinRemaining: num(row.STD_MIN_REMAINING),
+    missingParts: flag(row.IS_MISSING_PARTS),
+    partiallyConfirmed: flag(row.IS_PARTIALLY_CONFIRMED),
+    stale: flag(row.IS_STALE),
+    nonWork: flag(row.IS_NON_WORK),
+    qtyComplete: flag(row.IS_QTY_COMPLETE),
+    blocksNext: flag(row.BLOCKS_NEXT),
+    waitingOnOp: text(row.WAITING_ON_OP) || null,
+    waitingOnPrevOp: flag(row.IS_WAITING_ON_PREV_OP),
+    queueSeq: num(row.SAP_QUEUE_SEQ),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Work centers
+// ---------------------------------------------------------------------------
+
+export interface ShopFloorWorkCenterRow {
+  WORK_CENTER: string;
+  WORK_CENTER_NAME?: string | null;
+}
+
+export const SHOP_FLOOR_WORK_CENTER_FIELDS = ["WORK_CENTER", "WORK_CENTER_NAME"] as const;
+
+export interface ShopFloorWorkCenter {
+  code: string;
+  name: string;
+}
+
+export function toShopFloorWorkCenter(row: ShopFloorWorkCenterRow): ShopFloorWorkCenter {
+  const code = text(row.WORK_CENTER);
+  return { code, name: text(row.WORK_CENTER_NAME) || code };
+}
+
+// ---------------------------------------------------------------------------
+// Board status (the "Schedule from SAP at …" line)
+// ---------------------------------------------------------------------------
+
+export interface ShopFloorBoardStatusRow {
+  LAST_LOAD_UTC?: string | null;
+  MINUTES_SINCE_LOAD?: number | null;
+  IS_STALE_DATA?: number | null;
+  LAST_STATUS?: string | null;
+  LAST_ATTEMPT_UTC?: string | null;
+  LAST_MESSAGE?: string | null;
+  SCHEDULE_ROWS?: number | null;
+}
+
+export const SHOP_FLOOR_STATUS_FIELDS = [
+  "LAST_LOAD_UTC",
+  "MINUTES_SINCE_LOAD",
+  "IS_STALE_DATA",
+  "LAST_STATUS",
+  "LAST_ATTEMPT_UTC",
+  "LAST_MESSAGE",
+  "SCHEDULE_ROWS",
+] as const;
+
+export interface ShopFloorBoardStatus {
+  /** The last GOOD schedule load. Null if there has never been one. */
+  lastLoad: Date | null;
+  lastStatus: string;
+  lastMessage: string;
+  lastAttempt: Date | null;
+  scheduleRows: number | null;
+}
+
+function utc(raw: string | null | undefined): Date | null {
+  if (!raw) return null;
+  const d = new Date(raw);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+export function toShopFloorBoardStatus(row: ShopFloorBoardStatusRow | null | undefined): ShopFloorBoardStatus {
+  return {
+    // LAST_LOAD_UTC really IS UTC — read it normally. (LAST_LOAD_LOCAL is the
+    // same instant stamped with a misleading Z, so it's deliberately not read.)
+    lastLoad: utc(row?.LAST_LOAD_UTC),
+    lastStatus: text(row?.LAST_STATUS),
+    lastMessage: text(row?.LAST_MESSAGE),
+    lastAttempt: utc(row?.LAST_ATTEMPT_UTC),
+    scheduleRows: num(row?.SCHEDULE_ROWS),
+  };
+}
+
+/** SAP data counts as delayed after an hour without a good load (contract §4). */
+export const SHOP_FLOOR_STALE_AFTER_MIN = 60;
+
+/** Minutes since the last good load, against OUR clock (the age keeps growing between polls). */
+export function minutesSinceLoad(status: ShopFloorBoardStatus, now: Date): number | null {
+  if (!status.lastLoad) return null;
+  return Math.max(0, Math.floor((now.getTime() - status.lastLoad.getTime()) / 60_000));
+}
+
+export function isLoadStale(status: ShopFloorBoardStatus, now: Date): boolean {
+  const age = minutesSinceLoad(status, now);
+  return age === null || age > SHOP_FLOOR_STALE_AFTER_MIN;
+}
+
+// ---------------------------------------------------------------------------
+// Card status
+// ---------------------------------------------------------------------------
+
+/**
+ * Not a real work step, or nothing left to make: never on a board.
+ * (Contract §4, step 1.)
+ */
+export function isBoardOp(op: ShopFloorOp): boolean {
+  return !op.nonWork && !op.qtyComplete;
+}
+
+export type ShopFloorStatus = "running" | "missing-parts" | "waiting" | "queued" | "other";
+
+export const SHOP_FLOOR_STATUS_LABEL: Record<ShopFloorStatus, string> = {
+  running: "Running",
+  "missing-parts": "Missing parts",
+  waiting: "Waiting",
+  queued: "Queued",
+  other: "Not scheduled",
+};
+
+/** First match wins (contract §4). */
+export function shopFloorStatus(op: ShopFloorOp, claimed?: ReadonlySet<string>): ShopFloorStatus {
+  if (claimed?.has(op.key) || op.partiallyConfirmed) return "running";
+  if (op.missingParts) return "missing-parts";
+  if (op.waitingOnPrevOp) return "waiting";
+  if (op.queueSeq !== null) return "queued";
+  return "other";
+}
+
+/** "Running" with no operator claim behind it — SAP has a partial confirmation. */
+export function isSapPartial(op: ShopFloorOp, claimed?: ReadonlySet<string>): boolean {
+  return op.partiallyConfirmed && !claimed?.has(op.key);
+}
+
+/**
+ * Plant days a QUEUED job is past its scheduled start, or null when it isn't
+ * late. 0 = it was due earlier today. Running, waiting and missing-parts jobs
+ * are never "late" on the board — late is a nudge to start the next job.
+ *
+ * Computed live from the clock, never from DAYS_PAST_SCHED_START (that is
+ * as of the last load).
+ */
+export function lateDays(op: ShopFloorOp, now: Date, claimed?: ReadonlySet<string>): number | null {
+  if (shopFloorStatus(op, claimed) !== "queued") return null;
+  if (!op.schedStart || op.schedStart.getTime() >= now.getTime()) return null;
+  return Math.max(0, plantDaysBetween(op.schedStart, now));
+}
+
+/**
+ * Most of the live queue is late (pilot 44120001: ~100 of 130), so the board
+ * reads a band rather than turning everything red.
+ */
+export type LateBand = "today" | "1-3" | "4+";
+
+export function lateBand(days: number): LateBand {
+  if (days <= 0) return "today";
+  if (days <= 3) return "1-3";
+  return "4+";
+}
+
+export const LATE_BAND_LABEL: Record<LateBand, string> = {
+  today: "Late today",
+  "1-3": "1–3 days late",
+  "4+": "4+ days late",
+};
+
+export function lateText(days: number): string {
+  if (days <= 0) return "Late today";
+  return days === 1 ? "1 day late" : `${days.toLocaleString()} days late`;
+}
+
+// ---------------------------------------------------------------------------
+// Next up and the queue
+// ---------------------------------------------------------------------------
+
+/** The lowest SAP_QUEUE_SEQ with no open claim (contract §4). */
+export function nextUp(ops: ShopFloorOp[], claimed?: ReadonlySet<string>): ShopFloorOp | null {
+  let best: ShopFloorOp | null = null;
+  for (const op of ops) {
+    if (!isBoardOp(op) || op.stale) continue;
+    if (shopFloorStatus(op, claimed) !== "queued") continue;
+    if (!best || (op.queueSeq as number) < (best.queueSeq as number)) best = op;
+  }
+  return best;
+}
+
+const GROUP_ORDER: Record<ShopFloorStatus, number> = {
+  running: 0,
+  queued: 1,
+  waiting: 2,
+  "missing-parts": 3,
+  other: 4,
+};
+
+/**
+ * The board's own order as ONE number, so the sortable table can open on it:
+ * running, then the queue by SAP_QUEUE_SEQ, then waiting, missing parts,
+ * unscheduled; within those by scheduled start. Old (stale) ops go last.
+ */
+export function boardRank(op: ShopFloorOp, claimed?: ReadonlySet<string>): number {
+  const group = op.stale ? 5 : GROUP_ORDER[shopFloorStatus(op, claimed)];
+  const within =
+    !op.stale && op.queueSeq !== null && group === 1
+      ? op.queueSeq
+      : op.schedStart
+        ? Math.floor(op.schedStart.getTime() / 60_000)
+        : 999_999_999;
+  return group * 1_000_000_000 + within;
+}
+
+// ---------------------------------------------------------------------------
+// Summaries
+// ---------------------------------------------------------------------------
+
+export interface ShopFloorCounts {
+  running: number;
+  /** Of `running`, how many are only SAP partial confirmations. */
+  sapPartial: number;
+  queued: number;
+  late: number;
+  lateToday: number;
+  late1to3: number;
+  late4plus: number;
+  missingParts: number;
+  waiting: number;
+  other: number;
+  /** Scheduled to start over 90 days ago and never closed — kept out of every other count. */
+  old: number;
+}
+
+export interface WorkCenterSummary extends ShopFloorCounts {
+  code: string;
+  name: string;
+  nextUp: ShopFloorOp | null;
+  /** Days the next-up job is late, or null. */
+  nextUpLateDays: number | null;
+}
+
+export function emptyCounts(): ShopFloorCounts {
+  return {
+    running: 0,
+    sapPartial: 0,
+    queued: 0,
+    late: 0,
+    lateToday: 0,
+    late1to3: 0,
+    late4plus: 0,
+    missingParts: 0,
+    waiting: 0,
+    other: 0,
+    old: 0,
+  };
+}
+
+export function countOps(ops: ShopFloorOp[], now: Date, claimed?: ReadonlySet<string>): ShopFloorCounts {
+  const c = emptyCounts();
+  for (const op of ops) {
+    if (!isBoardOp(op)) continue;
+    if (op.stale) {
+      c.old++;
+      continue;
+    }
+    const status = shopFloorStatus(op, claimed);
+    if (status === "running") {
+      c.running++;
+      if (isSapPartial(op, claimed)) c.sapPartial++;
+    } else if (status === "missing-parts") c.missingParts++;
+    else if (status === "waiting") c.waiting++;
+    else if (status === "other") c.other++;
+    else {
+      c.queued++;
+      const days = lateDays(op, now, claimed);
+      if (days !== null) {
+        c.late++;
+        const band = lateBand(days);
+        if (band === "today") c.lateToday++;
+        else if (band === "1-3") c.late1to3++;
+        else c.late4plus++;
+      }
+    }
+  }
+  return c;
+}
+
+/** Everything open, all work centers added together. */
+export function addCounts(all: ShopFloorCounts[]): ShopFloorCounts {
+  const total = emptyCounts();
+  for (const c of all) {
+    for (const k of Object.keys(total) as (keyof ShopFloorCounts)[]) total[k] += c[k];
+  }
+  return total;
+}
+
+/** True when a work center has anything open on it at all (old ops included). */
+export function hasOpenWork(c: ShopFloorCounts): boolean {
+  return c.running + c.queued + c.missingParts + c.waiting + c.other + c.old > 0;
+}
+
+/**
+ * One summary per work center — every work center Fabric lists, plus any the
+ * schedule names that the list doesn't (an op is never dropped for want of a
+ * name). Sorted by code.
+ */
+export function summarizeWorkCenters(
+  ops: ShopFloorOp[],
+  workCenters: ShopFloorWorkCenter[],
+  now: Date,
+  claimed?: ReadonlySet<string>,
+): WorkCenterSummary[] {
+  const byCode = new Map<string, ShopFloorOp[]>();
+  for (const op of ops) {
+    const list = byCode.get(op.workCenter);
+    if (list) list.push(op);
+    else byCode.set(op.workCenter, [op]);
+  }
+  const names = new Map<string, string>();
+  for (const wc of workCenters) names.set(wc.code, wc.name);
+  for (const [code, list] of byCode) {
+    if (!names.has(code)) names.set(code, list.find((o) => o.workCenterName)?.workCenterName || code);
+  }
+  return [...names.entries()]
+    .map(([code, name]) => {
+      const list = byCode.get(code) ?? [];
+      const next = nextUp(list, claimed);
+      return {
+        code,
+        name,
+        ...countOps(list, now, claimed),
+        nextUp: next,
+        nextUpLateDays: next ? lateDays(next, now, claimed) : null,
+      };
+    })
+    .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
+}
+
+/** "Order 1002092383 · Op 0010". */
+export function orderOpLabel(op: Pick<ShopFloorOp, "orderNo" | "operation">): string {
+  return `Order ${op.orderNo} · Op ${op.operation}`;
+}
+
+/** SAP's unit of measure as people say it — ST (Stück) is pieces. */
+export function uomLabel(uom: string): string {
+  return uom.toUpperCase() === "ST" ? "pcs" : uom;
+}
+
+/** A quantity as SAP holds it (decimal(13,3)) → "240" or "12.5". */
+export function formatQty(n: number | null): string {
+  if (n === null) return "—";
+  return n.toLocaleString("en-US", { maximumFractionDigits: 3 });
+}

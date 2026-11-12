@@ -20,6 +20,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.224.0",
+    date: "2026-11-12",
+    changes: [
+      "New under Operations: Shop Floor Management, every work center's open operations from SAP in one place",
+      "See at a glance what's running, what's in the queue, what's late (late today, 1 to 3 days, or 4+ days), what's missing parts and what's waiting on an earlier step, plant-wide and per work center",
+      "Each work center shows its next-up job, red when it's already late, and opens to its whole queue in SAP's order; columns sort and filter from their headers",
+      "The screen says when SAP's schedule was last loaded and turns amber if that's over an hour old; times are plant time",
+    ],
+  },
+  {
     version: "0.223.0",
     date: "2026-11-18",
     changes: [

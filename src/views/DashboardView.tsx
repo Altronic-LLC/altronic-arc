@@ -26,6 +26,7 @@ import {
   FileText,
   FolderOpen,
   Factory,
+  Warehouse,
   Hammer,
   HardHat,
   LayoutDashboard,
@@ -1066,6 +1067,18 @@ export function DashboardView() {
           // No count, like the other logs.
           to={"/operations/coating-checks"}
           onClick={() => navigate("/operations/coating-checks")}
+        />
+        <TypeCard
+          name="Shop Floor Management"
+          icon={<Warehouse className="h-5 w-5" />}
+          // cooper-green, shared with Conformal Coating: every tone is taken in
+          // this section, and green is the board's own "running" colour.
+          tone="cooper-green"
+          description="Every work center's open SAP operations: what's running, what's next, what's late and what's waiting on parts."
+          // No count: it would mean reading ~11,000 SAP operations on every
+          // Dashboard load. The overview carries the numbers.
+          to={"/operations/shop-floor"}
+          onClick={() => navigate("/operations/shop-floor")}
         />
         {/* MCNs — a real card once live (or for the pilot team), "Coming soon"
             for everyone else, so the pilot stays private. */}

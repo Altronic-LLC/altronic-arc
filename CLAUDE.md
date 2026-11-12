@@ -509,6 +509,7 @@ src/
 │   ├── coatingSpecs.ts           Coating Specs (Operations, PMO site) — min / max stored in mm + the unit entered in + coated sides; admin writes, delete only when unused
 │   ├── coatingChecks.ts          Conformal Coating Checks CRUD, year-scoped on the indexed MeasuredAt — spec figures copied on, admin-gated delete
 │   ├── operationsAlertRecipients.ts Operations Alert Recipients — who each Operations email goes to; admin-managed list, read fresh at send
+│   ├── shopFloor.ts              Shop Floor — SAP open operations, work centers + last load from Fabric (`schedules` / `work_centers` / `vw_board_statuses`), READ-ONLY, paged
 │   ├── mcns.ts                   MCNs CRUD + the workflow (fresh read, one PATCH per step) + comments (Operations, PMO site) — no delete
 │   ├── mcnRoles.ts               MCN Roles (member / approver / admin) + MCN Distribution Groups (Name <email> lines)
 │   ├── plantLayouts.ts           Plant Layouts — one row per VERSION, the layout as JSON; never writes a Published row or over JSON it can't read
@@ -588,6 +589,7 @@ src/
 │   ├── crimpMockData.ts          Sample crimp specs + checks — INVENTED terminals/applicators, one out of spec, one spec with no height
 │   ├── pullTestMockData.ts       Sample pull test specs + tests — INVENTED, an any-terminal spec, one in N, one failed, one with no minimum
 │   ├── coatingMockData.ts        Sample coating specs + checks — INVENTED machines, mm and inch checks, one out of spec, one retired spec
+│   ├── shopFloorMockData.ts      Sample shop floor schedule — INVENTED work centers/orders, built relative to now (every late band, waiting, missing parts, an old order)
 │   ├── mcnMockData.ts            Sample MCNs (one per status), team roles + distribution groups — all invented
 │   ├── plantMockData.ts          Plant Map demo — three INVENTED buildings, the seeded symbols, layouts built from the two sample layouts
 │   ├── plantComponentSeed.json   The 12 starter symbols — seeds the Layout Components list (script) and the mock
@@ -639,6 +641,7 @@ src/
 │   ├── useMark10Tester.ts        The pull tester for an open form — connect, reconnect to the one granted port, baud (remembered), each line parsed
 │   ├── useCoatingChecks.ts       Coating checks + specs queries/mutations; the out-of-spec email + its toast; admin-only delete and spec writes
 │   ├── useOperationsAlertRecipients.ts Operations Who's notified CRUD (ARC admins) + readOperationsRecipients (fresh)
+│   ├── useShopFloor.ts           Shop Floor queries — status polled every 60 s, schedule keyed on the last SAP load + usePlantClock
 │   ├── useRequireArcAdmin.ts     "Only ARC admins can…" asked INSIDE a mutationFn, awaiting the Admins list (Harness + Crimp)
 │   ├── useRememberedView.tsx     List or Kanban remembered per browser (#51) — saved in the switcher, applied by a list route wrapper
 │   ├── useMcns.ts                MCN queries, card edits, the workflow + its emails, comments — every write gated in its mutationFn
@@ -915,6 +918,8 @@ src/
 │   ├── coatingCheck.ts           Conformal coating rules (pure) — averages, thickness ÷ coated sides, judged in the SPEC'S unit (mm or in), limits inclusive, labels
 │   ├── coatingMapper.ts          Graph item ⇄ Coating Spec / Coating Check; averages, both thicknesses, OutOfSpec and Title derived on write
 │   ├── coatingAlerts.ts          The out-of-spec conformal coating email (pure)
+│   ├── shopFloor.ts              THE shop floor board rules (pure) — status first-match, late days + bands, next up, board order, counts per work center
+│   ├── plantTime.ts              Plant time (America/New_York) — Fabric's plant-local times with a stray Z → real instants, plant days, formatting
 │   ├── harnessPartRequest.ts     A harness part number request — new / retired / already listed, and its email (pure)
 │   ├── mcnFields.ts              MCN columns as DATA — the 10 Requires…/Incorporate lines, $select, scope JSON, people-as-lines
 │   ├── mcnMapper.ts              Graph item ⇄ Mcn; diffed update payload; refuses to write over an unreadable scope
@@ -1114,6 +1119,7 @@ src/
 │   ├── CoatingSpecFormModal.tsx  Add/edit a coating spec in mm or inches, with coated sides (ARC admins)
 │   ├── HarnessPartRequestDialog.tsx  Request a new or retired harness part number — portalled, emails the part-request recipients
 │   ├── mcnAtoms.tsx              MCN status / priority chips, the Register / Settings nav, McnAccessGate (configured? pilot?)
+│   ├── shopFloorAtoms.tsx        Shop Floor status / late chips, the count tiles, the plant clock + "Schedule from SAP at …" stamp
 │   ├── McnFields.tsx             MCN dialog shell, scope-line editor, single-person picker, distribution ticks
 │   ├── McnFormModal.tsx          New MCN — saved as a Draft, number previewed; staged attachments upload after the create
 │   ├── McnDialogs.tsx            MCN card editors (description, scope, items, distribution) + approve / reject-reopen / implement
@@ -1204,6 +1210,8 @@ src/
 │   ├── CoatingChecksView.tsx     Conformal Coating Checks (/operations/coating-checks, /:id opens one) — year picker, machine + out-of-spec filters, cards on a phone
 │   ├── CoatingSpecsView.tsx      Coating Specs — readable by all, ARC admins add/edit/retire, delete only when unused; cards on a phone
 │   ├── OperationsAlertRecipientsView.tsx  Operations → Who's notified (/operations/alert-recipients) — people per alert, ARC admins edit
+│   ├── ShopFloorView.tsx         Shop Floor Management (/operations/shop-floor) — plant totals + every work center's counts and next up; sortable, cards on a phone
+│   ├── ShopFloorWorkCenterView.tsx One work center's queue (/operations/shop-floor/:workCenter) — Next up, every op in board order, old orders behind a box
 │   ├── McnsView.tsx              MCN register (/operations/mcns) — opens on open MCNs, sortable, cards on a phone
 │   ├── McnDetailView.tsx         One MCN (/operations/mcns/:id) — form-order cards, the workflow button, locks after submit
 │   ├── McnSettingsView.tsx       MCN Settings — the Manufacturing Team's roles and the eight distribution groups
@@ -8823,6 +8831,79 @@ set the three repo variables. Tim created the lists and set the variables on
 be RE-RUN before this deploys. It adds only what's missing, and ARC selects
 those columns, so a missing one fails the whole read. Not built: a reminder when a shift's check
 is missed, which needs Power Automate, since ARC has no scheduler.
+
+### Shop Floor Management (Operations, SAP via Fabric)
+
+Started 2026-11-12 (Tim), from the "Shop Floor Management Board" handoff
+(outside the repo: `C:\Working_Dir\ProcessImprovement\Arc\shopfloor managment
+dash\…\Shop_Floor_Management_Board_Handoff` — `APP_CONTRACT.md` is the
+contract, `Shop_Floor_Fabric_Plan.md` the Fabric side, `mockup/` the kiosk
+design). Phase 1 here is the plant-wide overview (`/operations/shop-floor`)
+and a read-only work center page (`/operations/shop-floor/:workCenter`). Next:
+**kiosk boards**, chrome-less like `/reports/kiosk`, with the work center in a
+URL variable, laid out like the mockup; then claims (Start / Finish) and the
+Performance tab (no data yet).
+
+Where the data is — all on ARC's existing `FABRIC_GRAPHQL_ENDPOINT`, read-only,
+the person's own delegated token (Fabric decides who may read):
+
+| Warehouse object (`Altronic_Business_IT`) | GraphQL name | Grain |
+|---|---|---|
+| `shopfloor.schedule` | `schedules` | one row per open operation, plant 4222 (~11,400) |
+| `shopfloor.work_center` | `work_centers` | one per work center (67) |
+| `shopfloor.vw_board_status` | `vw_board_statuses` | one row: the last good load |
+| `tbl_arc_employee` | `tbl_arc_employees` | for the kiosk badge check (below) |
+
+Names proven with live queries 2026-11-12 (introspection is off): the table
+name plus `s`, **no schema prefix** — `shopfloor_schedules` doesn't exist.
+
+Six things that are load-bearing:
+
+- **Fabric stamps a `Z` on plant-local times.** `SCHED_START` comes back as
+  `"2026-10-02T14:36:10Z"` but is Girard wall-clock time. `plantLocalToInstant`
+  (`lib/plantTime.ts`) ignores the offset; reading it as UTC puts every job 4–5
+  hours out. Only `LAST_LOAD_UTC` / `LOADED_AT_UTC` are real UTC
+  (`LAST_LOAD_LOCAL` is the same instant with a misleading Z — not read). Date
+  columns (`ORDER_DUE_DATE`) go through `fabricDateOnly`. Days are PLANT days
+  (`plantDaysBetween`) whatever zone the viewer is in. Pinned in
+  `plantTime.test.ts` with the browser in Chicago; verified by breaking it.
+- **The rules are the contract's §4, in `lib/shopFloor.ts` and nowhere else**
+  — the kiosk must reuse them, not copy them. Hidden: `IS_NON_WORK`,
+  `IS_QTY_COMPLETE`. Old (`IS_STALE`) ops are left out of every count and
+  shown only behind a checkbox. Status, first match wins: Running (a claim, or
+  `IS_PARTIALLY_CONFIRMED` = "SAP partial") → Missing parts → Waiting
+  (`IS_WAITING_ON_PREV_OP`) → Queued (`SAP_QUEUE_SEQ` set) → other. Next up =
+  lowest `SAP_QUEUE_SEQ` with no claim. ARC never re-derives the milestone
+  (ZP03) logic — Fabric already did.
+- **Late is live, only for QUEUED jobs**: scheduled start passed, from the
+  clock, never `DAYS_PAST_SCHED_START` (that's as of the load). Shown in bands
+  (late today / 1–3 d / 4+ d) because most of the live queue is late (pilot
+  44120001: ~100 of 130). "At risk" is NOT built — it waits on engineering
+  confirming the standard-time slots.
+- **The schedule is re-read only when SAP reloads**: the status view is polled
+  every 60 s, and the schedule's query KEY carries `lastLoad`
+  (`useShopFloorLoadKey`) with `staleTime: Infinity`. The overview reads the
+  whole table with LEAN columns (`SHOP_FLOOR_OVERVIEW_FIELDS`, 2.8 s live); a
+  work center page reads its own ops with every column, the work center as a
+  GraphQL VARIABLE. Paged 5,000 at a time; a cursor that never ends throws
+  rather than returning a partial table. The Dashboard card carries no count,
+  so the Dashboard never reads the schedule.
+- **No server, so no service principal.** The contract assumes an "ARC server"
+  fanning out to kiosks; ARC has none, so every browser (kiosks included) reads
+  Fabric itself, and "now" is the browser's clock. A kiosk needs a signed-in
+  account with Fabric read access — settle that before the kiosk pilot.
+- **Claims aren't built.** Every rule takes an optional set of claimed
+  `ORDER_OP_KEY`s for when the SFB Claims list exists (contract §6: SharePoint
+  unique-column lock, still to be proven with the 50× parallel test). Until
+  then Running = SAP partial only, and the "hide ops finished in the last 24 h"
+  rule has nothing to read.
+
+**For the kiosk's badge scan**: `tbl_arc_employees` has `EMPLOYEE_NUMBER`,
+`EMPLOYEE_NAME`, `FIRST_NAME` and `LAST_NAME` (columns proven 2026-11-12; no
+badge or active column was found under the usual names). Whether a scanned
+badge IS the employee number has to be confirmed before relying on it. It's
+personal data: read one employee by number when a badge is scanned, never the
+whole table into a kiosk page, and never into mock data.
 
 ### Manufacturing Change Notices (Operations, PMO site)
 

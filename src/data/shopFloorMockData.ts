@@ -1,0 +1,142 @@
+import { plantWallClock } from "@/lib/plantTime";
+import type {
+  ShopFloorBoardStatusRow,
+  ShopFloorScheduleRow,
+  ShopFloorWorkCenterRow,
+} from "@/lib/shopFloor";
+
+// =============================================================================
+// Shop Floor Management — demo data. ALL INVENTED: work centers, orders,
+// materials and descriptions are made up (the repo is public, CLAUDE.md rule
+// 8). Shaped like the live `shopfloor.*` tables, including the misleading `Z`
+// Fabric stamps on plant-local times.
+//
+// Built relative to "now" each time it's asked for, so the demo always shows
+// something running, a late band of each kind, a waiting op, missing parts
+// and an old order — whatever day it is.
+// =============================================================================
+
+export const MOCK_SHOP_FLOOR_WORK_CENTERS: ShopFloorWorkCenterRow[] = [
+  { WORK_CENTER: "90100001", WORK_CENTER_NAME: "SMT LINE 1" },
+  { WORK_CENTER: "90100002", WORK_CENTER_NAME: "WAVE SOLDER" },
+  { WORK_CENTER: "90200001", WORK_CENTER_NAME: "FINAL ASSEMBLY" },
+  { WORK_CENTER: "90300001", WORK_CENTER_NAME: "TEST & INSPECTION" },
+  { WORK_CENTER: "90400001", WORK_CENTER_NAME: "COIL WINDING" },
+];
+
+/** An instant as Fabric returns a plant-local time: wall clock + a stray Z. */
+function asPlantLocal(instant: Date): string {
+  const w = plantWallClock(instant);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${w.year}-${p(w.month)}-${p(w.day)}T${p(w.hour)}:${p(w.minute)}:${p(w.second)}Z`;
+}
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+
+interface Seed {
+  wc: string;
+  order: string;
+  op: string;
+  text: string;
+  material: string;
+  desc: string;
+  qty: number;
+  /** Hours from now to the scheduled start (negative = in the past). */
+  startIn: number;
+  key?: string;
+  seq?: number | null;
+  partial?: boolean;
+  missing?: boolean;
+  waitingOn?: string;
+  stale?: boolean;
+  nonWork?: boolean;
+  control?: string;
+}
+
+const SEEDS: Seed[] = [
+  // SMT LINE 1 — a busy line: two running, a queue in every late band.
+  { wc: "90100001", order: "1009100101", op: "0020", text: "PLACE COMPONENTS", material: "9100-0101-00", desc: "PCB ASSY, IGNITION MODULE", qty: 300, startIn: -4, partial: true },
+  { wc: "90100001", order: "1009100102", op: "0030", text: "PLACE COMPONENTS", material: "9100-0102-00", desc: "PCB ASSY, RELAY OUTPUT", qty: 200, startIn: -2, partial: true },
+  { wc: "90100001", order: "1009100103", op: "0020", text: "PLACE COMPONENTS", material: "9100-0103-00", desc: "PCB ASSY, CONTROLLER REV C", qty: 240, startIn: -9 * 24, seq: 1, control: "ZP03" },
+  { wc: "90100001", order: "1009100104", op: "0010", text: "PRINT PASTE", material: "9100-0104-00", desc: "PCB ASSY, SENSOR INTERFACE", qty: 120, startIn: -2 * 24, seq: 2 },
+  { wc: "90100001", order: "1009100105", op: "0010", text: "PRINT PASTE", material: "9100-0105-00", desc: "PCB ASSY, DISPLAY DRIVER", qty: 80, startIn: -0.5, seq: 3 },
+  { wc: "90100001", order: "1009100106", op: "0020", text: "PLACE COMPONENTS", material: "9100-0106-00", desc: "PCB ASSY, POWER SUPPLY", qty: 60, startIn: 5, seq: 4 },
+  { wc: "90100001", order: "1009100107", op: "0020", text: "PLACE COMPONENTS", material: "9100-0107-00", desc: "PCB ASSY, COMMS MODULE", qty: 500, startIn: 26, seq: 5 },
+  { wc: "90100001", order: "1009100108", op: "0010", text: "PRINT PASTE", material: "9100-0108-00", desc: "PCB ASSY, LOGIC BOARD", qty: 150, startIn: 3, missing: true },
+  { wc: "90100001", order: "1009100103", op: "0040", text: "REFLOW", material: "9100-0103-00", desc: "PCB ASSY, CONTROLLER REV C", qty: 240, startIn: 8, waitingOn: "0020" },
+  { wc: "90100001", order: "1009100103", op: "0090", text: "MATERIAL CONSUMPTION", material: "9100-0103-00", desc: "PCB ASSY, CONTROLLER REV C", qty: 240, startIn: 10, nonWork: true },
+  { wc: "90100001", order: "1009100050", op: "0020", text: "PLACE COMPONENTS", material: "9100-0050-00", desc: "PCB ASSY, OBSOLETE REV A", qty: 25, startIn: -140 * 24, stale: true },
+
+  // WAVE SOLDER — on time, one running.
+  { wc: "90100002", order: "1009100201", op: "0030", text: "WAVE SOLDER", material: "9100-0201-00", desc: "PCB ASSY, TERMINAL BOARD", qty: 90, startIn: -1, partial: true },
+  { wc: "90100002", order: "1009100202", op: "0030", text: "WAVE SOLDER", material: "9100-0202-00", desc: "PCB ASSY, HARNESS INTERFACE", qty: 45, startIn: 2, seq: 1 },
+  { wc: "90100002", order: "1009100203", op: "0030", text: "WAVE SOLDER", material: "9100-0203-00", desc: "PCB ASSY, PICKUP CONDITIONER", qty: 30, startIn: 30, seq: 2 },
+
+  // FINAL ASSEMBLY — nothing running, next up late by a day, missing parts.
+  { wc: "90200001", order: "1009100301", op: "0050", text: "FINAL ASSEMBLY", material: "9100-0301-00", desc: "IGNITION SYSTEM, 16 CYL", qty: 12, startIn: -1.2 * 24, seq: 1 },
+  { wc: "90200001", order: "1009100302", op: "0050", text: "FINAL ASSEMBLY", material: "9100-0302-00", desc: "CONTROLLER, PANEL MOUNT", qty: 4, startIn: 20, seq: 2 },
+  { wc: "90200001", order: "1009100303", op: "0050", text: "FINAL ASSEMBLY", material: "9100-0303-00", desc: "IGNITION SYSTEM, 8 CYL", qty: 8, startIn: -3, missing: true },
+  { wc: "90200001", order: "1009100304", op: "0050", text: "FINAL ASSEMBLY", material: "9100-0304-00", desc: "SENSOR KIT", qty: 40, startIn: 50, missing: true },
+
+  // TEST & INSPECTION — a waiting op only, plus an unscheduled one.
+  { wc: "90300001", order: "1009100301", op: "0060", text: "TEST & INSPECT", material: "9100-0301-00", desc: "IGNITION SYSTEM, 16 CYL", qty: 12, startIn: 6, waitingOn: "0050" },
+  { wc: "90300001", order: "1009100401", op: "0010", text: "TEST & INSPECT", material: "9100-0401-00", desc: "SPARE PARTS KIT", qty: 5, startIn: Number.NaN },
+
+  // COIL WINDING — nothing open (shows only with "Show all work centers").
+];
+
+export function buildMockShopFloorSchedule(now: Date = new Date()): ShopFloorScheduleRow[] {
+  return SEEDS.map((s) => {
+    const start = Number.isNaN(s.startIn) ? null : new Date(now.getTime() + s.startIn * HOUR);
+    const finish = start ? new Date(start.getTime() + 2 * HOUR) : null;
+    const due = start ? new Date(start.getTime() + 7 * DAY) : null;
+    return {
+      ORDER_OP_KEY: `00${s.order}-0000${s.op}`,
+      ORDER_NO: s.order,
+      OPERATION: s.op,
+      OPERATION_TEXT: s.text,
+      WORK_CENTER: s.wc,
+      WORK_CENTER_NAME: MOCK_SHOP_FLOOR_WORK_CENTERS.find((w) => w.WORK_CENTER === s.wc)?.WORK_CENTER_NAME ?? s.wc,
+      CONTROL_KEY: s.control ?? "ZP02",
+      MATERIAL_DISPLAY: s.material,
+      MATERIAL_DESC: s.desc,
+      UOM: "ST",
+      OP_QTY: s.qty,
+      OP_QTY_REMAINING: s.partial ? Math.round(s.qty / 2) : s.qty,
+      SCHED_START: start ? asPlantLocal(start) : null,
+      SCHED_FINISH: finish ? asPlantLocal(finish) : null,
+      ORDER_DUE_DATE: due ? `${asPlantLocal(due).slice(0, 10)}T00:00:00Z` : null,
+      PROD_SUPERVISOR: "PCB",
+      MRP_CONTROLLER: "SM",
+      STD_MIN_REMAINING: s.qty * 0.36,
+      IS_MISSING_PARTS: s.missing ? 1 : 0,
+      IS_PARTIALLY_CONFIRMED: s.partial ? 1 : 0,
+      IS_STALE: s.stale ? 1 : 0,
+      IS_NON_WORK: s.nonWork ? 1 : 0,
+      IS_QTY_COMPLETE: 0,
+      BLOCKS_NEXT: s.control === "ZP03" ? 1 : 0,
+      WAITING_ON_OP: s.waitingOn ?? null,
+      IS_WAITING_ON_PREV_OP: s.waitingOn ? 1 : 0,
+      SAP_QUEUE_SEQ: s.seq ?? null,
+    };
+  });
+}
+
+/**
+ * The demo's last load: the half-hour mark before twelve minutes ago. Held
+ * steady for half an hour like the real pipeline, so the schedule (keyed on
+ * the load time) isn't re-read on every status poll.
+ */
+export function buildMockShopFloorStatus(now: Date = new Date()): ShopFloorBoardStatusRow {
+  const loaded = new Date(Math.floor((now.getTime() - 12 * 60_000) / 1_800_000) * 1_800_000);
+  return {
+    LAST_LOAD_UTC: loaded.toISOString().replace(/\.\d{3}Z$/, "Z"),
+    MINUTES_SINCE_LOAD: Math.round((now.getTime() - loaded.getTime()) / 60_000),
+    IS_STALE_DATA: 0,
+    LAST_STATUS: "OK",
+    LAST_ATTEMPT_UTC: loaded.toISOString().replace(/\.\d{3}Z$/, "Z"),
+    LAST_MESSAGE: null,
+    SCHEDULE_ROWS: SEEDS.length,
+  };
+}

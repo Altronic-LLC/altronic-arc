@@ -1,0 +1,302 @@
+import { useMemo, useState } from "react";
+import { useParams } from "react-router-dom";
+import { Warehouse } from "lucide-react";
+import { describeShopFloorFailure } from "@/api/shopFloor";
+import {
+  usePlantClock,
+  useShopFloorBoardStatus,
+  useShopFloorWorkCenterOps,
+  useShopFloorWorkCenters,
+} from "@/hooks/useShopFloor";
+import { useSortableTable } from "@/hooks/useSortableTable";
+import { useIsPhone } from "@/hooks/useIsPhone";
+import { DetailTopBar } from "@/components/DetailTopBar";
+import { LoadingTasks } from "@/components/LoadingTasks";
+import { SortableHeader } from "@/components/SortableTableHeader";
+import { LateChip, SapLoadStamp, ShopFloorCountTiles, ShopFloorStatusChip } from "@/components/shopFloorAtoms";
+import { formatPlantWhen } from "@/lib/plantTime";
+import {
+  boardRank,
+  countOps,
+  formatQty,
+  isBoardOp,
+  isSapPartial,
+  lateDays,
+  nextUp,
+  orderOpLabel,
+  SHOP_FLOOR_STATUS_LABEL,
+  shopFloorStatus,
+  uomLabel,
+  type ShopFloorOp,
+} from "@/lib/shopFloor";
+import type { SortColumn } from "@/lib/tableSort";
+import { cn } from "@/lib/cn";
+
+// =============================================================================
+// One work center's queue, for a supervisor at a desk — the same rules the
+// kiosk board will use, laid out as a table you can sort and filter. Read-only:
+// starting and finishing jobs belongs to the kiosk, with a badge scan.
+// =============================================================================
+
+const COLUMNS = (now: Date): SortColumn<ShopFloorOp>[] => [
+  {
+    key: "board",
+    label: "Status",
+    kind: "number",
+    value: (o) => (o.stale ? "Old order" : SHOP_FLOOR_STATUS_LABEL[shopFloorStatus(o)]),
+    sortValue: (o) => boardRank(o),
+  },
+  { key: "order", label: "Order · Op", value: (o) => `${o.orderNo} · ${o.operation}`, noFilter: true },
+  { key: "text", label: "Operation", value: (o) => o.operationText },
+  { key: "material", label: "Material", value: (o) => o.material, noFilter: true },
+  {
+    key: "qty",
+    label: "To run",
+    kind: "number",
+    value: (o) => formatQty(o.qtyRemaining),
+    sortValue: (o) => o.qtyRemaining,
+    noFilter: true,
+  },
+  {
+    key: "start",
+    label: "Scheduled start",
+    kind: "date",
+    value: (o) => (o.schedStart ? formatPlantWhen(o.schedStart, now) : ""),
+    sortValue: (o) => o.schedStart,
+    noFilter: true,
+  },
+  {
+    key: "late",
+    label: "Late",
+    kind: "number",
+    value: (o) => {
+      const d = lateDays(o, now);
+      return d === null ? "" : d <= 0 ? "Today" : d <= 3 ? "1–3 days" : "4+ days";
+    },
+    sortValue: (o) => lateDays(o, now),
+  },
+  { key: "control", label: "Control key", value: (o) => o.controlKey },
+  {
+    key: "due",
+    label: "Order due",
+    kind: "date",
+    value: (o) => o.orderDueDate ?? "",
+    sortValue: (o) => (o.orderDueDate ? new Date(`${o.orderDueDate}T12:00:00Z`) : null),
+    noFilter: true,
+  },
+];
+
+export function ShopFloorWorkCenterView() {
+  const { workCenter = "" } = useParams<{ workCenter: string }>();
+  const now = usePlantClock();
+  const status = useShopFloorBoardStatus();
+  const opsQ = useShopFloorWorkCenterOps(workCenter);
+  const workCenters = useShopFloorWorkCenters();
+  const isPhone = useIsPhone();
+  const [showOld, setShowOld] = useState(false);
+
+  const all = useMemo(() => (opsQ.data ?? []).filter(isBoardOp), [opsQ.data]);
+  const oldCount = all.filter((o) => o.stale).length;
+  const rows = useMemo(() => (showOld ? all : all.filter((o) => !o.stale)), [all, showOld]);
+  const counts = useMemo(() => countOps(all, now), [all, now]);
+  const next = useMemo(() => nextUp(all), [all]);
+  const name =
+    workCenters.data?.find((w) => w.code === workCenter)?.name ||
+    all.find((o) => o.workCenterName)?.workCenterName ||
+    workCenter;
+
+  const columns = useMemo(() => COLUMNS(now), [now]);
+  const table = useSortableTable<ShopFloorOp>({
+    rows,
+    columns,
+    stableKey: (o) => o.id,
+    initialKey: "board",
+  });
+
+  return (
+    <div className="mx-auto flex max-w-[1600px] flex-col gap-4 px-4 py-4 sm:px-6 sm:py-6">
+      <DetailTopBar category="Shop Floor" listTo="/operations/shop-floor" />
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-start">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-cooper-green/10 text-cooper-green">
+            <Warehouse className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-fg-muted">Work center</div>
+            <h1 className="font-display text-xl font-semibold text-fg sm:text-2xl">
+              {workCenter} · {name}
+            </h1>
+          </div>
+        </div>
+        <SapLoadStamp
+          status={status.data}
+          failure={status.isError ? describeShopFloorFailure(status.error) : null}
+          now={now}
+        />
+      </header>
+
+      {opsQ.error ? (
+        <div className="rounded-lg border border-cooper-red/40 bg-cooper-red/10 p-3 text-xs text-fg">
+          Couldn't load this work center's schedule: {describeShopFloorFailure(opsQ.error)}{" "}
+          <button onClick={() => void opsQ.refetch()} className="font-semibold underline">
+            Try again
+          </button>
+        </div>
+      ) : opsQ.isPending ? (
+        <LoadingTasks noun="the work center's schedule" />
+      ) : (
+        <>
+          <ShopFloorCountTiles counts={counts} />
+          <NextUpCard op={next} now={now} />
+
+          {oldCount > 0 && (
+            <label className="flex items-center gap-2 text-sm text-fg-muted">
+              <input type="checkbox" checked={showOld} onChange={(e) => setShowOld(e.target.checked)} />
+              Show {oldCount.toLocaleString()} operation{oldCount === 1 ? "" : "s"} on old orders (scheduled over 90 days
+              ago, never closed)
+            </label>
+          )}
+
+          {table.rows.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-border py-12 text-center text-fg-muted">
+              {all.length === 0 ? "No open operations at this work center." : "No operations match."}
+            </div>
+          ) : isPhone ? (
+            <div className="flex flex-col gap-2">
+              {table.rows.map((o) => (
+                <OpCard key={o.key} op={o} now={now} />
+              ))}
+            </div>
+          ) : (
+            <div className="scroll-elegant overflow-x-auto rounded-lg border border-border">
+              <table className="w-full min-w-[1100px] border-collapse text-sm">
+                <thead>
+                  <tr className="border-b border-border bg-surface-2 text-left">
+                    {columns.map((c) => (
+                      <SortableHeader key={c.key} label={c.label} {...table.headerProps(c.key)} />
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {table.rows.map((o) => {
+                    const days = lateDays(o, now);
+                    return (
+                      <tr
+                        key={o.key}
+                        className={cn(
+                          "border-b border-border align-top last:border-0",
+                          o.key === next?.key && "bg-ajax-yellow/10",
+                          o.stale && "text-fg-muted",
+                        )}
+                      >
+                        <td className="whitespace-nowrap px-3 py-2">
+                          <StatusCell op={o} isNext={o.key === next?.key} />
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2 font-semibold">
+                          {o.orderNo} · {o.operation}
+                        </td>
+                        <td className="px-3 py-2">{o.operationText || "—"}</td>
+                        <td className="px-3 py-2">
+                          <span className="block whitespace-nowrap font-mono text-[12px]">{o.material || "—"}</span>
+                          {o.materialDesc && <span className="block text-[12px] text-fg-muted">{o.materialDesc}</span>}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+                          {formatQty(o.qtyRemaining)} {uomLabel(o.uom)}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2">
+                          {o.schedStart ? formatPlantWhen(o.schedStart, now) : "—"}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2">{days !== null ? <LateChip days={days} /> : "—"}</td>
+                        <td className="whitespace-nowrap px-3 py-2 font-mono text-[12px]">{o.controlKey || "—"}</td>
+                        <td className="whitespace-nowrap px-3 py-2">{o.orderDueDate ?? "—"}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function StatusCell({ op, isNext }: { op: ShopFloorOp; isNext: boolean }) {
+  if (op.stale) return <span className="text-[11px] text-fg-muted">Old order</span>;
+  const status = shopFloorStatus(op);
+  return (
+    <span className="inline-flex flex-col gap-0.5">
+      <ShopFloorStatusChip status={status} sapPartial={isSapPartial(op)} />
+      {isNext && <span className="text-[11px] font-semibold text-fg">Next up</span>}
+      {status === "waiting" && op.waitingOnOp && (
+        <span className="text-[11px] text-fg-muted">Waiting on op {op.waitingOnOp}</span>
+      )}
+      {status === "queued" && op.queueSeq !== null && !isNext && (
+        <span className="text-[11px] text-fg-muted">#{op.queueSeq} in SAP's queue</span>
+      )}
+    </span>
+  );
+}
+
+/** The job to start next — yellow, or red when it's already late (the mockup). */
+function NextUpCard({ op, now }: { op: ShopFloorOp | null; now: Date }) {
+  if (!op) {
+    return (
+      <div className="rounded-lg border border-dashed border-border p-4 text-sm text-fg-muted">
+        No jobs waiting at this work center.
+      </div>
+    );
+  }
+  const days = lateDays(op, now);
+  const late = days !== null;
+  return (
+    <section
+      aria-label="Next up"
+      className={cn(
+        "flex flex-col gap-1 rounded-lg border-2 p-4",
+        late ? "border-cooper-red bg-cooper-red/10" : "border-ajax-yellow bg-ajax-yellow/10",
+      )}
+    >
+      <div className="flex items-center gap-2">
+        <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-fg">Next up</span>
+        {late && <LateChip days={days} />}
+      </div>
+      <div className="font-display text-xl font-bold text-fg sm:text-2xl">{orderOpLabel(op)}</div>
+      <div className="text-sm text-fg">
+        {op.material} {op.materialDesc}
+        {op.operationText && <span className="text-fg-muted"> · {op.operationText}</span>}
+      </div>
+      <div className="flex flex-wrap gap-x-6 text-sm font-semibold text-fg">
+        <span>
+          {formatQty(op.qtyRemaining)} {uomLabel(op.uom)} to run
+        </span>
+        {op.schedStart && <span>Scheduled start {formatPlantWhen(op.schedStart, now)}</span>}
+      </div>
+    </section>
+  );
+}
+
+function OpCard({ op, now }: { op: ShopFloorOp; now: Date }) {
+  const days = lateDays(op, now);
+  return (
+    <div className={cn("flex flex-col gap-2 rounded-lg border border-border bg-surface p-3", op.stale && "opacity-70")}>
+      <div className="flex items-start justify-between gap-2">
+        <span className="text-sm font-semibold text-fg">
+          {op.orderNo} · {op.operation}
+        </span>
+        <StatusCell op={op} isNext={false} />
+      </div>
+      <div className="text-xs text-fg">
+        {op.material} {op.materialDesc}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
+        <span>
+          {formatQty(op.qtyRemaining)} {uomLabel(op.uom)}
+        </span>
+        {op.schedStart && <span>· {formatPlantWhen(op.schedStart, now)}</span>}
+        {days !== null && <LateChip days={days} />}
+      </div>
+    </div>
+  );
+}

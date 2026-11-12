@@ -258,6 +258,13 @@ const OperationsAlertRecipientsView = lazy(() =>
   import("@/views/OperationsAlertRecipientsView").then((m) => ({ default: m.OperationsAlertRecipientsView })),
 );
 
+// Shop Floor Management — Operations: SAP's open operations per work center,
+// read from Fabric. The plant-wide overview and one work center's queue.
+const ShopFloorView = lazy(() => import("@/views/ShopFloorView").then((m) => ({ default: m.ShopFloorView })));
+const ShopFloorWorkCenterView = lazy(() =>
+  import("@/views/ShopFloorWorkCenterView").then((m) => ({ default: m.ShopFloorWorkCenterView })),
+);
+
 // Manufacturing Change Notices — Operations (BusinessIT#38), one lazy chunk each.
 const McnsView = lazy(() => import("@/views/McnsView").then((m) => ({ default: m.McnsView })));
 const McnDetailView = lazy(() => import("@/views/McnDetailView").then((m) => ({ default: m.McnDetailView })));
@@ -1218,6 +1225,22 @@ export function App() {
               element={
                 <Suspense fallback={<LoadingTasks noun="the coating checks" />}>
                   <CoatingChecksView />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/operations/shop-floor"
+              element={
+                <Suspense fallback={<LoadingTasks noun="the shop floor schedule" />}>
+                  <ShopFloorView />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/operations/shop-floor/:workCenter"
+              element={
+                <Suspense fallback={<LoadingTasks noun="the work center's schedule" />}>
+                  <ShopFloorWorkCenterView />
                 </Suspense>
               }
             />

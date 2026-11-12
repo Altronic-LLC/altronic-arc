@@ -13,6 +13,7 @@ import {
   Ruler,
   Weight,
   Factory,
+  Warehouse,
   CircuitBoard,
   ClipboardCheck,
   ClipboardX,
@@ -269,6 +270,12 @@ const DEPARTMENTS: DepartmentGroup[] = [
         label: "Operational Tasks",
         icon: <Cog className="h-4 w-4" />,
         matchesPath: (p) => p.startsWith("/operations/task"),
+      },
+      {
+        to: "/operations/shop-floor",
+        label: "Shop Floor Management",
+        icon: <Warehouse className="h-4 w-4" />,
+        matchesPath: (p) => p.startsWith("/operations/shop-floor"),
       },
       {
         to: "/operations/teradyne",

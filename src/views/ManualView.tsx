@@ -2911,6 +2911,83 @@ const SECTIONS: ManualSection[] = [
     ),
   },
   {
+    id: "shop-floor-management",
+    title: "Shop Floor Management",
+    group: "Operations",
+    keywords: [
+      "shop floor",
+      "work center",
+      "workcenter",
+      "schedule",
+      "sap",
+      "queue",
+      "next up",
+      "running",
+      "late",
+      "missing parts",
+      "waiting",
+      "operation",
+      "production order",
+      "old orders",
+    ],
+    searchText:
+      "Shop Floor Management shows every work center's open operations from SAP. Reach it from the Shop Floor Management card on the Dashboard or the Departments menu under Operations. The top tiles add up the whole plant: Running, In queue, Late, Missing parts and Waiting. Running means SAP shows the operation as partly confirmed; jobs started at the work center boards will be counted too once those are live. Late means a queued job is past its scheduled start, split into late today, 1 to 3 days late and 4 or more days late. Missing parts means the order has SAP's missing parts status and can't be started. Waiting means an earlier milestone step on the same order isn't confirmed yet. Operations on old orders, scheduled over 90 days ago and never closed, are left out of the counts. The table lists each work center with its counts and its next-up job, the lowest in SAP's queue order, with a red late chip if it's already late. Work centers with nothing open are hidden until you tick the box. Columns sort and filter from their headers. Pick a work center to see its queue: the next-up job at the top, red when late, then every operation in board order, running first, then the queue in SAP's order, then waiting, missing parts and unscheduled. Tick the box to show old orders. All times are plant time. The top right says when SAP's schedule was last loaded; SAP's copy refreshes every 30 minutes, and the line turns amber if the last load is over an hour old. Reading the schedule needs access to SAP data in Fabric; if your account doesn't have it, the screen says so.",
+    render: () => (
+      <>
+        <P>
+          <strong>Shop Floor Management</strong> shows every work center's open
+          operations from SAP. Reach it from the <strong>Shop Floor Management</strong>{" "}
+          card on the Dashboard or the Departments menu under{" "}
+          <strong>Operations</strong>.
+        </P>
+        <H3>The plant at a glance</H3>
+        <UL>
+          <LI>
+            <strong>Running</strong>: SAP shows the operation as partly confirmed.
+            Jobs started at the work center boards will be counted too once those
+            are live.
+          </LI>
+          <LI>
+            <strong>Late</strong>: a queued job past its scheduled start, split into
+            late today, 1 to 3 days and 4 or more days.
+          </LI>
+          <LI>
+            <strong>Missing parts</strong>: the order has SAP's missing parts status
+            and can't be started.
+          </LI>
+          <LI>
+            <strong>Waiting</strong>: an earlier milestone step on the same order
+            isn't confirmed yet.
+          </LI>
+          <LI>
+            Operations on <strong>old orders</strong> (scheduled over 90 days ago and
+            never closed) are left out of the counts.
+          </LI>
+        </UL>
+        <P>
+          The table lists each work center with its counts and its{" "}
+          <strong>next-up</strong> job, the lowest in SAP's queue order, with a red
+          chip if it's already late. Work centers with nothing open are hidden until
+          you tick the box. Columns sort and filter from their headers.
+        </P>
+        <H3>One work center</H3>
+        <P>
+          Pick a work center to see its queue: the next-up job at the top (red when
+          late), then every operation in board order: running, the queue in SAP's
+          order, waiting, missing parts and unscheduled. Tick the box to show old
+          orders.
+        </P>
+        <H3>How current it is</H3>
+        <P>
+          All times are plant time. The top right says when SAP's schedule was last
+          loaded. SAP's copy refreshes every 30 minutes, and the line turns amber if
+          the last load is over an hour old. Reading the schedule needs access to SAP
+          data in Fabric; if your account doesn't have it, the screen says so.
+        </P>
+      </>
+    ),
+  },
+  {
     id: "conformal-coating-checks",
     title: "Conformal Coating Checks",
     group: "Operations",

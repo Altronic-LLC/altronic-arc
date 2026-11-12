@@ -1,0 +1,115 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Shop Floor in REAL mode — the GraphQL sent to Fabric (names proven live on
+// 2026-11-12), paging, the variable-borne filter, and how a refusal reads.
+// Invisible from mock mode, which builds no query. Values are invented.
+
+const fabricQuery = vi.hoisted(() => vi.fn());
+
+vi.mock("./fabric", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./fabric")>();
+  return { ...actual, fabricQuery };
+});
+
+vi.mock("./config", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./config")>();
+  return { ...actual, USE_MOCK: false, FABRIC_ENABLED: true };
+});
+
+import { FabricAuthError, FabricRequestError } from "./fabric";
+import {
+  describeShopFloorFailure,
+  getShopFloorBoardStatus,
+  listShopFloorSchedule,
+  listShopFloorWorkCenterOps,
+  listShopFloorWorkCenters,
+} from "./shopFloor";
+
+beforeEach(() => {
+  fabricQuery.mockReset();
+});
+
+const row = (key: string) => ({
+  ORDER_OP_KEY: key,
+  ORDER_NO: "1009100101",
+  OPERATION: "0010",
+  WORK_CENTER: "90100001",
+  SCHED_START: "2026-10-02T14:36:10Z",
+  IS_MISSING_PARTS: 0,
+  IS_PARTIALLY_CONFIRMED: 0,
+  IS_STALE: 0,
+  IS_NON_WORK: 0,
+  IS_QTY_COMPLETE: 0,
+  IS_WAITING_ON_PREV_OP: 0,
+  SAP_QUEUE_SEQ: 1,
+});
+
+describe("listShopFloorSchedule", () => {
+  it("reads `schedules`, a page at a time, until the last page", async () => {
+    fabricQuery
+      .mockResolvedValueOnce({ schedules: { items: [row("a")], endCursor: "c1", hasNextPage: true } })
+      .mockResolvedValueOnce({ schedules: { items: [row("b")], endCursor: null, hasNextPage: false } });
+
+    const ops = await listShopFloorSchedule();
+
+    expect(ops.map((o) => o.key)).toEqual(["a", "b"]);
+    const [query, vars] = fabricQuery.mock.calls[0];
+    expect(query).toContain("schedules(first: 5000, after: $after)");
+    expect(query).toContain("ORDER_OP_KEY");
+    expect(query).not.toContain("shopfloor_");
+    expect(vars).toEqual({ after: null });
+    expect(fabricQuery.mock.calls[1][1]).toEqual({ after: "c1" });
+    // The stray Z was ignored: 14:36 Eastern (EDT) is 18:36 UTC.
+    expect(ops[0].schedStart?.toISOString()).toBe("2026-10-02T18:36:10.000Z");
+  });
+
+  it("refuses to hand back a partial table when the cursor never ends", async () => {
+    fabricQuery.mockResolvedValue({ schedules: { items: [row("x")], endCursor: "again", hasNextPage: true } });
+    await expect(listShopFloorSchedule()).rejects.toThrow(/partial table/);
+  });
+});
+
+describe("listShopFloorWorkCenterOps", () => {
+  it("filters on WORK_CENTER through a variable, never spliced into the query", async () => {
+    fabricQuery.mockResolvedValue({ schedules: { items: [row("a")], endCursor: null, hasNextPage: false } });
+
+    await listShopFloorWorkCenterOps("90'100001");
+
+    const [query, vars] = fabricQuery.mock.calls[0];
+    expect(query).toContain("$wc: String!");
+    expect(query).toContain("filter: { WORK_CENTER: { eq: $wc } }");
+    expect(query).not.toContain("90'100001");
+    expect(vars).toEqual({ wc: "90'100001", after: null });
+    expect(query).toContain("MATERIAL_DESC");
+  });
+});
+
+describe("work centers and status", () => {
+  it("reads `work_centers`", async () => {
+    fabricQuery.mockResolvedValue({
+      work_centers: { items: [{ WORK_CENTER: "90100001", WORK_CENTER_NAME: "" }], endCursor: null, hasNextPage: false },
+    });
+    expect(await listShopFloorWorkCenters()).toEqual([{ code: "90100001", name: "90100001" }]);
+    expect(fabricQuery.mock.calls[0][0]).toContain("work_centers(first: 5000, after: $after)");
+  });
+
+  it("reads `vw_board_statuses`, taking LAST_LOAD_UTC as real UTC", async () => {
+    fabricQuery.mockResolvedValue({
+      vw_board_statuses: { items: [{ LAST_LOAD_UTC: "2026-11-12T11:05:46Z", LAST_STATUS: "OK", SCHEDULE_ROWS: 11377 }] },
+    });
+    const s = await getShopFloorBoardStatus();
+    expect(fabricQuery.mock.calls[0][0]).toContain("vw_board_statuses");
+    expect(s.lastLoad?.toISOString()).toBe("2026-11-12T11:05:46.000Z");
+    expect(s.scheduleRows).toBe(11377);
+  });
+});
+
+describe("describeShopFloorFailure", () => {
+  it("says a refused account apart from a missing consent and an outage", () => {
+    expect(describeShopFloorFailure(new FabricAuthError("x", "needs-consent"))).toMatch(/hasn't been given Fabric access/);
+    expect(
+      describeShopFloorFailure(new FabricRequestError("x", "http", { status: 403 })),
+    ).toMatch(/ask an admin for access/);
+    expect(describeShopFloorFailure(new Error("network"))).toBe("Couldn't reach SAP just now.");
+  });
+});
