@@ -1,7 +1,8 @@
 <#
 .SYNOPSIS
-    Creates the Shop Floor board's "SFB Claims" list on Altronic_PMO
-    (Operations). Idempotent; -WhatIf reports only.
+    Creates the Shop Floor board's two lists on Altronic_PMO (Operations):
+    "SFB Claims" and "SFB Work Center Settings". Idempotent; -WhatIf reports
+    only.
 
 .DESCRIPTION
     One row per job an operator starts at a work center kiosk. The handoff's
@@ -18,6 +19,16 @@
                    CLAIM_STATE (indexed: open / closed - added 2026-11-12;
                    RE-RUN this script on a list made before that)
                    STARTED_UTC is the item's own Created (server time).
+
+      SFB Work Center Settings   (added 2026-11-12) the automatic close of
+                   jobs left running. Title = a work center number, or DEFAULT
+                   for every work center without a row of its own;
+                   CleanupEnabled (yes/no), CloseAfterHours (number, blank =
+                   the default's), Note. Seeded with DEFAULT = on, 16 hours,
+                   ONLY while the list is empty. Managed by ARC admins on
+                   /operations/shop-floor/settings; give everyone READ and
+                   only ARC admins EDIT in SharePoint - that permission is
+                   the real boundary.
 
     THE LOCK: SharePoint refuses a second item carrying a value already held
     in an "Enforce unique values" column. So:
@@ -58,6 +69,7 @@ Import-Module Microsoft.Graph.Authentication
 $siteId = "coopermachineryservices.sharepoint.com,915a6183-2b71-4dfd-a8b9-181126dfbe78,3eb6cb9c-6535-4c69-a8d7-e90b2f90a9eb"
 $graph = "https://graph.microsoft.com/v1.0/sites/$siteId"
 $CLAIMS_NAME = "SFB Claims"
+$SETTINGS_NAME = "SFB Work Center Settings"
 
 $text = @{ maxLength = 255 }
 
@@ -84,6 +96,14 @@ $claimColumns = @(
        description = "One job per operator. = BADGE_ID while running; BADGE_ID#<id> once closed." },
     @{ name = "CLAIM_STATE"; displayName = "CLAIM_STATE"; text = $text; indexed = $true
        description = "open while the job runs, closed after. INDEXED: the kiosks read the open claims by it every few seconds." }
+)
+
+$settingsColumns = @(
+    @{ name = "CleanupEnabled"; displayName = "Cleanup on"; boolean = @{}
+       description = "Close a job left running past CloseAfterHours automatically (the kiosks do it)." },
+    @{ name = "CloseAfterHours"; displayName = "Close after (hours)"; number = @{ decimalPlaces = "none"; minimum = 1; maximum = 720 }
+       description = "Blank = the DEFAULT row's hours." },
+    @{ name = "Note"; displayName = "Note"; text = @{ allowMultipleLines = $true; textType = "plain" } }
 )
 
 # --- auth -------------------------------------------------------------------
@@ -160,6 +180,64 @@ if ($claimsId) {
     }
 }
 
+# --- SFB Work Center Settings ------------------------------------------------
+Write-Host "`n=== $SETTINGS_NAME ===" -ForegroundColor Cyan
+$settingsId = $found[$SETTINGS_NAME]
+if ($settingsId) {
+    Write-Host "  EXISTS  $SETTINGS_NAME ($settingsId)" -ForegroundColor Yellow
+} elseif ($WhatIf) {
+    Write-Host "  WOULD CREATE  $SETTINGS_NAME with $($settingsColumns.Count) columns + the DEFAULT row (on, 16 h)" -ForegroundColor Cyan
+} else {
+    Write-Host "  CREATE  $SETTINGS_NAME..." -ForegroundColor Green
+    $body = @{ displayName = $SETTINGS_NAME; list = @{ template = "genericList" } } | ConvertTo-Json -Depth 4
+    $settingsId = (Invoke-MgGraphRequest -Method POST -Uri "$graph/lists" -Body $body -ContentType "application/json")["id"]
+}
+
+if ($settingsId) {
+    $have = (Invoke-MgGraphRequest -Method GET -Uri "$graph/lists/$settingsId/columns").value
+    foreach ($c in $settingsColumns) {
+        if ($have | Where-Object { $_["name"] -eq $c.name }) { continue }
+        if ($WhatIf) { Write-Host "    WOULD ADD  $($c.name)" -ForegroundColor Cyan; continue }
+        Invoke-MgGraphRequest -Method POST -Uri "$graph/lists/$settingsId/columns" `
+            -Body ($c | ConvertTo-Json -Depth 6) -ContentType "application/json" | Out-Null
+        Write-Host "    added      $($c.name)" -ForegroundColor Green
+    }
+    $titleCol = (Invoke-MgGraphRequest -Method GET -Uri "$graph/lists/$settingsId/columns").value |
+        Where-Object { $_["name"] -eq "Title" }
+    if (-not $WhatIf) {
+        Invoke-MgGraphRequest -Method PATCH -Uri "$graph/lists/$settingsId/columns/$($titleCol["id"])" `
+            -Body (@{ displayName = "Work center" } | ConvertTo-Json) -ContentType "application/json" | Out-Null
+
+        # Seed DEFAULT only while the list is EMPTY: after that the list is
+        # the source of truth, and a re-run must not put back a row an admin
+        # changed or removed.
+        $rows = Invoke-MgGraphRequest -Method GET -Uri "$graph/lists/$settingsId/items?`$top=1"
+        if ($rows.value.Count -eq 0) {
+            Invoke-MgGraphRequest -Method POST -Uri "$graph/lists/$settingsId/items" -ContentType "application/json" `
+                -Body (@{ fields = @{ Title = "DEFAULT"; CleanupEnabled = $true; CloseAfterHours = 16
+                                      Note = "Every work center without a row of its own." } } | ConvertTo-Json -Depth 4) | Out-Null
+            Write-Host "    seeded     DEFAULT = on, 16 hours" -ForegroundColor Green
+        }
+
+        # Write and read back each column with a throwaway row.
+        $probe = @{ Title = "VERIFY"; CleanupEnabled = $false; CloseAfterHours = 48; Note = "verify" }
+        $row = Invoke-MgGraphRequest -Method POST -Uri "$graph/lists/$settingsId/items" -ContentType "application/json" `
+            -Body (@{ fields = $probe } | ConvertTo-Json -Depth 4)
+        $back = Invoke-MgGraphRequest -Method GET -Uri "$graph/lists/$settingsId/items/$($row.id)?`$expand=fields"
+        $bad = @()
+        foreach ($k in $probe.Keys) {
+            if ("$($back.fields[$k])" -ne "$($probe[$k])") { $bad += "$k = '$($back.fields[$k])' (wrote '$($probe[$k])')" }
+        }
+        Invoke-MgGraphRequest -Method DELETE -Uri "$graph/lists/$settingsId/items/$($row.id)" | Out-Null
+        if ($bad) {
+            Write-Host "  These did NOT read back as written:" -ForegroundColor Red
+            $bad | ForEach-Object { Write-Host "    $_" -ForegroundColor Red }
+        } else {
+            Write-Host "  Every settings column wrote and read back correctly (test row deleted)." -ForegroundColor Green
+        }
+    }
+}
+
 # --- write and read back every column, then ONE duplicate try ----------------
 if (-not $WhatIf -and $claimsId) {
     Write-Host "`n=== Write/read-back check ===" -ForegroundColor Cyan
@@ -207,5 +285,7 @@ if (-not $WhatIf -and $claimsId) {
 
 Write-Host "`n=== Next ===" -ForegroundColor Cyan
 if ($claimsId) { Write-Host "  VITE_SP_SFB_CLAIMS_LIST_ID = $claimsId" -ForegroundColor Green }
+if ($settingsId) { Write-Host "  VITE_SP_SFB_SETTINGS_LIST_ID = $settingsId" -ForegroundColor Green }
+Write-Host "  In SharePoint: $SETTINGS_NAME -> Settings -> Permissions: everyone Read, ARC admins Edit." -ForegroundColor Gray
 Write-Host "  Put it in .env.local, restart npm run dev, then run the lock test at" -ForegroundColor Gray
 Write-Host "  http://localhost:5173/dev/shop-floor-lock-test (needs VITE_USE_MOCK=false)." -ForegroundColor Gray

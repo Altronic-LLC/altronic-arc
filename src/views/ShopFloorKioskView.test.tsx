@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "@/test/render";
 import { KIOSK_IDLE_RESET_MS, moreRowsText, ShopFloorKioskView } from "./ShopFloorKioskView";
 import { __resetSfbClaimsMock, listOpenSfbClaims } from "@/api/shopFloorClaims";
+import { __resetSfbSettingsMock } from "@/api/shopFloorSettings";
 
 // Mock mode: invented schedule (data/shopFloorMockData.ts), invented badges
 // 900101 J. Smith, 900102 M. Lopez, 000103 R. Patel, and the demo claims
@@ -13,6 +14,7 @@ import { __resetSfbClaimsMock, listOpenSfbClaims } from "@/api/shopFloorClaims";
 
 beforeEach(() => {
   __resetSfbClaimsMock();
+  __resetSfbSettingsMock();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-11-10T19:47:00Z")); // Tue 2:47 PM plant
 });
@@ -30,6 +32,32 @@ async function scan(badge: string) {
 }
 
 describe("ShopFloorKioskView", () => {
+  it("puts the work center's name on its own line under the number", async () => {
+    board();
+    const heading = await screen.findByRole("heading", { name: "90100001 · SMT LINE 1" });
+    const nameLine = within(heading).getByText("SMT LINE 1");
+    expect(nameLine.tagName).toBe("SPAN");
+    expect(nameLine).toHaveStyle({ display: "block" });
+  });
+
+  it("a job open past its work center's limit is amber, saying how long against what", async () => {
+    // COIL WINDING: S. Chen, open 44 h; the demo settings turn its close off
+    // with a 40 h limit — so it's marked, and the sweep leaves it alone.
+    board("90400001");
+    const card = (await screen.findByText("S. Chen")).closest("button")!;
+    expect(within(card).getByText("Open 44 h · limit 40 h")).toBeInTheDocument();
+    expect(card.style.border).toMatch(/4px solid/);
+    await new Promise((r) => setTimeout(r, 30));
+    expect((await listOpenSfbClaims()).some((c) => c.employeeName === "S. Chen")).toBe(true);
+  });
+
+  it("a job under its limit just shows how long it has run", async () => {
+    board();
+    const card = (await screen.findByText("M. Lopez")).closest("button")!;
+    expect(within(card).getByText("38 m")).toBeInTheDocument();
+    expect(within(card).queryByText(/limit/)).toBeNull();
+  });
+
   it("with no work center in the address, offers the list to pick from", async () => {
     renderWithProviders(<ShopFloorKioskView />, { route: "/operations/shop-floor/kiosk" });
     const link = await screen.findByRole("link", { name: /90100001\s*SMT LINE 1/ });

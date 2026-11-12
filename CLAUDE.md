@@ -512,6 +512,7 @@ src/
 │   ├── shopFloor.ts              Shop Floor — SAP open operations, work centers + last load from Fabric (`schedules` / `work_centers` / `vw_board_statuses`), READ-ONLY, paged
 │   ├── shopFloorClaims.ts        SFB Claims (PMO) — open claims (CLAIM_STATE), recent finishes, Start (refusal → who has it) / Finish; demo store with the same unique keys
 │   ├── shopFloorLockTest.ts      Runs the claim lock test (two creates at once × N rounds) through graphFetch — dev page only
+│   ├── shopFloorSettings.ts      SFB Work Center Settings (PMO) — when the kiosks close a job left running: DEFAULT + per work center; read fresh before each write, DEFAULT can't be removed
 │   ├── mcns.ts                   MCNs CRUD + the workflow (fresh read, one PATCH per step) + comments (Operations, PMO site) — no delete
 │   ├── mcnRoles.ts               MCN Roles (member / approver / admin) + MCN Distribution Groups (Name <email> lines)
 │   ├── plantLayouts.ts           Plant Layouts — one row per VERSION, the layout as JSON; never writes a Published row or over JSON it can't read
@@ -645,6 +646,7 @@ src/
 │   ├── useOperationsAlertRecipients.ts Operations Who's notified CRUD (ARC admins) + readOperationsRecipients (fresh)
 │   ├── useShopFloor.ts           Shop Floor queries — status checked when a SAP load is due (30 min after the last), schedule keyed on the last SAP load + usePlantClock
 │   ├── useShopFloorClaims.ts     SFB Claims — open claims every 10 s, recent finishes, Start (closes the operator's other job as switched) / Finish
+│   ├── useShopFloorSettings.ts   Shop Floor admin side — who opens it (pilot), the settings (5 min poll), admin-gated writes + Release, the kiosk's stale-claim sweep
 │   ├── useRequireArcAdmin.ts     "Only ARC admins can…" asked INSIDE a mutationFn, awaiting the Admins list (Harness + Crimp)
 │   ├── useRememberedView.tsx     List or Kanban remembered per browser (#51) — saved in the switcher, applied by a list route wrapper
 │   ├── useMcns.ts                MCN queries, card edits, the workflow + its emails, comments — every write gated in its mutationFn
@@ -925,6 +927,7 @@ src/
 │   ├── plantTime.ts              Plant time (America/New_York) — Fabric's plant-local times with a stray Z → real instants, plant days, formatting
 │   ├── shopFloorKiosk.ts         The kiosk board (pure) — sections, late pill, badge normalising (6 digits), what Start / Finish would say
 │   ├── shopFloorLockTest.ts      The claim lock test's pass rule (pure) — exactly one winner every round, one refusal signature, restart after Finish
+│   ├── shopFloorCleanup.ts       When a claim is left running (pure) — each work center's rule (own row → DEFAULT → on/16 h), over the limit, which to close
 │   ├── harnessPartRequest.ts     A harness part number request — new / retired / already listed, and its email (pure)
 │   ├── mcnFields.ts              MCN columns as DATA — the 10 Requires…/Incorporate lines, $select, scope JSON, people-as-lines
 │   ├── mcnMapper.ts              Graph item ⇄ Mcn; diffed update payload; refuses to write over an unreadable scope
@@ -1124,7 +1127,7 @@ src/
 │   ├── CoatingSpecFormModal.tsx  Add/edit a coating spec in mm or inches, with coated sides (ARC admins)
 │   ├── HarnessPartRequestDialog.tsx  Request a new or retired harness part number — portalled, emails the part-request recipients
 │   ├── mcnAtoms.tsx              MCN status / priority chips, the Register / Settings nav, McnAccessGate (configured? pilot?)
-│   ├── shopFloorAtoms.tsx        Shop Floor status / late chips, the count tiles, the plant clock + "Schedule from SAP at …" stamp
+│   ├── shopFloorAtoms.tsx        Shop Floor status / late chips, the count tiles, the plant clock + "Schedule from SAP at …" stamp, the pilot + admin gates
 │   ├── McnFields.tsx             MCN dialog shell, scope-line editor, single-person picker, distribution ticks
 │   ├── McnFormModal.tsx          New MCN — saved as a Draft, number previewed; staged attachments upload after the create
 │   ├── McnDialogs.tsx            MCN card editors (description, scope, items, distribution) + approve / reject-reopen / implement
@@ -1217,7 +1220,8 @@ src/
 │   ├── OperationsAlertRecipientsView.tsx  Operations → Who's notified (/operations/alert-recipients) — people per alert, ARC admins edit
 │   ├── ShopFloorView.tsx         Shop Floor Management (/operations/shop-floor) — plant totals + every work center's counts and next up; sortable, cards on a phone
 │   ├── ShopFloorWorkCenterView.tsx One work center's queue (/operations/shop-floor/:workCenter) — Next up, every op in board order, old orders behind a box
-│   ├── ShopFloorKioskView.tsx    The work center kiosk board (/operations/shop-floor/kiosk?wc=) — chrome-less 1920×1080 stage, badge check, Start/Finish checks (no claims yet)
+│   ├── ShopFloorKioskView.tsx    The work center kiosk board (/operations/shop-floor/kiosk?wc=) — chrome-less 1920×1080 stage, badge check, Start/Finish, amber past the limit + the stale sweep
+│   ├── ShopFloorSettingsView.tsx Shop floor settings (/operations/shop-floor/settings, ARC admins) — the close per work center, every open job + Release
 │   ├── McnsView.tsx              MCN register (/operations/mcns) — opens on open MCNs, sortable, cards on a phone
 │   ├── McnDetailView.tsx         One MCN (/operations/mcns/:id) — form-order cards, the workflow button, locks after submit
 │   ├── McnSettingsView.tsx       MCN Settings — the Manufacturing Team's roles and the eight distribution groups
@@ -8925,11 +8929,13 @@ Six things that are load-bearing:
   fanning out to kiosks; ARC has none, so every browser (kiosks included) reads
   Fabric itself, and "now" is the browser's clock. A kiosk needs a signed-in
   account with Fabric read access — settle that before the kiosk pilot.
-- **Claims aren't built.** Every rule takes an optional set of claimed
-  `ORDER_OP_KEY`s for when the SFB Claims list exists (contract §6: SharePoint
-  unique-column lock, still to be proven with the 50× parallel test). Until
-  then Running = SAP partial only, and the "hide ops finished in the last 24 h"
-  rule has nothing to read.
+- **In a pilot with ARC admins** (Tim, 2026-11-12): `SHOP_FLOOR_LIVE`
+  (`VITE_SHOP_FLOOR_LIVE`, the MCN switch). Until it's "true", the overview and
+  work center pages open to ARC admins only (`ShopFloorPilotGate`, inside the
+  lazy views so App.tsx imports nothing of Operations), and everyone else gets
+  "Shop Floor Management — coming soon" on the page, the Dashboard and the
+  menu. **The kiosk is never gated** — a kiosk PC's account isn't an admin.
+  The settings screen is ARC admins only, live or not (`ShopFloorAdminGate`).
 
 #### The kiosk board (`ShopFloorKioskView`)
 
@@ -8938,6 +8944,9 @@ Six things that are load-bearing:
   static `kiosk` segment outranks `:workCenter`. `App.tsx`'s `isKioskRoute`
   hides the header, footer and toasts for it, as for `/reports/kiosk`. The
   work center page links to it ("Open kiosk board").
+- **The work center's name is on its own line under the number** (Tim,
+  2026-11-12), so a long name shows far more of itself; the h1's aria-label
+  keeps it read as "<number> · <name>".
 - **A fixed 1920×1080 stage, scaled to the window** (`useStageScale`) — the
   mockup's canvas exactly, so any screen shows the same board. Always dark,
   the mockup's own hex palette (not ARC's theme), in **Manrope**, which ships
@@ -8973,8 +8982,9 @@ Six things that are load-bearing:
 - **Start / Finish record to SFB Claims** (below). `boardActionProblem` asks
   first: a job, a badge, a recognised badge, a startable job — and for Finish,
   a BOARD claim (a SAP partial is finished in SAP) held by THIS badge ("Only
-  M. Lopez can finish this job"; a supervisor release isn't built). After
-  either, the badge and selection clear for the next person.
+  M. Lopez can finish this job"; anyone else's job is released from the
+  settings screen). After either, the badge and selection clear for the next
+  person.
 - **Idle reset**: badge, selection and message clear after a minute untouched
   (`KIOSK_IDLE_RESET_MS`), so nobody acts under the previous badge.
 #### Operator claims — SFB Claims on PMO, and the lock test
@@ -9050,10 +9060,47 @@ record of who worked a job — closed, never deleted.
 - **Demo mode has a claims store** enforcing the same unique keys and
   answering with SharePoint's exact 400, seeded with M. Lopez on an SMT job;
   tests call `__resetSfbClaimsMock()`.
-- Not built: the stale-claim clean-up (> 16 h), supervisor release, FOB,
-  SFB Devices (DEVICE_ID is a per-browser id for now).
-- `VITE_SP_SFB_CLAIMS_LIST_ID` must be a repo variable before the deployed
-  app can use it.
+- Not built: SFB Devices (DEVICE_ID is a per-browser id for now).
+- `VITE_SP_SFB_CLAIMS_LIST_ID` is a repo variable (set 2026-11-12).
+
+#### Jobs left running — SFB Work Center Settings, the sweep, release
+
+Tim, 2026-11-12: an operator who goes home without pressing Finish keeps the
+job and their badge locked. A Power Automate flow was considered; it's done in
+ARC because the kiosks are on all the time and already read the open claims
+every 10 s. A couple of work centers run jobs longer than 16 hours, so the
+limit is per work center. Rules in `lib/shopFloorCleanup.ts`, settings in
+`api/shopFloorSettings.ts`, the rest in `hooks/useShopFloorSettings.ts`.
+
+- **SFB Work Center Settings** (PMO, `VITE_SP_SFB_SETTINGS_LIST_ID`, **no
+  default**), made by the same script: Title = a work center or `DEFAULT`,
+  `CleanupEnabled`, `CloseAfterHours` (blank = the default's), `Note`. The
+  DEFAULT row is seeded on / 16 h only while the list is empty. In SharePoint
+  give everyone Read and ARC admins Edit — that's the real boundary.
+- **A work center's rule**: its own row, else DEFAULT, else the built-in on /
+  16 h (`cleanupRuleFor`). A blank or out-of-range limit borrows the default's,
+  never "close at once". Limits are whole hours, 1 to 720.
+- **The sweep runs on every kiosk, plant-wide** (`useStaleClaimSweep`): when
+  the open claims arrive, each claim past its limit where the close is on is
+  read FRESH and closed only if still open — two kiosks close it once — as
+  `stale`, `CLOSED_BY = kiosk <device id>`. It goes back to the queue (stale
+  isn't hidden like finished). A failed close is retried after 5 minutes, not
+  every poll. **No settings, no sweep**: an unset list, or one not yet read,
+  closes nothing — a rule nobody can change must not close jobs.
+- **Amber**: a running card past its work center's limit has an amber border
+  and "Open 44 h · limit 40 h", whether or not the close is on (the built-in
+  16 h when there's no list). Where the close is off, that's all that happens.
+- **Release** (the supervisor release) is on `/operations/shop-floor/settings`,
+  the "Settings & open jobs" link on the overview, ARC admins only: every
+  open claim with how long it's been open against its rule, and a Release
+  button (confirm first). It reads the claim fresh, refuses one already closed
+  (`ClaimAlreadyClosedError`), and closes it as `released` with the admin's
+  name in `CLOSED_BY`.
+- **Every settings write and Release ask `useRequireArcAdmin` inside the
+  mutationFn.** Each guard was verified by removing it.
+- Kiosks re-read the settings every 5 minutes, in the background.
+- Demo: COIL WINDING (90400001) off / 40 h with S. Chen open 44 h (amber, not
+  closed); FINAL ASSEMBLY 24 h. Tests call `__resetSfbSettingsMock()`.
 
 **Every polling query a kiosk depends on sets `refetchIntervalInBackground:
 true`.** React Query stops a `refetchInterval` while the tab is hidden, and the

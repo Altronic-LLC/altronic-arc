@@ -1,4 +1,7 @@
-import { AlertTriangle, Clock } from "lucide-react";
+import type { ReactNode } from "react";
+import { AlertTriangle, Clock, Lock, Warehouse } from "lucide-react";
+import { useShopFloorAccess } from "@/hooks/useShopFloorSettings";
+import { LoadingTasks } from "./LoadingTasks";
 import { cn } from "@/lib/cn";
 import { formatPlantDate, formatPlantTime } from "@/lib/plantTime";
 import {
@@ -148,6 +151,50 @@ export function ShopFloorCountTiles({ counts }: { counts: ShopFloorCounts }) {
           {t.sub && <span className="text-[11px] text-fg-muted">{t.sub}</span>}
         </div>
       ))}
+    </div>
+  );
+}
+
+/**
+ * The overview and work center pages during the pilot: ARC admins only until
+ * SHOP_FLOOR_LIVE (Tim, 2026-11-12). Wraps the ROUTE, so nobody else even
+ * reads the SAP schedule. The kiosk is never wrapped — a kiosk PC's account
+ * isn't an admin. Navigation only: Fabric's own permission decides who can
+ * read the data.
+ */
+export function ShopFloorPilotGate({ children }: { children: ReactNode }) {
+  const access = useShopFloorAccess();
+  if (access.canOpen) return <>{children}</>;
+  if (access.resolving) return <LoadingTasks noun="your access" />;
+  return (
+    <GateNotice
+      icon={<Warehouse className="h-5 w-5" />}
+      title="Shop Floor Management — coming soon"
+      text="It's being piloted with ARC admins and opens to everyone when it goes live. The work center boards on the shop floor already work."
+    />
+  );
+}
+
+/** Shop floor settings and releasing a job: ARC admins only, live or not. */
+export function ShopFloorAdminGate({ children }: { children: ReactNode }) {
+  const access = useShopFloorAccess();
+  if (access.canManage) return <>{children}</>;
+  if (access.resolving) return <LoadingTasks noun="your access" />;
+  return (
+    <GateNotice
+      icon={<Lock className="h-5 w-5" />}
+      title="Shop floor settings are for ARC admins"
+      text="Ask an ARC admin to change when jobs left running are closed, or to release a job."
+    />
+  );
+}
+
+function GateNotice({ icon, title, text }: { icon: ReactNode; title: string; text: string }) {
+  return (
+    <div className="mx-auto flex max-w-xl flex-col items-center gap-3 px-4 py-16 text-center">
+      <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-surface-2 text-fg-muted">{icon}</span>
+      <h1 className="font-display text-lg font-semibold text-fg">{title}</h1>
+      <p className="text-sm text-fg-muted">{text}</p>
     </div>
   );
 }

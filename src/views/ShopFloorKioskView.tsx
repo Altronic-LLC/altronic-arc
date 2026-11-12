@@ -16,6 +16,9 @@ import {
   useShopFloorWorkCenterOps,
   useShopFloorWorkCenters,
 } from "@/hooks/useShopFloor";
+import { useSfbSettings, useStaleClaimSweep } from "@/hooks/useShopFloorSettings";
+import { SFB_SETTINGS_AVAILABLE } from "@/api/shopFloorSettings";
+import { claimOpenHours, cleanupRuleFor, hoursText, type CleanupRule } from "@/lib/shopFloorCleanup";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { formatPlantDate, formatPlantTime, formatPlantWhen } from "@/lib/plantTime";
 import { formatQty, isLoadStale, jobTiming, shopFloorStatus, uomLabel, type ShopFloorOp } from "@/lib/shopFloor";
@@ -44,6 +47,10 @@ import {
 // claims to SFB Claims (api/shopFloorClaims.ts): the job and the badge are
 // checked first (lib/shopFloorKiosk.ts), the badge against tbl_arc_employees,
 // and SharePoint's unique columns are the lock — proven 50/50 on 2026-11-12.
+//
+// Every kiosk also SWEEPS: a claim open past its work center's limit (SFB Work
+// Center Settings, lib/shopFloorCleanup.ts) is closed as "stale" where the
+// close is on, plant-wide, and a running card past its limit turns amber.
 // =============================================================================
 
 const CLAIMS_NOT_SET_UP = "Starting and finishing jobs from the board isn't set up yet";
@@ -167,6 +174,19 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
     () => buildKioskBoard(opsQ.data ?? [], now, wcClaims, finishedKeys),
     [opsQ.data, now, wcClaims, finishedKeys],
   );
+  // Jobs left running: close them past their work center's limit (only with
+  // the settings list read — useStaleClaimSweep), and mark this work center's
+  // amber. Without the list the built-in 16 h still marks, but closes nothing.
+  const settingsQ = useSfbSettings();
+  const deviceId = useMemo(() => kioskDeviceId(), []);
+  useStaleClaimSweep({
+    claims: claimsQ.data,
+    settings: SFB_SETTINGS_AVAILABLE ? settingsQ.data : null,
+    deviceId,
+    enabled: SFB_CLAIMS_AVAILABLE,
+  });
+  const cleanupRule = useMemo(() => cleanupRuleFor(settingsQ.data ?? [], workCenter), [settingsQ.data, workCenter]);
+
   const startClaim = useStartSfbClaim();
   const finishClaim = useFinishSfbClaim();
   const busy = startClaim.isPending || finishClaim.isPending;
@@ -277,7 +297,7 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
           workCenter,
           badge: badge.number,
           employeeName: badge.name,
-          deviceId: kioskDeviceId(),
+          deviceId,
         });
         done(
           `Started ${label} · ${badge.name}` +
@@ -353,13 +373,33 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
                   fontWeight: 800,
                   lineHeight: 1,
                   margin: "4px 0 0",
-                  whiteSpace: "nowrap",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
                 }}
+                aria-label={name && name !== workCenter ? `${workCenter} · ${name}` : workCenter}
               >
                 {workCenter}
-                {name && name !== workCenter ? ` · ${name}` : ""}
+                {/* The name has its own line, so a long one shows far more of
+                    itself (Tim, 2026-11-12). The aria-label keeps the heading
+                    read as "<number> · <name>". */}
+                {name && name !== workCenter && (
+                  <>
+                    <span
+                      title={name}
+                      style={{
+                        display: "block",
+                        fontSize: 30,
+                        fontWeight: 700,
+                        lineHeight: 1.15,
+                        marginTop: 6,
+                        color: C.text2,
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                      }}
+                    >
+                      {name}
+                    </span>
+                  </>
+                )}
               </h1>
             </div>
             <div style={{ display: "flex", gap: 12, flex: "none" }}>
@@ -484,7 +524,14 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
                   </div>
                 ) : (
                   shownRunning.map((e) => (
-                    <RunningCard key={e.key} entry={e} now={now} selected={selectedKey === e.key} onSelect={select} />
+                    <RunningCard
+                      key={e.key}
+                      entry={e}
+                      now={now}
+                      rule={cleanupRule}
+                      selected={selectedKey === e.key}
+                      onSelect={select}
+                    />
                   ))
                 )}
                 {moreRunning > 0 && (
@@ -611,6 +658,7 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
             <RunningListDialog
               running={board.running}
               now={now}
+              rule={cleanupRule}
               selectedKey={selectedKey}
               onPick={(e) => {
                 setRunningListOpen(false);
@@ -886,17 +934,51 @@ function QueueRow({
   );
 }
 
+/**
+ * Open past this work center's limit: amber, saying how long against what.
+ * The same rule the sweep and the settings screen use (lib/shopFloorCleanup).
+ */
+function overLimitText(entry: RunningEntry, rule: CleanupRule, now: Date): string | null {
+  if (!entry.claim) return null;
+  const hours = claimOpenHours(entry.claim, now);
+  if (hours === null || hours < rule.closeAfterHours) return null;
+  return `Open ${hoursText(hours)} · limit ${hoursText(rule.closeAfterHours)}`;
+}
+
+function OverLimitPill({ text, size }: { text: string; size: number }) {
+  return (
+    <span
+      style={{
+        background: C.next,
+        color: "#1A1300",
+        borderRadius: 999,
+        padding: "2px 12px",
+        fontSize: size,
+        fontWeight: 800,
+        whiteSpace: "nowrap",
+      }}
+    >
+      {text}
+    </span>
+  );
+}
+
+const AMBER_BORDER = `4px solid ${C.next}`;
+
 function RunningCard({
   entry,
   now,
+  rule,
   selected,
   onSelect,
 }: {
   entry: RunningEntry;
   now: Date;
+  rule: CleanupRule;
   selected: boolean;
   onSelect: (e: RunningEntry) => void;
 }) {
+  const over = overLimitText(entry, rule, now);
   return (
     <button
       type="button"
@@ -914,7 +996,7 @@ function RunningCard({
         padding: "14px 28px",
         background: C.running,
         color: "#fff",
-        border: selected ? "4px solid #fff" : "1px solid #2C6B43",
+        border: selected ? "4px solid #fff" : over ? AMBER_BORDER : "1px solid #2C6B43",
         fontFamily: FONT,
         lineHeight: 1.1,
         cursor: "pointer",
@@ -924,8 +1006,12 @@ function RunningCard({
       <span style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", width: "100%" }}>
         {/* No claim = running because SAP has a partial confirmation: no name, no start time. */}
         <span style={{ fontSize: 36, fontWeight: 700 }}>{entry.claim ? entry.claim.employeeName : "SAP partial"}</span>
-        {entry.claim && (
-          <span style={{ fontSize: 26, fontWeight: 500, color: "#E3EFE7" }}>{elapsedText(entry.claim.startedAt, now)}</span>
+        {over ? (
+          <OverLimitPill text={over} size={22} />
+        ) : (
+          entry.claim && (
+            <span style={{ fontSize: 26, fontWeight: 500, color: "#E3EFE7" }}>{elapsedText(entry.claim.startedAt, now)}</span>
+          )
         )}
       </span>
       <span style={{ fontSize: 30, fontWeight: 800 }}>
@@ -955,12 +1041,14 @@ function RunningCard({
 function RunningListDialog({
   running,
   now,
+  rule,
   selectedKey,
   onPick,
   onClose,
 }: {
   running: RunningEntry[];
   now: Date;
+  rule: CleanupRule;
   selectedKey: string | null;
   onPick: (e: RunningEntry) => void;
   onClose: () => void;
@@ -1031,7 +1119,8 @@ function RunningListDialog({
                 borderRadius: 14,
                 background: C.running,
                 color: "#fff",
-                border: selectedKey === e.key ? "4px solid #fff" : "1px solid #2C6B43",
+                border:
+                  selectedKey === e.key ? "4px solid #fff" : overLimitText(e, rule, now) ? AMBER_BORDER : "1px solid #2C6B43",
                 fontFamily: FONT,
                 cursor: "pointer",
                 textAlign: "left",
@@ -1039,11 +1128,16 @@ function RunningListDialog({
             >
               <span style={{ width: 240, flex: "none", fontSize: 24, fontWeight: 700 }}>
                 {e.claim ? e.claim.employeeName : "SAP partial"}
-                {e.claim && (
-                  <span style={{ display: "block", fontSize: 20, fontWeight: 500, color: "#E3EFE7" }}>
-                    {elapsedText(e.claim.startedAt, now)}
-                  </span>
-                )}
+                {e.claim &&
+                  (overLimitText(e, rule, now) ? (
+                    <span style={{ display: "block", marginTop: 4 }}>
+                      <OverLimitPill text={overLimitText(e, rule, now) ?? ""} size={18} />
+                    </span>
+                  ) : (
+                    <span style={{ display: "block", fontSize: 20, fontWeight: 500, color: "#E3EFE7" }}>
+                      {elapsedText(e.claim.startedAt, now)}
+                    </span>
+                  ))}
               </span>
               <span style={{ width: 430, flex: "none", fontSize: 28, fontWeight: 800, whiteSpace: "nowrap" }}>
                 Order {e.orderNo} · Op {e.operation}

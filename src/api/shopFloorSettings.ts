@@ -1,0 +1,175 @@
+import { SITES, SP_SFB_SETTINGS_LIST_ID, USE_MOCK } from "./config";
+import { graphFetch, graphFetchAll, GraphError } from "./graph";
+import { mockDelay } from "./mockLatency";
+import {
+  DEFAULT_CLOSE_AFTER_HOURS,
+  DEFAULT_SETTING_KEY,
+  isDefaultSetting,
+  type WorkCenterCleanupSetting,
+} from "@/lib/shopFloorCleanup";
+
+// =============================================================================
+// SFB Work Center Settings (Altronic_PMO) — when the kiosks close a job left
+// running. A DEFAULT row (seeded on, 16 h) plus a row per work center that
+// differs. ~70 rows at most, so it is read whole. Created by
+// scripts/create-shop-floor-lists.ps1; managed by ARC admins on
+// /operations/shop-floor/settings. The rules are lib/shopFloorCleanup.ts.
+//
+// A settings row has a delete (a work center going back to the default) —
+// except the DEFAULT row, which every work center without one follows.
+// =============================================================================
+
+export const SFB_SETTINGS_CONFIGURED = !!SP_SFB_SETTINGS_LIST_ID;
+
+/** Readable and editable: always in the demo, in real mode once the id is set. */
+export const SFB_SETTINGS_AVAILABLE = USE_MOCK || SFB_SETTINGS_CONFIGURED;
+
+const FIELDS = "Title,CleanupEnabled,CloseAfterHours,Note";
+
+interface SettingItem {
+  id: string;
+  fields?: Record<string, unknown>;
+}
+
+function toHours(v: unknown): number | null {
+  if (v === null || v === undefined || v === "") return null;
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+export function toWorkCenterSetting(item: SettingItem): WorkCenterCleanupSetting {
+  const f = item.fields ?? {};
+  return {
+    id: Number(item.id),
+    workCenter: String(f.Title ?? "").trim(),
+    // A missing boolean is false in SharePoint — off, never guessed on.
+    cleanupOn: f.CleanupEnabled === true || f.CleanupEnabled === "true",
+    closeAfterHours: toHours(f.CloseAfterHours),
+    note: typeof f.Note === "string" ? f.Note : "",
+  };
+}
+
+function listPath(): string {
+  if (!SFB_SETTINGS_CONFIGURED) throw new Error("VITE_SP_SFB_SETTINGS_LIST_ID isn't set.");
+  return `/sites/${SITES.pmo}/lists/${SP_SFB_SETTINGS_LIST_ID}/items`;
+}
+
+// ---------------------------------------------------------------------------
+// Demo store — invented. COIL WINDING (90400001) runs overnight cures, so its
+// close is off; FINAL ASSEMBLY's limit is longer than the default.
+// ---------------------------------------------------------------------------
+
+let mockRows: WorkCenterCleanupSetting[] | null = null;
+let mockNextId = 1;
+
+function mockStore(): WorkCenterCleanupSetting[] {
+  if (!mockRows) {
+    mockRows = [
+      {
+        id: mockNextId++,
+        workCenter: DEFAULT_SETTING_KEY,
+        cleanupOn: true,
+        closeAfterHours: DEFAULT_CLOSE_AFTER_HOURS,
+        note: "Every work center without a row of its own.",
+      },
+      { id: mockNextId++, workCenter: "90400001", cleanupOn: false, closeAfterHours: 40, note: "Overnight cures." },
+      { id: mockNextId++, workCenter: "90200001", cleanupOn: true, closeAfterHours: 24, note: "" },
+    ];
+  }
+  return mockRows;
+}
+
+/** Tests: back to the seeded rows. */
+export function __resetSfbSettingsMock(): void {
+  mockRows = null;
+  mockNextId = 1;
+}
+
+// ---------------------------------------------------------------------------
+
+export async function listSfbSettings(): Promise<WorkCenterCleanupSetting[]> {
+  if (USE_MOCK) return mockDelay(mockStore().map((r) => ({ ...r })));
+  if (!SFB_SETTINGS_CONFIGURED) return [];
+  const rows = await graphFetchAll<SettingItem>(`${listPath()}?$expand=fields($select=${FIELDS})&$top=999`);
+  return rows.map(toWorkCenterSetting);
+}
+
+export interface SaveSfbSettingInput {
+  /** The row being changed; absent = a new work center row. */
+  id?: number;
+  workCenter: string;
+  cleanupOn: boolean;
+  closeAfterHours: number | null;
+  note: string;
+}
+
+/**
+ * Add or change a row. Read FRESH first: two admins adding the same work
+ * center would otherwise make two rows, and which one a kiosk follows would
+ * be luck. The DEFAULT row's name can't change and it can't be added twice.
+ */
+export async function saveSfbSetting(input: SaveSfbSettingInput): Promise<WorkCenterCleanupSetting> {
+  const workCenter = input.workCenter.trim();
+  if (!workCenter) throw new Error("Pick a work center.");
+  const current = await listSfbSettings();
+  const existing = input.id ? current.find((r) => r.id === input.id) : undefined;
+  if (input.id && !existing) throw new Error("That setting was removed by somebody else. Reload and try again.");
+  if (existing && isDefaultSetting(existing) && workCenter.toUpperCase() !== DEFAULT_SETTING_KEY) {
+    throw new Error("The default row can't be renamed.");
+  }
+  const clash = current.find(
+    (r) => r.id !== input.id && r.workCenter.trim().toUpperCase() === workCenter.toUpperCase(),
+  );
+  if (clash) throw new Error(`${workCenter} already has a setting — change that one instead.`);
+
+  const row: WorkCenterCleanupSetting = {
+    id: input.id ?? 0,
+    workCenter: existing && isDefaultSetting(existing) ? DEFAULT_SETTING_KEY : workCenter,
+    cleanupOn: input.cleanupOn,
+    closeAfterHours: input.closeAfterHours,
+    note: input.note.trim(),
+  };
+
+  if (USE_MOCK) {
+    const rows = mockStore();
+    if (existing) {
+      const i = rows.findIndex((r) => r.id === existing.id);
+      rows[i] = { ...row, id: existing.id };
+      return mockDelay({ ...rows[i] });
+    }
+    const created = { ...row, id: mockNextId++ };
+    rows.push(created);
+    return mockDelay({ ...created });
+  }
+
+  const fields = {
+    Title: row.workCenter,
+    CleanupEnabled: row.cleanupOn,
+    CloseAfterHours: row.closeAfterHours,
+    Note: row.note,
+  };
+  if (existing) {
+    await graphFetch(`${listPath()}/${existing.id}/fields`, { method: "PATCH", body: JSON.stringify(fields) });
+    return { ...row, id: existing.id };
+  }
+  const created = await graphFetch<SettingItem>(listPath(), { method: "POST", body: JSON.stringify({ fields }) });
+  return { ...row, id: Number(created.id) };
+}
+
+/** A work center goes back to the default. The DEFAULT row itself can't be removed. */
+export async function removeSfbSetting(id: number): Promise<void> {
+  const current = await listSfbSettings();
+  const row = current.find((r) => r.id === id);
+  if (!row) return; // already gone — what was asked for
+  if (isDefaultSetting(row)) throw new Error("The default row can't be removed — change it instead.");
+  if (USE_MOCK) {
+    mockRows = mockStore().filter((r) => r.id !== id);
+    return mockDelay(undefined);
+  }
+  try {
+    await graphFetch(`${listPath()}/${id}`, { method: "DELETE" });
+  } catch (err) {
+    if (err instanceof GraphError && err.status === 404) return;
+    throw err;
+  }
+}

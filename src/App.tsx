@@ -264,6 +264,9 @@ const ShopFloorView = lazy(() => import("@/views/ShopFloorView").then((m) => ({ 
 const ShopFloorKioskView = lazy(() =>
   import("@/views/ShopFloorKioskView").then((m) => ({ default: m.ShopFloorKioskView })),
 );
+const ShopFloorSettingsView = lazy(() =>
+  import("@/views/ShopFloorSettingsView").then((m) => ({ default: m.ShopFloorSettingsView })),
+);
 const ShopFloorWorkCenterView = lazy(() =>
   import("@/views/ShopFloorWorkCenterView").then((m) => ({ default: m.ShopFloorWorkCenterView })),
 );
@@ -1252,6 +1255,14 @@ export function App() {
               element={
                 <Suspense fallback={<LoadingTasks noun="the shop floor board" />}>
                   <ShopFloorKioskView />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/operations/shop-floor/settings"
+              element={
+                <Suspense fallback={<LoadingTasks noun="the shop floor settings" />}>
+                  <ShopFloorSettingsView />
                 </Suspense>
               }
             />

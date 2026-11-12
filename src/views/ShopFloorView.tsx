@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Warehouse } from "lucide-react";
+import { Settings, Warehouse } from "lucide-react";
 import { describeShopFloorFailure } from "@/api/shopFloor";
 import {
   useShopFloorBoardStatus,
@@ -13,7 +13,8 @@ import { useSortableTable } from "@/hooks/useSortableTable";
 import { useIsPhone } from "@/hooks/useIsPhone";
 import { LoadingTasks } from "@/components/LoadingTasks";
 import { SortableHeader } from "@/components/SortableTableHeader";
-import { SapLoadStamp, ShopFloorCountTiles, TimingChip } from "@/components/shopFloorAtoms";
+import { SapLoadStamp, ShopFloorCountTiles, ShopFloorPilotGate, TimingChip } from "@/components/shopFloorAtoms";
+import { useShopFloorAccess } from "@/hooks/useShopFloorSettings";
 import { formatPlantWhen } from "@/lib/plantTime";
 import {
   addCounts,
@@ -67,8 +68,18 @@ const COLUMNS = (now: Date): SortColumn<WorkCenterSummary>[] => [
   // the page at 1300px.
 ];
 
+/** ARC admins only during the pilot (ShopFloorPilotGate); the kiosk is never gated. */
 export function ShopFloorView() {
+  return (
+    <ShopFloorPilotGate>
+      <ShopFloorOverview />
+    </ShopFloorPilotGate>
+  );
+}
+
+function ShopFloorOverview() {
   const navigate = useNavigate();
+  const access = useShopFloorAccess();
   const now = usePlantClock();
   const status = useShopFloorBoardStatus();
   const schedule = useShopFloorSchedule();
@@ -117,11 +128,21 @@ export function ShopFloorView() {
             </p>
           </div>
         </div>
-        <SapLoadStamp
-          status={status.data}
-          failure={status.isError ? describeShopFloorFailure(status.error) : null}
-          now={now}
-        />
+        <div className="flex flex-col items-start gap-2 sm:items-end">
+          <SapLoadStamp
+            status={status.data}
+            failure={status.isError ? describeShopFloorFailure(status.error) : null}
+            now={now}
+          />
+          {access.canManage && (
+            <Link
+              to="/operations/shop-floor/settings"
+              className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs font-medium text-fg hover:bg-surface-2"
+            >
+              <Settings className="h-3.5 w-3.5" /> Settings &amp; open jobs
+            </Link>
+          )}
+        </div>
       </header>
 
       {error ? (

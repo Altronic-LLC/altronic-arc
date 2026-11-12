@@ -93,7 +93,7 @@ const SYSTEM_TIERS: Tier[] = [
       },
       {
         label: "Operations department (lazy-loaded bundle)",
-        hint: "ShopFloorView · ShopFloorWorkCenterView · ShopFloorKioskView (chrome-less 1920×1080 board, ?wc=; badge check against tbl_arc_employees; Start / Finish write SFB Claims) (useShopFloor · useShopFloorClaims · api/shopFloorClaims · api/shopFloor — SAP open operations from Fabric, read-only · lib/shopFloor + plantTime: status, late bands, next up, plant-local times) · OperationsListView · OperationsKanbanView · OperationsDetailView · AdminOperationsProjectsView · TeradyneLogView · TeradyneRefListView · McnsView · McnDetailView · McnSettingsView · PlantLayoutsView · PlantLayoutView · PlantLayoutEditView · PlantSymbolsView · PlantMapRolesView · CoatingChecksView · CoatingSpecsView · OperationsAlertRecipientsView — useOperationsTasks · useTeradyne · useMcns · useMcnRoles · usePlantLayouts · usePlantMapRoles · useCoatingChecks · useOperationsAlertRecipients — api/operationsTasks · operationsProjects · operationsEquipment · teradyneLog · teradyneRefs · mcns · mcnRoles · plantLayouts · layoutComponents · plantLayoutFiles · plantMapRoles · coatingChecks · coatingSpecs · operationsAlertRecipients — lib/mcnWorkflow (Draft → Submitted → Approved → Implemented, or Rejected; content locks once submitted) · mcnRoles (member / approver / admin) · mcnAlerts · plantEditor (the layout editor's undo-able edits, snapping, placing) · plantGeometry (placed items as rotated rectangles or their real outlines; overlap, wall and keep-out checks) · plantSvg (walls drawings and symbols sanitised, drawn only as images) · plantPublishFiles (a published layout's composite SVG and tags CSV for Power BI) · plantSymbolImport (a new symbol from an SVG, a DXF or a traced picture) · plantMapRoles (editor / admin) · coatingCheck (coating thickness from three uncoated + three coated readings in mm or in, ÷ coated sides, judged in the spec's own unit; mm, in and mils shown) · coatingAlerts. Own site (PMO), own code-split chunk; no imports from the Engineering views/hooks above. The CMMS below is part of this same bundle.",
+        hint: "ShopFloorView · ShopFloorWorkCenterView · ShopFloorKioskView (chrome-less 1920×1080 board, ?wc=; badge check against tbl_arc_employees; Start / Finish write SFB Claims; closes claims past their work center's limit) · ShopFloorSettingsView (ARC admins: the close per work center, release) (useShopFloor · useShopFloorClaims · useShopFloorSettings · api/shopFloorClaims · api/shopFloorSettings · api/shopFloor — SAP open operations from Fabric, read-only · lib/shopFloor + plantTime + shopFloorCleanup: status, late bands, next up, plant-local times, when a claim is left running) · OperationsListView · OperationsKanbanView · OperationsDetailView · AdminOperationsProjectsView · TeradyneLogView · TeradyneRefListView · McnsView · McnDetailView · McnSettingsView · PlantLayoutsView · PlantLayoutView · PlantLayoutEditView · PlantSymbolsView · PlantMapRolesView · CoatingChecksView · CoatingSpecsView · OperationsAlertRecipientsView — useOperationsTasks · useTeradyne · useMcns · useMcnRoles · usePlantLayouts · usePlantMapRoles · useCoatingChecks · useOperationsAlertRecipients — api/operationsTasks · operationsProjects · operationsEquipment · teradyneLog · teradyneRefs · mcns · mcnRoles · plantLayouts · layoutComponents · plantLayoutFiles · plantMapRoles · coatingChecks · coatingSpecs · operationsAlertRecipients — lib/mcnWorkflow (Draft → Submitted → Approved → Implemented, or Rejected; content locks once submitted) · mcnRoles (member / approver / admin) · mcnAlerts · plantEditor (the layout editor's undo-able edits, snapping, placing) · plantGeometry (placed items as rotated rectangles or their real outlines; overlap, wall and keep-out checks) · plantSvg (walls drawings and symbols sanitised, drawn only as images) · plantPublishFiles (a published layout's composite SVG and tags CSV for Power BI) · plantSymbolImport (a new symbol from an SVG, a DXF or a traced picture) · plantMapRoles (editor / admin) · coatingCheck (coating thickness from three uncoated + three coated readings in mm or in, ÷ coated sides, judged in the spec's own unit; mm, in and mils shown) · coatingAlerts. Own site (PMO), own code-split chunk; no imports from the Engineering views/hooks above. The CMMS below is part of this same bundle.",
         palette: "ui",
       },
       {
@@ -208,6 +208,7 @@ const SYSTEM_TIERS: Tier[] = [
       { label: "Coating Checks", hint: "Altronic_PMO site — three uncoated + three coated readings per check (mm or in), the thickness judged in the spec's unit and stored in mm, in and mils, the spec's figures copied on; read a year at a time on the indexed MeasuredAt", palette: "list" },
       { label: "Operations Alert Recipients", hint: "Altronic_PMO site — who each Operations email goes to (out-of-spec coating checks); ARC admins pick people in ARC, no redeploy", palette: "list" },
       { label: "SFB Claims", hint: "Altronic_PMO site — the Shop Floor kiosk's operator claims, one row per job started; two UNIQUE columns are the lock (two people can't start one job, one operator one job), freed to key#id on Finish", palette: "list" },
+      { label: "SFB Work Center Settings", hint: "Altronic_PMO site — when the kiosks close a job left running: a DEFAULT row (on, 16 h) and one per work center that differs; ARC admins manage it", palette: "list" },
       { label: "Harness Production Log", hint: "Altronic_PMO site — one row per harness built, imported from the old Access database; read a year at a time on the indexed ProductionDate", palette: "list" },
       { label: "Harness Part Numbers", hint: "Altronic_PMO site — the log's PartNumber lookup; ARC admins add, rename and retire (no delete)", palette: "list" },
       { label: "Crimp Specs", hint: "Altronic_PMO site — crimp height ± tolerance per terminal + applicator + wire gauge, and the presses it runs on (a multi lookup into the Altronic Equipment List); ARC admins manage, delete only when unused", palette: "list" },
@@ -1315,6 +1316,22 @@ export const SCHEMA_TABLES: SchemaTable[] = [
       { name: "OPEN_JOB_KEY (unique — the lock)", type: "text", kind: "field" },
       { name: "OPEN_BADGE_KEY (unique)", type: "text", kind: "field" },
       { name: "CLAIM_STATE (open / closed)", type: "text", kind: "field" },
+      { name: "CLOSED_BY (admin / kiosk)", type: "text", kind: "field" },
+    ],
+  },
+  {
+    // When the kiosks close a job left running. Matched to a claim by the
+    // WORK_CENTER text (a DEFAULT row covers the rest) — no SharePoint FK.
+    name: "SfbWorkCenterSetting",
+    source: "SFB Work Center Settings (Altronic_PMO site)",
+    palette: "entity",
+    group: "shopfloor", width: 280,
+    columns: [
+      { name: "id", type: "int", kind: "pk" },
+      { name: "title (work center / DEFAULT)", type: "text", kind: "field" },
+      { name: "CleanupEnabled", type: "bool", kind: "field" },
+      { name: "CloseAfterHours (blank = default)", type: "number", kind: "field" },
+      { name: "Note", type: "text", kind: "field" },
     ],
   },
   {

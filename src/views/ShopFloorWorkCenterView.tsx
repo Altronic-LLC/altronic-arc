@@ -14,7 +14,13 @@ import { useIsPhone } from "@/hooks/useIsPhone";
 import { DetailTopBar } from "@/components/DetailTopBar";
 import { LoadingTasks } from "@/components/LoadingTasks";
 import { SortableHeader } from "@/components/SortableTableHeader";
-import { SapLoadStamp, ShopFloorCountTiles, ShopFloorStatusChip, TimingChip } from "@/components/shopFloorAtoms";
+import {
+  SapLoadStamp,
+  ShopFloorCountTiles,
+  ShopFloorPilotGate,
+  ShopFloorStatusChip,
+  TimingChip,
+} from "@/components/shopFloorAtoms";
 import { formatPlantWhen } from "@/lib/plantTime";
 import {
   boardRank,
@@ -92,7 +98,16 @@ const COLUMNS = (now: Date, claimed: ReadonlySet<string>): SortColumn<ShopFloorO
   },
 ];
 
+/** ARC admins only during the pilot (ShopFloorPilotGate). */
 export function ShopFloorWorkCenterView() {
+  return (
+    <ShopFloorPilotGate>
+      <WorkCenterScreen />
+    </ShopFloorPilotGate>
+  );
+}
+
+function WorkCenterScreen() {
   const { workCenter = "" } = useParams<{ workCenter: string }>();
   const now = usePlantClock();
   const status = useShopFloorBoardStatus();

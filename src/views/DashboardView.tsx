@@ -68,6 +68,7 @@ import { useMyQuoteAccess } from "@/hooks/useQuoteRoles";
 import { useMyPricingAccess } from "@/hooks/usePricingRoles";
 import { useMyMcnAccess } from "@/hooks/useMcnRoles";
 import { useMyPlantMapAccess } from "@/hooks/usePlantMapRoles";
+import { useShopFloorAccess } from "@/hooks/useShopFloorSettings";
 import { MCNS_CONFIGURED, PANEL_BOM_LIVE, PLANT_MAP_CONFIGURED } from "@/api/config";
 import { latestRevisions } from "@/lib/quoteNumber";
 import { QuickLinksRow } from "@/components/QuickLinksRow";
@@ -1068,24 +1069,14 @@ export function DashboardView() {
           to={"/operations/coating-checks"}
           onClick={() => navigate("/operations/coating-checks")}
         />
-        <TypeCard
-          name="Shop Floor Management"
-          icon={<Warehouse className="h-5 w-5" />}
-          // cooper-green, shared with Conformal Coating: every tone is taken in
-          // this section, and green is the board's own "running" colour.
-          tone="cooper-green"
-          description="Every work center's open SAP operations: what's running, what's next, what's late and what's waiting on parts."
-          // No count: it would mean reading ~11,000 SAP operations on every
-          // Dashboard load. The overview carries the numbers.
-          to={"/operations/shop-floor"}
-          onClick={() => navigate("/operations/shop-floor")}
-        />
+        <ShopFloorCard onOpen={() => navigate("/operations/shop-floor")} />
         {/* MCNs — a real card once live (or for the pilot team), "Coming soon"
             for everyone else, so the pilot stays private. */}
         <McnCard onOpen={() => navigate("/operations/mcns")} />
         {/* Only people on Plant Map Roles see this card — no "Coming soon" for anyone else. */}
         <PlantMapCard onOpen={() => navigate("/operations/plant-map")} />
         <McnPlaceholder />
+        <ShopFloorPlaceholder />
       </DeptSection>
 
       <DeptSection
@@ -1723,6 +1714,36 @@ function McnCard({ onOpen }: { onOpen: () => void }) {
       onClick={onOpen}
     />
   );
+}
+
+/**
+ * Shop Floor Management — ARC admins during the pilot, everyone once
+ * SHOP_FLOOR_LIVE. No count: it would mean reading ~11,000 SAP operations on
+ * every Dashboard load; the overview carries the numbers.
+ *
+ * cooper-green, shared with Conformal Coating: every tone is taken in this
+ * section, and green is the board's own "running" colour.
+ */
+function ShopFloorCard({ onOpen }: { onOpen: () => void }) {
+  const access = useShopFloorAccess();
+  if (!access.canOpen) return null;
+  return (
+    <TypeCard
+      name="Shop Floor Management"
+      icon={<Warehouse className="h-5 w-5" />}
+      tone="cooper-green"
+      description="Every work center's open SAP operations: what's running, what's next, what's late and what's waiting on parts."
+      to={"/operations/shop-floor"}
+      onClick={onOpen}
+    />
+  );
+}
+
+/** "Shop Floor Management — Coming soon" during the pilot, for everyone but ARC admins. Sorted last. */
+function ShopFloorPlaceholder() {
+  const access = useShopFloorAccess();
+  if (access.resolving || access.canOpen) return null;
+  return <PlaceholderCard name="Shop Floor Management" icon={<Warehouse className="h-5 w-5" />} />;
 }
 
 /** "MCNs — Coming soon" for everyone the pilot doesn't include. Sorted last. */

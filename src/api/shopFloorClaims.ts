@@ -164,6 +164,9 @@ function mockStore(): MockRow[] {
       seedClaim("1009100501", "0010", "90500001", "900104", "A. Brown", 170),
       seedClaim("1009100502", "0010", "90500001", "900105", "K. Nguyen", 95),
       seedClaim("1009100503", "0010", "90500001", "900106", "T. Ward", 20),
+      // COIL WINDING: open 44 h, past its 40 h limit — its close is off in the demo
+      // settings, so it shows amber and stays until released.
+      seedClaim("1009100601", "0010", "90400001", "900107", "S. Chen", 44 * 60),
     ];
   }
   return mockRows;
@@ -283,6 +286,26 @@ async function findOpenBy(column: "OPEN_JOB_KEY" | "OPEN_BADGE_KEY", value: stri
   }
   const rows = await graphFetch<{ value: ClaimItem[] }>(claimQuery(`fields/${column}%20eq%20${odataString(value)}`, 1));
   return rows.value[0] ? toSfbClaim(rows.value[0]) : null;
+}
+
+/**
+ * One claim, read FRESH by id — the release and the stale sweep check a claim
+ * is still open just before closing it. null = it's gone (404).
+ */
+export async function getSfbClaim(id: number): Promise<SfbClaim | null> {
+  if (USE_MOCK) {
+    const row = mockStore().find((r) => r.id === id);
+    return mockDelay(row ? mockClaim(row) : null);
+  }
+  try {
+    const item = await graphFetch<ClaimItem>(
+      `${itemsPath()}/${id}?$select=id,createdDateTime&$expand=fields($select=${CLAIM_FIELDS})`,
+    );
+    return toSfbClaim(item);
+  } catch (err) {
+    if (err instanceof GraphError && err.status === 404) return null;
+    throw err;
+  }
 }
 
 export const findOpenSfbClaimForJob = (orderOpKey: string) => findOpenBy("OPEN_JOB_KEY", orderOpKey);

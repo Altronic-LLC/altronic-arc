@@ -34,6 +34,10 @@ export const CHANGELOG: ChangelogEntry[] = [
       "Finish closes your job and takes it off the board until SAP confirms it; only the person who started a job can finish it, and starting another job closes your first one",
       "The kiosk picks up SAP's new schedule by itself: it checks when the next half-hourly update is due, even when its tab isn't the one showing",
       "The kiosk always shows two running jobs; when more are running, tap + more to see them all and pick the one to finish",
+      "The kiosk shows the work center's name on its own line under the number, so more of a long name fits",
+      "A job left running past its work center's limit turns amber on the kiosk, and is closed and put back in the queue automatically where that work center allows it",
+      "Shop floor settings (ARC admins): turn the automatic close on or off and set its limit, for every work center or one at a time, and release any open job by hand",
+      "Shop Floor Management is in a pilot with ARC admins; everyone else sees it as coming soon until it goes live. The kiosk boards work for everyone",
     ],
   },
   {
