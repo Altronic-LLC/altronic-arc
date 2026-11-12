@@ -8905,7 +8905,12 @@ Six things that are load-bearing:
   not exist", read without it and remember for the session
   (`api/shopFloor.ts`, the MRB Watchers arrangement); `toShopFloorOp` prefers
   it. So adding the column in Fabric switches "late" over with no ARC change.
-  Confirm with Ops that basic finish is the date they mean by "due".
+  **It landed 2026-11-12** (Tim): both dates are on `schedules`, and ARC now
+  uses basic finish. Measured that day: basic finish is usually ~2 days AFTER
+  the scheduled finish (1,569 of 1,914 open orders later, 309 earlier, p10
+  −7 d); plant late 2,040 → 1,803, but pilot 44120001 25 → 39. Still to do:
+  confirm with Ops that basic finish is the date they mean by "due". The
+  fallback stays — it costs nothing and covers a rollback.
 - **The schedule is re-read only when SAP reloads**: the status view is asked
   when a load is due (`nextLoadCheckMs`: 30 min after the last load + 30 s,
   then every minute until it lands; never asleep more than 5 min), and the
