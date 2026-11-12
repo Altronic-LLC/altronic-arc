@@ -4,6 +4,8 @@ import {
   lateDays,
   nextUp,
   shopFloorStatus,
+  withoutRecentlyFinished,
+  type BoardClaim,
   type ShopFloorCounts,
   type ShopFloorOp,
   type ShopFloorStatus,
@@ -11,9 +13,25 @@ import {
 
 // =============================================================================
 // The work center kiosk board (the handoff mockup's Schedule view) — what
-// goes where, and what Start / Finish would say. Pure; the status rules
-// themselves are lib/shopFloor.ts, shared with the overview.
+// goes where, and what Start / Finish say. Pure; the status rules themselves
+// are lib/shopFloor.ts, shared with the overview.
 // =============================================================================
+
+/**
+ * A running job on the board: an op SAP still lists (with or without a board
+ * claim), or a claim whose op SAP has already dropped — an operator still
+ * working it must still be able to press Finish.
+ */
+export interface RunningEntry {
+  key: string;
+  orderNo: string;
+  operation: string;
+  material: string;
+  materialDesc: string;
+  op: ShopFloorOp | null;
+  /** Null = running only because SAP has a partial confirmation. */
+  claim: BoardClaim | null;
+}
 
 export interface KioskBoard {
   counts: ShopFloorCounts;
@@ -26,19 +44,65 @@ export interface KioskBoard {
   missingParts: ShopFloorOp[];
   /** No queue position and no other status — usually no scheduled start. */
   other: ShopFloorOp[];
-  running: ShopFloorOp[];
+  running: RunningEntry[];
 }
 
 const byStart = (a: ShopFloorOp, b: ShopFloorOp) =>
   (a.schedStart?.getTime() ?? Infinity) - (b.schedStart?.getTime() ?? Infinity);
 
-/** Old (stale) ops never reach the kiosk — they're for the desk view's cleanup list. */
-export function buildKioskBoard(ops: ShopFloorOp[], now: Date, claimed?: ReadonlySet<string>): KioskBoard {
-  const live = ops.filter((o) => isBoardOp(o) && !o.stale);
+const entryTime = (e: RunningEntry) =>
+  e.claim?.startedAt?.getTime() ?? e.op?.schedStart?.getTime() ?? Infinity;
+
+/**
+ * The board for ONE work center. `claims` = that work center's OPEN claims;
+ * `finishedKeys` = ops finished on a board in the last day (hidden until SAP
+ * confirms them). Old (stale) ops never reach the kiosk.
+ */
+export function buildKioskBoard(
+  ops: ShopFloorOp[],
+  now: Date,
+  claims: BoardClaim[] = [],
+  finishedKeys: ReadonlySet<string> = new Set(),
+): KioskBoard {
+  const claimed = new Set(claims.map((c) => c.orderOpKey));
+  const live = withoutRecentlyFinished(
+    ops.filter((o) => isBoardOp(o) && !o.stale),
+    finishedKeys,
+    claimed,
+  );
   const next = nextUp(live, claimed);
   const of = (s: ShopFloorStatus) => live.filter((o) => shopFloorStatus(o, claimed) === s);
+  const claimByKey = new Map(claims.map((c) => [c.orderOpKey, c]));
+  const onSchedule = new Set(live.map((o) => o.key));
+
+  const running: RunningEntry[] = [
+    ...of("running").map((op) => ({
+      key: op.key,
+      orderNo: op.orderNo,
+      operation: op.operation,
+      material: op.material,
+      materialDesc: op.materialDesc,
+      op,
+      claim: claimByKey.get(op.key) ?? null,
+    })),
+    ...claims
+      .filter((c) => !onSchedule.has(c.orderOpKey))
+      .map((claim) => ({
+        key: claim.orderOpKey,
+        orderNo: claim.orderNo,
+        operation: claim.operation,
+        material: "",
+        materialDesc: "",
+        op: null,
+        claim,
+      })),
+  ].sort((a, b) => entryTime(a) - entryTime(b));
+
+  const counts = countOps(live, now, claimed);
+  counts.running += running.filter((e) => e.op === null).length;
+
   return {
-    counts: countOps(live, now, claimed),
+    counts,
     nextUp: next,
     queue: of("queued")
       .filter((o) => o.key !== next?.key)
@@ -46,7 +110,7 @@ export function buildKioskBoard(ops: ShopFloorOp[], now: Date, claimed?: Readonl
     waiting: of("waiting").sort(byStart),
     missingParts: of("missing-parts").sort(byStart),
     other: of("other").sort(byStart),
-    running: of("running").sort(byStart),
+    running,
   };
 }
 
@@ -55,6 +119,14 @@ export function latePillText(op: ShopFloorOp, now: Date, claimed?: ReadonlySet<s
   const days = lateDays(op, now, claimed);
   if (days === null) return null;
   return days <= 0 ? "Late" : `${days} d late`;
+}
+
+/** "1 h 42 m", "38 m" — how long a claim has been running. */
+export function elapsedText(since: Date | null, now: Date): string {
+  if (!since) return "";
+  const m = Math.max(0, Math.floor((now.getTime() - since.getTime()) / 60_000));
+  const h = Math.floor(m / 60);
+  return h > 0 ? `${h} h ${m % 60} m` : `${m} m`;
 }
 
 // ---------------------------------------------------------------------------
@@ -88,35 +160,47 @@ export type BadgeState =
 
 export type BoardAction = "start" | "finish";
 
+/** What's selected: a scheduled op, a running entry, or both. */
+export interface BoardTarget {
+  op: ShopFloorOp | null;
+  claim: BoardClaim | null;
+}
+
 /**
  * Why Start or Finish can't go ahead, in the board's words — or null when it
- * can. The handoff's messages (design sheet §5), plus the cases it didn't
- * have: waiting on an earlier step, unscheduled, and a job that's only
- * "running" because SAP has a partial confirmation (there's no board claim
- * to finish).
+ * can. The handoff's messages (design sheet §5), plus: waiting on an earlier
+ * step, unscheduled, a job "running" only because SAP has a partial
+ * confirmation (no board claim to finish), and Finish by someone other than
+ * the operator who started it ("Finish only by the badge holding the claim").
  */
 export function boardActionProblem(
   action: BoardAction,
-  op: ShopFloorOp | null,
+  target: BoardTarget | null,
   badge: BadgeState,
   claimed?: ReadonlySet<string>,
 ): string | null {
-  if (!op) return "Tap a job first";
+  if (!target || (!target.op && !target.claim)) return "Tap a job first";
   const verb = action === "start" ? "Start" : "Finish";
   if (badge.kind === "none") return `Scan your badge, then press ${verb}`;
   if (badge.kind === "checking") return "Checking your badge…";
   if (badge.kind === "unknown") return `Badge ${badge.number} isn't recognised. Check with your supervisor`;
   if (badge.kind === "failed") return "Couldn't check your badge. Scan it again";
-  const status = shopFloorStatus(op, claimed);
+  const { op, claim } = target;
   if (action === "start") {
+    if (claim) return `Already started by ${claim.employeeName || "someone else"}`;
+    if (!op) return "Tap a job first";
+    const status = shopFloorStatus(op, claimed);
     if (status === "running") return "This job is already running";
     if (status === "missing-parts") return "This job is missing parts";
     if (status === "waiting") return `This job is waiting on op ${op.waitingOnOp ?? "an earlier step"}`;
     if (status === "other") return "This job isn't in SAP's queue yet";
     return null;
   }
-  if (status !== "running") return "Only a running job can be finished";
-  if (!claimed?.has(op.key)) return "This job was started in SAP, not on the board. Confirm it in SAP";
+  if (!claim) {
+    if (op && op.partiallyConfirmed) return "This job was started in SAP, not on the board. Confirm it in SAP";
+    return "Only a running job can be finished";
+  }
+  if (claim.badgeId !== badge.number) return `Only ${claim.employeeName || "the operator who started it"} can finish this job`;
   return null;
 }
 
@@ -126,11 +210,11 @@ export function boardActionProblem(
  * "+ N more" button. A selected job from that list takes the last visible
  * slot, so the job about to be finished is the one outlined on the board.
  */
-export function visibleRunning(
-  running: ShopFloorOp[],
+export function visibleRunning<T extends { key: string }>(
+  running: T[],
   selectedKey: string | null,
   max = 2,
-): { shown: ShopFloorOp[]; more: number } {
+): { shown: T[]; more: number } {
   if (running.length <= max) return { shown: running, more: 0 };
   const shown = running.slice(0, max);
   const selected = running.find((o) => o.key === selectedKey);

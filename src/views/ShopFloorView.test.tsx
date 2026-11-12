@@ -4,11 +4,13 @@ import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "@/test/render";
 import { ShopFloorView } from "./ShopFloorView";
 import { ShopFloorWorkCenterView } from "./ShopFloorWorkCenterView";
+import { __resetSfbClaimsMock } from "@/api/shopFloorClaims";
 
 // Mock mode: data/shopFloorMockData.ts, built relative to the (pinned) clock.
 // Only Date is faked, so React Query and mockDelay's timers still run.
 
 beforeEach(() => {
+  __resetSfbClaimsMock(); // one seeded claim: M. Lopez on 1009100106 · 0020 at SMT
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-11-10T19:47:00Z")); // Tue 2:47 PM plant
 });
@@ -22,9 +24,9 @@ describe("ShopFloorView — the plant-wide overview", () => {
 
     const table = await screen.findByRole("table");
     const smt = within(table).getByText("SMT LINE 1").closest("tr")!;
-    // SMT: 2 running (SAP partial), 5 queued, 3 late (one 4+ days), 1 missing, 1 waiting.
+    // SMT: 3 running (2 SAP partial + M. Lopez's claim), 4 queued, 3 late (one 4+ days), 1 missing, 1 waiting.
     const cells = within(smt).getAllByRole("cell").map((c) => c.textContent);
-    expect(cells.slice(2, 8)).toEqual(["2", "5", "3", "1", "1", "1"]);
+    expect(cells.slice(2, 8)).toEqual(["3", "4", "3", "1", "1", "1"]);
     expect(within(smt).getByText("1009100103 · 0020")).toBeInTheDocument();
     expect(within(smt).getByText("9 days late")).toBeInTheDocument();
     expect(within(smt).getByRole("link", { name: "90100001" })).toHaveAttribute(
@@ -64,18 +66,21 @@ describe("ShopFloorWorkCenterView — one work center's queue", () => {
 
     const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1);
     const orders = rows.map((r) => within(r).getAllByRole("cell")[1].textContent);
-    // Running (by start), queue by SAP sequence, waiting, missing parts.
+    // Running (by start) — M. Lopez's claimed job included — then the queue by
+    // SAP sequence, waiting, missing parts.
     expect(orders).toEqual([
       "1009100101 · 0020",
       "1009100102 · 0030",
+      "1009100106 · 0020",
       "1009100103 · 0020",
       "1009100104 · 0010",
       "1009100105 · 0010",
-      "1009100106 · 0020",
       "1009100107 · 0020",
       "1009100103 · 0040",
       "1009100108 · 0010",
     ]);
+    // A job started at a board shows who's on it.
+    expect(within(rows[2]).getByText("M. Lopez")).toBeInTheDocument();
     // The material-consumption step never shows; the old order is behind a checkbox.
     expect(screen.queryByText("MATERIAL CONSUMPTION")).toBeNull();
     await userEvent.click(screen.getByLabelText(/1 operation on old orders/));

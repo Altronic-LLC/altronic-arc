@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { describeShopFloorFailure } from "@/api/shopFloor";
+import { SFB_CLAIMS_AVAILABLE, SfbClaimTakenError } from "@/api/shopFloorClaims";
+import {
+  kioskDeviceId,
+  useFinishSfbClaim,
+  useOpenSfbClaims,
+  useRecentlyFinishedKeys,
+  useStartSfbClaim,
+} from "@/hooks/useShopFloorClaims";
 import {
   usePlantClock,
   useShopFloorBoardStatus,
@@ -14,11 +22,14 @@ import { formatQty, isLoadStale, lateDays, uomLabel, type ShopFloorOp } from "@/
 import {
   boardActionProblem,
   buildKioskBoard,
+  elapsedText,
   latePillText,
   normalizeBadge,
   visibleRunning,
   type BadgeState,
   type BoardAction,
+  type BoardTarget,
+  type RunningEntry,
 } from "@/lib/shopFloorKiosk";
 
 // =============================================================================
@@ -29,15 +40,13 @@ import {
 // 1920×1080 stage — the handoff mockup's canvas — scaled to whatever screen
 // it's on, so a TV and a small panel PC show the same board.
 //
-// The board is the mockup's Schedule view. Start / Finish need the operator
-// claims list (SFB Claims), which isn't built yet: the buttons check
-// everything they can — the job, its status, the badge against
-// tbl_arc_employees — and then say starting from the board isn't on yet.
+// The board is the mockup's Schedule view. Start / Finish write operator
+// claims to SFB Claims (api/shopFloorClaims.ts): the job and the badge are
+// checked first (lib/shopFloorKiosk.ts), the badge against tbl_arc_employees,
+// and SharePoint's unique columns are the lock — proven 50/50 on 2026-11-12.
 // =============================================================================
 
-/** True once the SFB Claims list exists and Start / Finish write to it. */
-const CLAIMS_LIVE = false;
-const CLAIMS_NOT_LIVE = "Starting and finishing jobs from the board isn't switched on yet";
+const CLAIMS_NOT_SET_UP = "Starting and finishing jobs from the board isn't set up yet";
 
 /** Clear the badge and selection after this long untouched, so nobody acts under the last person's badge. */
 export const KIOSK_IDLE_RESET_MS = 60_000;
@@ -145,7 +154,20 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
   const opsQ = useShopFloorWorkCenterOps(workCenter);
   const workCenters = useShopFloorWorkCenters();
 
-  const board = useMemo(() => buildKioskBoard(opsQ.data ?? [], now), [opsQ.data, now]);
+  const claimsQ = useOpenSfbClaims();
+  const finishedKeys = useRecentlyFinishedKeys();
+  const wcClaims = useMemo(
+    () => (claimsQ.data ?? []).filter((c) => c.workCenter === workCenter),
+    [claimsQ.data, workCenter],
+  );
+  const claimed = useMemo(() => new Set(wcClaims.map((c) => c.orderOpKey)), [wcClaims]);
+  const board = useMemo(
+    () => buildKioskBoard(opsQ.data ?? [], now, wcClaims, finishedKeys),
+    [opsQ.data, now, wcClaims, finishedKeys],
+  );
+  const startClaim = useStartSfbClaim();
+  const finishClaim = useFinishSfbClaim();
+  const busy = startClaim.isPending || finishClaim.isPending;
   const name =
     workCenters.data?.find((w) => w.code === workCenter)?.name ||
     opsQ.data?.find((o) => o.workCenterName)?.workCenterName ||
@@ -157,23 +179,27 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
   const [badgeNumber, setBadgeNumber] = useState<string | null>(null);
   const [badgeInvalid, setBadgeInvalid] = useState(false);
   const [message, setMessage] = useState("");
+  const [messageOk, setMessageOk] = useState(false);
   const [runningListOpen, setRunningListOpen] = useState(false);
   const badgeRef = useRef<HTMLInputElement>(null);
   const employee = useShopFloorEmployee(badgeNumber);
 
-  const allOps = useMemo(
+  const scheduled = useMemo(
     () => [
       ...(board.nextUp ? [board.nextUp] : []),
       ...board.queue,
       ...board.waiting,
       ...board.missingParts,
       ...board.other,
-      ...board.running,
     ],
     [board],
   );
-  // A job that left the board (finished in SAP, reloaded) can't stay selected.
-  const selected = allOps.find((o) => o.key === selectedKey) ?? null;
+  // A job that left the board (finished, reloaded) can't stay selected.
+  const selectedEntry = board.running.find((e) => e.key === selectedKey) ?? null;
+  const selectedOp = scheduled.find((o) => o.key === selectedKey) ?? null;
+  const target: BoardTarget | null =
+    selectedEntry || selectedOp ? { op: selectedEntry?.op ?? selectedOp, claim: selectedEntry?.claim ?? null } : null;
+  const selected = selectedEntry ?? selectedOp;
 
   const badge: BadgeState = badgeInvalid
     ? { kind: "unknown", number: badgeText.trim() }
@@ -195,6 +221,11 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
     badgeRef.current?.focus();
   }
 
+  function say(text: string, ok = false) {
+    setMessage(text);
+    setMessageOk(ok);
+  }
+
   // Anything untouched for a minute is cleared — the next person must never
   // act under the previous badge (handoff open item 2).
   useEffect(() => {
@@ -207,7 +238,7 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
     return () => clearTimeout(t);
   }, [badgeText, badgeNumber, selectedKey, message, runningListOpen]);
 
-  function select(op: ShopFloorOp) {
+  function select(op: { key: string }) {
     setSelectedKey(op.key);
     setMessage("");
     // Keep the scanner's keystrokes landing in the badge box.
@@ -226,9 +257,48 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
     setBadgeNumber(n);
   }
 
-  function act(action: BoardAction) {
-    const problem = boardActionProblem(action, selected, badge);
-    setMessage(problem ?? (CLAIMS_LIVE ? "" : CLAIMS_NOT_LIVE));
+  async function act(action: BoardAction) {
+    if (busy) return;
+    const problem = boardActionProblem(action, target, badge, claimed);
+    if (problem) return say(problem);
+    if (!SFB_CLAIMS_AVAILABLE) return say(CLAIMS_NOT_SET_UP);
+    if (badge.kind !== "known" || !target) return;
+    const label = `Order ${selected?.orderNo} · Op ${selected?.operation}`;
+    try {
+      if (action === "start" && target.op) {
+        const op = target.op;
+        const { switchedFrom } = await startClaim.mutateAsync({
+          orderOpKey: op.key,
+          orderNo: op.orderNo,
+          operation: op.operation,
+          workCenter,
+          badge: badge.number,
+          employeeName: badge.name,
+          deviceId: kioskDeviceId(),
+        });
+        done(
+          `Started ${label} · ${badge.name}` +
+            (switchedFrom ? ` (Order ${switchedFrom.orderNo} · Op ${switchedFrom.operation} closed as switched)` : ""),
+        );
+      } else if (action === "finish") {
+        const claim = wcClaims.find((c) => c.orderOpKey === target.claim?.orderOpKey);
+        if (!claim) return say("Only a running job can be finished");
+        await finishClaim.mutateAsync(claim);
+        done(`Finished ${label} · ${badge.name}`);
+      }
+    } catch (err) {
+      say(err instanceof SfbClaimTakenError ? err.message : `Couldn't ${action} the job. Try again`);
+    }
+  }
+
+  /** After a Start or Finish: the next person starts clean (handoff open item 2). */
+  function done(text: string) {
+    setSelectedKey(null);
+    setBadgeText("");
+    setBadgeNumber(null);
+    setBadgeInvalid(false);
+    say(text, true);
+    badgeRef.current?.focus();
   }
 
   const stale = status.data ? isLoadStale(status.data, now) : false;
@@ -331,7 +401,7 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
               minHeight: 0,
             }}
           >
-            <div style={{ display: "flex", flexDirection: "column", gap: 20, minHeight: 0 }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 14, minHeight: 0, overflow: "hidden" }}>
               {opsQ.isError && !opsQ.data ? (
                 <Notice>Can't read this work center's schedule. {describeShopFloorFailure(opsQ.error)}</Notice>
               ) : opsQ.isPending ? (
@@ -343,7 +413,7 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
                   ) : (
                     <Notice>No jobs waiting at this work center</Notice>
                   )}
-                  {rows.length > 0 && <div style={{ ...label, marginTop: 4 }}>THEN</div>}
+                  {rows.length > 0 && <div style={label}>THEN</div>}
                   <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                     {shownRows.map((op, i) => (
                       <QueueRow
@@ -379,7 +449,16 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: 20, minHeight: 0 }}>
-              <div style={label}>RUNNING NOW</div>
+              {/* The claims warning sits beside the label, not in the header: an extra
+                  header line pushed the whole board down (Tim, 2026-11-12). */}
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 16 }}>
+                <span style={label}>RUNNING NOW</span>
+                {claimsQ.isError && (
+                  <span style={{ fontSize: 18, fontWeight: 600, color: C.message }}>
+                    Can't read who's working right now
+                  </span>
+                )}
+              </div>
               <div style={{ display: "flex", flexDirection: "column", gap: 12, flex: 1, minHeight: 0, overflow: "hidden" }}>
                 {board.running.length === 0 ? (
                   <div
@@ -394,8 +473,8 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
                     Nothing running
                   </div>
                 ) : (
-                  shownRunning.map((op) => (
-                    <RunningCard key={op.key} op={op} selected={selectedKey === op.key} onSelect={select} />
+                  shownRunning.map((e) => (
+                    <RunningCard key={e.key} entry={e} now={now} selected={selectedKey === e.key} onSelect={select} />
                   ))
                 )}
                 {moreRunning > 0 && (
@@ -476,7 +555,7 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
                 />
                 <div style={{ minHeight: 30, fontSize: 22, fontWeight: 500 }} aria-live="polite">
                   {message ? (
-                    <span style={{ color: C.message }}>{message}</span>
+                    <span style={{ color: messageOk ? "#BFE3C9" : C.message }}>{message}</span>
                   ) : badge.kind === "known" ? (
                     <span style={{ color: "#BFE3C9" }}>
                       Badge {badge.number} · {badge.name}
@@ -490,10 +569,18 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
                   ) : null}
                 </div>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 16 }}>
-                  <BigButton onClick={() => act("start")} style={{ border: "none", background: C.runningBtn, color: "#fff" }}>
+                  <BigButton
+                    onClick={() => void act("start")}
+                    disabled={busy}
+                    style={{ border: "none", background: C.runningBtn, color: "#fff" }}
+                  >
                     START
                   </BigButton>
-                  <BigButton onClick={() => act("finish")} style={{ border: "none", background: C.text, color: C.bg }}>
+                  <BigButton
+                    onClick={() => void act("finish")}
+                    disabled={busy}
+                    style={{ border: "none", background: C.text, color: C.bg }}
+                  >
                     FINISH
                   </BigButton>
                   <BigButton
@@ -513,10 +600,11 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
           {runningListOpen && (
             <RunningListDialog
               running={board.running}
+              now={now}
               selectedKey={selectedKey}
-              onPick={(op) => {
+              onPick={(e) => {
                 setRunningListOpen(false);
-                select(op);
+                select(e);
               }}
               onClose={() => {
                 setRunningListOpen(false);
@@ -772,18 +860,20 @@ function QueueRow({
 }
 
 function RunningCard({
-  op,
+  entry,
+  now,
   selected,
   onSelect,
 }: {
-  op: ShopFloorOp;
+  entry: RunningEntry;
+  now: Date;
   selected: boolean;
-  onSelect: (op: ShopFloorOp) => void;
+  onSelect: (e: RunningEntry) => void;
 }) {
   return (
     <button
       type="button"
-      onClick={() => onSelect(op)}
+      onClick={() => onSelect(entry)}
       aria-pressed={selected}
       style={{
         display: "flex",
@@ -804,11 +894,15 @@ function RunningCard({
         flex: "none",
       }}
     >
-      {/* No board claims yet: a job is "running" because SAP has a partial
-          confirmation, so there's no operator name or start time to show. */}
-      <span style={{ fontSize: 36, fontWeight: 700 }}>SAP partial</span>
+      <span style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", width: "100%" }}>
+        {/* No claim = running because SAP has a partial confirmation: no name, no start time. */}
+        <span style={{ fontSize: 36, fontWeight: 700 }}>{entry.claim ? entry.claim.employeeName : "SAP partial"}</span>
+        {entry.claim && (
+          <span style={{ fontSize: 26, fontWeight: 500, color: "#E3EFE7" }}>{elapsedText(entry.claim.startedAt, now)}</span>
+        )}
+      </span>
       <span style={{ fontSize: 30, fontWeight: 800 }}>
-        Order {op.orderNo} · Op {op.operation}
+        Order {entry.orderNo} · Op {entry.operation}
       </span>
       <span
         style={{
@@ -820,7 +914,7 @@ function RunningCard({
           textOverflow: "ellipsis",
         }}
       >
-        {op.material} {op.materialDesc}
+        {entry.material} {entry.materialDesc}
       </span>
     </button>
   );
@@ -833,13 +927,15 @@ function RunningCard({
  */
 function RunningListDialog({
   running,
+  now,
   selectedKey,
   onPick,
   onClose,
 }: {
-  running: ShopFloorOp[];
+  running: RunningEntry[];
+  now: Date;
   selectedKey: string | null;
-  onPick: (op: ShopFloorOp) => void;
+  onPick: (e: RunningEntry) => void;
   onClose: () => void;
 }) {
   useEffect(() => {
@@ -891,12 +987,12 @@ function RunningListDialog({
         </div>
         <div style={{ fontSize: 22, color: C.muted }}>Tap a job to select it, then scan your badge and press Finish.</div>
         <div style={{ display: "flex", flexDirection: "column", gap: 10, overflowY: "auto", minHeight: 0 }}>
-          {running.map((op) => (
+          {running.map((e) => (
             <button
-              key={op.key}
+              key={e.key}
               type="button"
-              onClick={() => onPick(op)}
-              aria-pressed={selectedKey === op.key}
+              onClick={() => onPick(e)}
+              aria-pressed={selectedKey === e.key}
               style={{
                 display: "flex",
                 alignItems: "center",
@@ -908,15 +1004,22 @@ function RunningListDialog({
                 borderRadius: 14,
                 background: C.running,
                 color: "#fff",
-                border: selectedKey === op.key ? "4px solid #fff" : "1px solid #2C6B43",
+                border: selectedKey === e.key ? "4px solid #fff" : "1px solid #2C6B43",
                 fontFamily: FONT,
                 cursor: "pointer",
                 textAlign: "left",
               }}
             >
-              <span style={{ width: 170, flex: "none", fontSize: 24, fontWeight: 700 }}>SAP partial</span>
+              <span style={{ width: 240, flex: "none", fontSize: 24, fontWeight: 700 }}>
+                {e.claim ? e.claim.employeeName : "SAP partial"}
+                {e.claim && (
+                  <span style={{ display: "block", fontSize: 20, fontWeight: 500, color: "#E3EFE7" }}>
+                    {elapsedText(e.claim.startedAt, now)}
+                  </span>
+                )}
+              </span>
               <span style={{ width: 430, flex: "none", fontSize: 28, fontWeight: 800, whiteSpace: "nowrap" }}>
-                Order {op.orderNo} · Op {op.operation}
+                Order {e.orderNo} · Op {e.operation}
               </span>
               <span
                 style={{
@@ -929,7 +1032,7 @@ function RunningListDialog({
                   textOverflow: "ellipsis",
                 }}
               >
-                {op.material} {op.materialDesc}
+                {e.material} {e.materialDesc}
               </span>
             </button>
           ))}
@@ -939,12 +1042,24 @@ function RunningListDialog({
   );
 }
 
-function BigButton({ children, onClick, style }: { children: ReactNode; onClick: () => void; style: CSSProperties }) {
+function BigButton({
+  children,
+  onClick,
+  style,
+  disabled,
+}: {
+  children: ReactNode;
+  onClick: () => void;
+  style: CSSProperties;
+  disabled?: boolean;
+}) {
   return (
     <button
       type="button"
       onClick={onClick}
+      disabled={disabled}
       style={{
+        opacity: disabled ? 0.6 : 1,
         height: 76,
         borderRadius: 12,
         fontSize: 34,

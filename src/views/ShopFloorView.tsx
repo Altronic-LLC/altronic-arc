@@ -8,6 +8,7 @@ import {
   useShopFloorWorkCenters,
   usePlantClock,
 } from "@/hooks/useShopFloor";
+import { useOpenSfbClaims, useRecentlyFinishedKeys } from "@/hooks/useShopFloorClaims";
 import { useSortableTable } from "@/hooks/useSortableTable";
 import { useIsPhone } from "@/hooks/useIsPhone";
 import { LoadingTasks } from "@/components/LoadingTasks";
@@ -19,6 +20,7 @@ import {
   hasOpenWork,
   orderOpLabel,
   summarizeWorkCenters,
+  withoutRecentlyFinished,
   type WorkCenterSummary,
 } from "@/lib/shopFloor";
 import type { SortColumn } from "@/lib/tableSort";
@@ -67,13 +69,18 @@ export function ShopFloorView() {
   const now = usePlantClock();
   const status = useShopFloorBoardStatus();
   const schedule = useShopFloorSchedule();
+  // Jobs started at the kiosks count as running; ones finished there in the
+  // last day are hidden until SAP confirms them (the same rules as the boards).
+  const claims = useOpenSfbClaims();
+  const finishedKeys = useRecentlyFinishedKeys();
+  const claimed = useMemo(() => new Set((claims.data ?? []).map((c) => c.orderOpKey)), [claims.data]);
   const workCenters = useShopFloorWorkCenters();
   const isPhone = useIsPhone();
   const [showAll, setShowAll] = useState(false);
 
   const summaries = useMemo(
-    () => summarizeWorkCenters(schedule.data ?? [], workCenters.data ?? [], now),
-    [schedule.data, workCenters.data, now],
+    () => summarizeWorkCenters(withoutRecentlyFinished(schedule.data ?? [], finishedKeys, claimed), workCenters.data ?? [], now, claimed),
+    [schedule.data, workCenters.data, now, claimed, finishedKeys],
   );
   const withWork = useMemo(() => summaries.filter(hasOpenWork), [summaries]);
   const shown = showAll ? summaries : withWork;
@@ -133,8 +140,9 @@ export function ShopFloorView() {
         <>
           <ShopFloorCountTiles counts={totals} />
           <p className="text-[11px] text-fg-muted">
-            Running counts operations SAP shows as partly confirmed; jobs started at the work center boards will join
-            it once those are live. Late means a queued job is past its scheduled start.
+            Running counts jobs started at the work center boards and operations SAP shows as partly confirmed. Jobs
+            finished at a board are hidden until SAP confirms them. Late means a queued job is past its scheduled
+            start.
             {totals.old > 0 &&
               ` ${totals.old.toLocaleString()} operation${totals.old === 1 ? " is" : "s are"} on old orders (scheduled over 90 days ago and never closed) and left out of these counts.`}
           </p>

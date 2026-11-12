@@ -8,13 +8,15 @@ import {
   listShopFloorWorkCenterOps,
   listShopFloorWorkCenters,
 } from "@/api/shopFloor";
+import { nextLoadCheckMs } from "@/lib/shopFloor";
 
 // =============================================================================
 // Shop Floor Management queries.
 //
 // The pipeline reloads SAP into Fabric every 30 minutes, so re-reading 11,000
 // operations on a timer would mostly fetch the same rows. Instead (contract
-// §2, "Polling pattern"): the tiny board-status view is polled every minute,
+// §2, "Polling pattern"): the tiny board-status view is asked when a new load
+// is due (30 minutes after the last one, then every minute until it lands),
 // and the schedule's query KEY carries the last load time — a new load is a
 // new key, which is the only thing that triggers a re-read. Between loads the
 // cached schedule is used as-is.
@@ -22,16 +24,23 @@ import {
 
 export const SHOP_FLOOR_KEY = ["shopFloor"] as const;
 
-const STATUS_POLL_MS = 60_000;
-
 const retry = (count: number, err: unknown) => isRetryableFabricFailure(err) && count < 1;
 
 export function useShopFloorBoardStatus() {
   return useQuery({
     queryKey: [...SHOP_FLOOR_KEY, "status"],
     queryFn: getShopFloorBoardStatus,
-    refetchInterval: STATUS_POLL_MS,
-    staleTime: STATUS_POLL_MS / 2,
+    // Timed off SAP's own last load, not off when the page opened (Tim,
+    // 2026-11-12): wake 30 minutes after it, then check every minute until
+    // the next one lands (nextLoadCheckMs).
+    refetchInterval: (query) => nextLoadCheckMs(query.state.data?.lastLoad ?? null, Date.now()),
+    // A kiosk must keep checking when its tab isn't the visible one — React
+    // Query stops a refetchInterval in a hidden tab by default, and the board
+    // then sat on old SAP data until somebody reloaded it.
+    refetchIntervalInBackground: true,
+    // …and coming back to the tab checks at once.
+    refetchOnWindowFocus: "always",
+    staleTime: 10_000,
     retry,
   });
 }

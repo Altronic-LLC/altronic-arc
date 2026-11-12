@@ -241,6 +241,25 @@ export function minutesSinceLoad(status: ShopFloorBoardStatus, now: Date): numbe
   return Math.max(0, Math.floor((now.getTime() - status.lastLoad.getTime()) / 60_000));
 }
 
+/** The pipeline reloads SAP every 30 minutes (:05 and :35 at build); a load takes ~25 s. */
+export const SHOP_FLOOR_LOAD_EVERY_MS = 30 * 60_000;
+const LOAD_GRACE_MS = 30_000;
+const OVERDUE_CHECK_MS = 60_000;
+const MAX_SLEEP_MS = 5 * 60_000;
+
+/**
+ * When to next ask Fabric whether SAP has reloaded (Tim, 2026-11-12): sleep
+ * until 30 minutes after the last load (plus a moment for the load to
+ * finish), then check every minute until a new load shows up. Never sleep
+ * more than five minutes, so a manual or early load is still picked up.
+ */
+export function nextLoadCheckMs(lastLoad: Date | null, now: number): number {
+  if (!lastLoad) return OVERDUE_CHECK_MS;
+  const wait = lastLoad.getTime() + SHOP_FLOOR_LOAD_EVERY_MS + LOAD_GRACE_MS - now;
+  if (wait <= 0) return OVERDUE_CHECK_MS;
+  return Math.min(Math.max(wait, 10_000), MAX_SLEEP_MS);
+}
+
 export function isLoadStale(status: ShopFloorBoardStatus, now: Date): boolean {
   const age = minutesSinceLoad(status, now);
   return age === null || age > SHOP_FLOOR_STALE_AFTER_MIN;
@@ -317,6 +336,42 @@ export const LATE_BAND_LABEL: Record<LateBand, string> = {
 export function lateText(days: number): string {
   if (days <= 0) return "Late today";
   return days === 1 ? "1 day late" : `${days.toLocaleString()} days late`;
+}
+
+// ---------------------------------------------------------------------------
+// Board claims (an operator started the job at a kiosk — SFB Claims)
+// ---------------------------------------------------------------------------
+
+/** What the board needs from an SFB Claims row. `api/shopFloorClaims`' SfbClaim fits it. */
+export interface BoardClaim {
+  orderOpKey: string;
+  orderNo: string;
+  operation: string;
+  workCenter: string;
+  badgeId: string;
+  employeeName: string;
+  startedAt: Date | null;
+}
+
+/**
+ * Ops FINISHED on a board in the last day, by key — SAP hasn't confirmed
+ * them yet, so they're still in the schedule (contract §4, step 2). Only a
+ * real finish counts: a switched, released or stale claim left the job undone.
+ */
+export function recentlyFinishedKeys(
+  closed: { orderOpKey: string; finishReason: string | null }[],
+): Set<string> {
+  return new Set(closed.filter((c) => c.finishReason === "finished").map((c) => c.orderOpKey));
+}
+
+/** Drop ops finished on a board in the last day — unless somebody has started one again. */
+export function withoutRecentlyFinished(
+  ops: ShopFloorOp[],
+  finishedKeys: ReadonlySet<string>,
+  claimed?: ReadonlySet<string>,
+): ShopFloorOp[] {
+  if (finishedKeys.size === 0) return ops;
+  return ops.filter((o) => !finishedKeys.has(o.key) || claimed?.has(o.key));
 }
 
 // ---------------------------------------------------------------------------

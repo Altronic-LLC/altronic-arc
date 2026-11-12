@@ -6,6 +6,7 @@ import {
   lateBand,
   lateDays,
   minutesSinceLoad,
+  nextLoadCheckMs,
   nextUp,
   shopFloorStatus,
   summarizeWorkCenters,
@@ -209,5 +210,24 @@ describe("board status", () => {
     const s = toShopFloorBoardStatus(null);
     expect(s.lastLoad).toBeNull();
     expect(isLoadStale(s, NOW)).toBe(true);
+  });
+});
+
+describe("nextLoadCheckMs — when to ask whether SAP has reloaded", () => {
+  const loaded = new Date("2026-11-12T12:35:20Z");
+  const at = (iso: string) => Date.parse(iso);
+
+  it("sleeps until 30 minutes after the last load (+30 s), but never more than 5 minutes at a time", () => {
+    expect(nextLoadCheckMs(loaded, at("2026-11-12T12:40:00Z"))).toBe(5 * 60_000);
+    expect(nextLoadCheckMs(loaded, at("2026-11-12T13:03:00Z"))).toBe(2 * 60_000 + 50_000); // wakes at 13:05:50
+  });
+
+  it("then checks every minute until the next load lands", () => {
+    expect(nextLoadCheckMs(loaded, at("2026-11-12T13:06:00Z"))).toBe(60_000);
+    expect(nextLoadCheckMs(loaded, at("2026-11-12T15:00:00Z"))).toBe(60_000);
+  });
+
+  it("checks every minute when there has never been a load", () => {
+    expect(nextLoadCheckMs(null, Date.now())).toBe(60_000);
   });
 });

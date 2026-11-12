@@ -14,7 +14,9 @@
                    WORK_CENTER (indexed), BADGE_ID, EMPLOYEE_NAME, DEVICE_ID,
                    FINISHED_UTC (indexed), FINISH_REASON (choice: finished /
                    switched / stale / released), CLOSED_BY,
-                   OPEN_JOB_KEY (UNIQUE, indexed), OPEN_BADGE_KEY (UNIQUE, indexed)
+                   OPEN_JOB_KEY (UNIQUE, indexed), OPEN_BADGE_KEY (UNIQUE, indexed),
+                   CLAIM_STATE (indexed: open / closed - added 2026-11-12;
+                   RE-RUN this script on a list made before that)
                    STARTED_UTC is the item's own Created (server time).
 
     THE LOCK: SharePoint refuses a second item carrying a value already held
@@ -79,7 +81,9 @@ $claimColumns = @(
     @{ name = "OPEN_JOB_KEY"; displayName = "OPEN_JOB_KEY"; text = $text; indexed = $true; enforceUniqueValues = $true
        description = "THE LOCK. = ORDER_OP_KEY while running; ORDER_OP_KEY#<id> once closed." },
     @{ name = "OPEN_BADGE_KEY"; displayName = "OPEN_BADGE_KEY"; text = $text; indexed = $true; enforceUniqueValues = $true
-       description = "One job per operator. = BADGE_ID while running; BADGE_ID#<id> once closed." }
+       description = "One job per operator. = BADGE_ID while running; BADGE_ID#<id> once closed." },
+    @{ name = "CLAIM_STATE"; displayName = "CLAIM_STATE"; text = $text; indexed = $true
+       description = "open while the job runs, closed after. INDEXED: the kiosks read the open claims by it every few seconds." }
 )
 
 # --- auth -------------------------------------------------------------------
@@ -163,7 +167,7 @@ if (-not $WhatIf -and $claimsId) {
     $fields = @{
         Title = "VERIFY"; ORDER_OP_KEY = $key; ORDER_NO = "0"; OPERATION = "0000"; WORK_CENTER = "VERIFY"
         BADGE_ID = "000000"; EMPLOYEE_NAME = "verify"; DEVICE_ID = "verify"; FINISH_REASON = "released"
-        CLOSED_BY = "000000"; OPEN_JOB_KEY = $key; OPEN_BADGE_KEY = "$key-BADGE"
+        CLOSED_BY = "000000"; OPEN_JOB_KEY = $key; OPEN_BADGE_KEY = "$key-BADGE"; CLAIM_STATE = "closed"
     }
     $row = Invoke-MgGraphRequest -Method POST -Uri "$graph/lists/$claimsId/items" -ContentType "application/json" `
         -Body (@{ fields = $fields } | ConvertTo-Json -Depth 4)

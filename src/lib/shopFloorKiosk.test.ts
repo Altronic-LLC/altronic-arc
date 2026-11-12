@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { toShopFloorOp, type ShopFloorScheduleRow } from "./shopFloor";
+import { toShopFloorOp, type BoardClaim, type ShopFloorScheduleRow } from "./shopFloor";
 import {
   boardActionProblem,
   buildKioskBoard,
+  elapsedText,
   latePillText,
   normalizeBadge,
   visibleRunning,
@@ -35,6 +36,19 @@ function op(over: Partial<ShopFloorScheduleRow> = {}) {
   );
 }
 
+function claim(key: string, over: Partial<BoardClaim> = {}): BoardClaim {
+  return {
+    orderOpKey: key,
+    orderNo: "9999",
+    operation: "0010",
+    workCenter: "90100001",
+    badgeId: "900101",
+    employeeName: "J. Smith",
+    startedAt: new Date("2026-11-10T19:09:00Z"),
+    ...over,
+  };
+}
+
 const known: BadgeState = { kind: "known", number: "900101", name: "J. Smith" };
 
 describe("buildKioskBoard", () => {
@@ -50,20 +64,51 @@ describe("buildKioskBoard", () => {
 
     expect(b.nextUp?.key).toBe(q1.key);
     expect(b.queue.map((o) => o.key)).toEqual([q2.key, q3.key]);
-    expect(b.running.map((o) => o.key)).toEqual([run.key]);
+    expect(b.running.map((e) => [e.key, e.claim])).toEqual([[run.key, null]]);
     expect(b.waiting.map((o) => o.key)).toEqual([wait.key]);
     expect(b.missingParts.map((o) => o.key)).toEqual([mspt.key]);
     // Old orders never reach the kiosk, not even in the counts.
     expect(b.counts.old).toBe(0);
     expect(b.counts.queued).toBe(3);
   });
+
+  it("a claimed job is Running with its operator, and leaves the queue", () => {
+    const a = op({ SAP_QUEUE_SEQ: 1 });
+    const b2 = op({ SAP_QUEUE_SEQ: 2 });
+    const b = buildKioskBoard([a, b2], NOW, [claim(a.key)]);
+    expect(b.nextUp?.key).toBe(b2.key);
+    expect(b.running).toHaveLength(1);
+    expect(b.running[0]).toMatchObject({ key: a.key, op: a, claim: { employeeName: "J. Smith" } });
+    expect(b.counts).toMatchObject({ running: 1, sapPartial: 0, queued: 1 });
+  });
+
+  it("keeps a claim whose op SAP has dropped, so it can still be finished", () => {
+    const b = buildKioskBoard([], NOW, [claim("gone", { orderNo: "1234", operation: "0040" })]);
+    expect(b.running).toEqual([expect.objectContaining({ key: "gone", orderNo: "1234", operation: "0040", op: null })]);
+    expect(b.counts.running).toBe(1);
+  });
+
+  it("hides a job finished on a board in the last day — unless it's been started again", () => {
+    const done = op({ SAP_QUEUE_SEQ: 1 });
+    const again = op({ SAP_QUEUE_SEQ: 2 });
+    const finished = new Set([done.key, again.key]);
+    const b = buildKioskBoard([done, again], NOW, [claim(again.key)], finished);
+    expect(b.nextUp).toBeNull();
+    expect(b.running.map((e) => e.key)).toEqual([again.key]);
+  });
 });
 
-describe("latePillText", () => {
+describe("latePillText / elapsedText", () => {
   it("says Late for today, else the days", () => {
     expect(latePillText(op({ SCHED_START: "2026-11-10T14:00:00Z" }), NOW)).toBe("Late");
     expect(latePillText(op({ SCHED_START: "2026-11-07T08:00:00Z" }), NOW)).toBe("3 d late");
     expect(latePillText(op(), NOW)).toBeNull();
+  });
+
+  it("says how long a job has run", () => {
+    expect(elapsedText(new Date("2026-11-10T19:09:00Z"), NOW)).toBe("38 m");
+    expect(elapsedText(new Date("2026-11-10T18:05:00Z"), NOW)).toBe("1 h 42 m");
+    expect(elapsedText(null, NOW)).toBe("");
   });
 });
 
@@ -81,29 +126,40 @@ describe("normalizeBadge", () => {
 });
 
 describe("boardActionProblem", () => {
+  const t = (o = op(), c: BoardClaim | null = null) => ({ op: o, claim: c });
+
   it("asks for a job, then a badge, then a recognised badge", () => {
     expect(boardActionProblem("start", null, known)).toBe("Tap a job first");
-    expect(boardActionProblem("start", op(), { kind: "none" })).toBe("Scan your badge, then press Start");
-    expect(boardActionProblem("finish", op(), { kind: "none" })).toBe("Scan your badge, then press Finish");
-    expect(boardActionProblem("start", op(), { kind: "unknown", number: "000001" })).toMatch(/isn't recognised/);
-    expect(boardActionProblem("start", op(), { kind: "checking", number: "000001" })).toMatch(/Checking/);
+    expect(boardActionProblem("start", t(), { kind: "none" })).toBe("Scan your badge, then press Start");
+    expect(boardActionProblem("finish", t(), { kind: "none" })).toBe("Scan your badge, then press Finish");
+    expect(boardActionProblem("start", t(), { kind: "unknown", number: "000001" })).toMatch(/isn't recognised/);
+    expect(boardActionProblem("start", t(), { kind: "checking", number: "000001" })).toMatch(/Checking/);
   });
 
-  it("Start: only a queued job", () => {
-    expect(boardActionProblem("start", op(), known)).toBeNull();
-    expect(boardActionProblem("start", op({ IS_MISSING_PARTS: 1 }), known)).toBe("This job is missing parts");
-    expect(boardActionProblem("start", op({ IS_PARTIALLY_CONFIRMED: 1 }), known)).toBe("This job is already running");
+  it("Start: only a queued job nobody has", () => {
+    expect(boardActionProblem("start", t(), known)).toBeNull();
+    expect(boardActionProblem("start", t(op({ IS_MISSING_PARTS: 1 })), known)).toBe("This job is missing parts");
+    expect(boardActionProblem("start", t(op({ IS_PARTIALLY_CONFIRMED: 1 })), known)).toBe("This job is already running");
     expect(
-      boardActionProblem("start", op({ IS_WAITING_ON_PREV_OP: 1, SAP_QUEUE_SEQ: null, WAITING_ON_OP: "0020" }), known),
+      boardActionProblem("start", t(op({ IS_WAITING_ON_PREV_OP: 1, SAP_QUEUE_SEQ: null, WAITING_ON_OP: "0020" })), known),
     ).toBe("This job is waiting on op 0020");
-    expect(boardActionProblem("start", op({ SAP_QUEUE_SEQ: null }), known)).toMatch(/isn't in SAP's queue/);
+    expect(boardActionProblem("start", t(op({ SAP_QUEUE_SEQ: null })), known)).toMatch(/isn't in SAP's queue/);
+    const o = op();
+    expect(boardActionProblem("start", t(o, claim(o.key, { employeeName: "M. Lopez" })), known)).toBe(
+      "Already started by M. Lopez",
+    );
   });
 
-  it("Finish: only a job the board itself started", () => {
-    expect(boardActionProblem("finish", op(), known)).toBe("Only a running job can be finished");
-    expect(boardActionProblem("finish", op({ IS_PARTIALLY_CONFIRMED: 1 }), known)).toMatch(/started in SAP/);
-    const claimed = op();
-    expect(boardActionProblem("finish", claimed, known, new Set([claimed.key]))).toBeNull();
+  it("Finish: only a board-started job, and only by the operator who started it", () => {
+    expect(boardActionProblem("finish", t(), known)).toBe("Only a running job can be finished");
+    expect(boardActionProblem("finish", t(op({ IS_PARTIALLY_CONFIRMED: 1 })), known)).toMatch(/started in SAP/);
+    const o = op();
+    expect(boardActionProblem("finish", t(o, claim(o.key)), known)).toBeNull();
+    expect(boardActionProblem("finish", t(o, claim(o.key, { badgeId: "900102", employeeName: "M. Lopez" })), known)).toBe(
+      "Only M. Lopez can finish this job",
+    );
+    // A claim whose op SAP already dropped can still be finished.
+    expect(boardActionProblem("finish", { op: null, claim: claim("gone") }, known)).toBeNull();
   });
 });
 

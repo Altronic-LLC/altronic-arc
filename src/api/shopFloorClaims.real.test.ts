@@ -19,7 +19,13 @@ vi.mock("./config", async (importOriginal) => {
 import { GraphError } from "./graph";
 import {
   claimRefusalSignature,
+  finishSfbClaim,
   isClaimLockRefusal,
+  listOpenSfbClaims,
+  listSfbClaimsFinishedSince,
+  SfbClaimTakenError,
+  startSfbClaim,
+  toSfbClaim,
   createSfbClaimItem,
   listSfbClaimRowsForWorkCenter,
   updateSfbClaimItem,
@@ -112,5 +118,95 @@ describe("runClaimLockTest", () => {
     expect(new Set(posts.map((f) => f.WORK_CENTER))).toEqual(new Set([run.tag]));
     expect(graphFetch.mock.calls.filter(([, i]) => i.method === "DELETE")).toHaveLength(2);
     expect(run.cleanup).toEqual({ deleted: 2, failed: 0 });
+  });
+});
+
+const LOCK_BODY =
+  '{"error":{"code":"invalidRequest","message":"One or more fields with unique constraints already has the provided value."}}';
+
+describe("claims for the board (real mode)", () => {
+  it("reads the OPEN claims by the indexed CLAIM_STATE, with Created as the start time", async () => {
+    graphFetchAll.mockResolvedValue([
+      { id: "5", createdDateTime: "2026-11-12T13:00:00Z", fields: { ORDER_OP_KEY: "k", EMPLOYEE_NAME: "Pat", CLAIM_STATE: "open" } },
+    ]);
+    const [c] = await listOpenSfbClaims();
+    expect(c).toMatchObject({ id: 5, orderOpKey: "k", employeeName: "Pat", open: true });
+    expect(c.startedAt?.toISOString()).toBe("2026-11-12T13:00:00.000Z");
+    const path: string = graphFetchAll.mock.calls[0][0];
+    expect(path).toContain("$filter=fields/CLAIM_STATE%20eq%20'open'");
+    expect(path).toContain("$select=id,createdDateTime");
+  });
+
+  it("reads recent finishes by the indexed FINISHED_UTC — bare literal first, quoted if refused", async () => {
+    graphFetchAll
+      .mockRejectedValueOnce(new GraphError(400, "Bad Request", "{}", "u"))
+      .mockResolvedValueOnce([]);
+    await listSfbClaimsFinishedSince(new Date("2026-11-11T13:00:00Z"));
+    expect(graphFetchAll.mock.calls[0][0]).toContain("fields/FINISHED_UTC%20ge%202026-11-11T13:00:00Z");
+    expect(graphFetchAll.mock.calls[1][0]).toContain("fields/FINISHED_UTC%20ge%20'2026-11-11T13:00:00Z'");
+  });
+
+  const input = {
+    orderOpKey: "001009100103-00000020",
+    orderNo: "1009100103",
+    operation: "0020",
+    workCenter: "90100001",
+    badge: "900101",
+    employeeName: "J. Smith",
+    deviceId: "kiosk-1",
+  };
+
+  it("Start writes both locks and CLAIM_STATE open", async () => {
+    graphFetch.mockResolvedValue({ id: "9", createdDateTime: "2026-11-12T13:00:00Z" });
+    await startSfbClaim(input);
+    const fields = JSON.parse(graphFetch.mock.calls[0][1].body).fields;
+    expect(fields).toMatchObject({
+      OPEN_JOB_KEY: input.orderOpKey,
+      OPEN_BADGE_KEY: "900101",
+      CLAIM_STATE: "open",
+      BADGE_ID: "900101",
+      EMPLOYEE_NAME: "J. Smith",
+      WORK_CENTER: "90100001",
+    });
+  });
+
+  it("a refused Start says WHO holds the job (SharePoint's message doesn't)", async () => {
+    graphFetch
+      .mockRejectedValueOnce(new GraphError(400, "Bad Request", LOCK_BODY, "u"))
+      .mockResolvedValueOnce({ value: [{ id: "3", fields: { ORDER_OP_KEY: input.orderOpKey, EMPLOYEE_NAME: "M. Lopez" } }] });
+    const err = await startSfbClaim(input).catch((e) => e);
+    expect(err).toBeInstanceOf(SfbClaimTakenError);
+    expect(err.message).toBe("Already started by M. Lopez");
+    expect(graphFetch.mock.calls[1][0]).toContain("fields/OPEN_JOB_KEY%20eq%20'001009100103-00000020'");
+  });
+
+  it("…or that it's the operator who already has a job", async () => {
+    graphFetch
+      .mockRejectedValueOnce(new GraphError(400, "Bad Request", LOCK_BODY, "u"))
+      .mockResolvedValueOnce({ value: [] })
+      .mockResolvedValueOnce({ value: [{ id: "4", fields: { ORDER_NO: "1009100106", OPERATION: "0020" } }] });
+    const err = await startSfbClaim(input).catch((e) => e);
+    expect(err.held).toBe("badge");
+    expect(err.message).toMatch(/You already have Order 1009100106 · Op 0020 running/);
+  });
+
+  it("a Start refused for another reason is NOT 'already started'", async () => {
+    graphFetch.mockRejectedValueOnce(new GraphError(403, "Forbidden", "{}", "u"));
+    const err = await startSfbClaim(input).catch((e) => e);
+    expect(err).toBeInstanceOf(GraphError);
+  });
+
+  it("Finish frees both locks and closes the claim", async () => {
+    graphFetch.mockResolvedValue({});
+    const claim = toSfbClaim({ id: "9", fields: { ORDER_OP_KEY: "k", BADGE_ID: "900101", CLAIM_STATE: "open" } });
+    await finishSfbClaim(claim, "finished");
+    const [path, init] = graphFetch.mock.calls[0];
+    expect(path).toMatch(/\/items\/9\/fields$/);
+    expect(JSON.parse(init.body)).toMatchObject({
+      FINISH_REASON: "finished",
+      OPEN_JOB_KEY: "k#9",
+      OPEN_BADGE_KEY: "900101#9",
+      CLAIM_STATE: "closed",
+    });
   });
 });

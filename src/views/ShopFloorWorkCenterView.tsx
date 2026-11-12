@@ -8,6 +8,7 @@ import {
   useShopFloorWorkCenterOps,
   useShopFloorWorkCenters,
 } from "@/hooks/useShopFloor";
+import { useOpenSfbClaims, useRecentlyFinishedKeys } from "@/hooks/useShopFloorClaims";
 import { useSortableTable } from "@/hooks/useSortableTable";
 import { useIsPhone } from "@/hooks/useIsPhone";
 import { DetailTopBar } from "@/components/DetailTopBar";
@@ -27,6 +28,7 @@ import {
   SHOP_FLOOR_STATUS_LABEL,
   shopFloorStatus,
   uomLabel,
+  withoutRecentlyFinished,
   type ShopFloorOp,
 } from "@/lib/shopFloor";
 import type { SortColumn } from "@/lib/tableSort";
@@ -38,13 +40,13 @@ import { cn } from "@/lib/cn";
 // starting and finishing jobs belongs to the kiosk, with a badge scan.
 // =============================================================================
 
-const COLUMNS = (now: Date): SortColumn<ShopFloorOp>[] => [
+const COLUMNS = (now: Date, claimed: ReadonlySet<string>): SortColumn<ShopFloorOp>[] => [
   {
     key: "board",
     label: "Status",
     kind: "number",
-    value: (o) => (o.stale ? "Old order" : SHOP_FLOOR_STATUS_LABEL[shopFloorStatus(o)]),
-    sortValue: (o) => boardRank(o),
+    value: (o) => (o.stale ? "Old order" : SHOP_FLOOR_STATUS_LABEL[shopFloorStatus(o, claimed)]),
+    sortValue: (o) => boardRank(o, claimed),
   },
   { key: "order", label: "Order · Op", value: (o) => `${o.orderNo} · ${o.operation}`, noFilter: true },
   { key: "text", label: "Operation", value: (o) => o.operationText },
@@ -70,10 +72,10 @@ const COLUMNS = (now: Date): SortColumn<ShopFloorOp>[] => [
     label: "Late",
     kind: "number",
     value: (o) => {
-      const d = lateDays(o, now);
+      const d = lateDays(o, now, claimed);
       return d === null ? "" : d <= 0 ? "Today" : d <= 3 ? "1–3 days" : "4+ days";
     },
-    sortValue: (o) => lateDays(o, now),
+    sortValue: (o) => lateDays(o, now, claimed),
   },
   { key: "control", label: "Control key", value: (o) => o.controlKey },
   {
@@ -95,17 +97,27 @@ export function ShopFloorWorkCenterView() {
   const isPhone = useIsPhone();
   const [showOld, setShowOld] = useState(false);
 
-  const all = useMemo(() => (opsQ.data ?? []).filter(isBoardOp), [opsQ.data]);
+  const claimsQ = useOpenSfbClaims();
+  const finishedKeys = useRecentlyFinishedKeys();
+  const claimByKey = useMemo(
+    () => new Map((claimsQ.data ?? []).filter((c) => c.workCenter === workCenter).map((c) => [c.orderOpKey, c])),
+    [claimsQ.data, workCenter],
+  );
+  const claimed = useMemo(() => new Set(claimByKey.keys()), [claimByKey]);
+  const all = useMemo(
+    () => withoutRecentlyFinished((opsQ.data ?? []).filter(isBoardOp), finishedKeys, claimed),
+    [opsQ.data, finishedKeys, claimed],
+  );
   const oldCount = all.filter((o) => o.stale).length;
   const rows = useMemo(() => (showOld ? all : all.filter((o) => !o.stale)), [all, showOld]);
-  const counts = useMemo(() => countOps(all, now), [all, now]);
-  const next = useMemo(() => nextUp(all), [all]);
+  const counts = useMemo(() => countOps(all, now, claimed), [all, now, claimed]);
+  const next = useMemo(() => nextUp(all, claimed), [all, claimed]);
   const name =
     workCenters.data?.find((w) => w.code === workCenter)?.name ||
     all.find((o) => o.workCenterName)?.workCenterName ||
     workCenter;
 
-  const columns = useMemo(() => COLUMNS(now), [now]);
+  const columns = useMemo(() => COLUMNS(now, claimed), [now, claimed]);
   const table = useSortableTable<ShopFloorOp>({
     rows,
     columns,
@@ -173,7 +185,7 @@ export function ShopFloorWorkCenterView() {
           ) : isPhone ? (
             <div className="flex flex-col gap-2">
               {table.rows.map((o) => (
-                <OpCard key={o.key} op={o} now={now} />
+                <OpCard key={o.key} op={o} now={now} who={claimByKey.get(o.key)?.employeeName} />
               ))}
             </div>
           ) : (
@@ -188,7 +200,7 @@ export function ShopFloorWorkCenterView() {
                 </thead>
                 <tbody>
                   {table.rows.map((o) => {
-                    const days = lateDays(o, now);
+                    const days = lateDays(o, now, claimed);
                     return (
                       <tr
                         key={o.key}
@@ -199,7 +211,7 @@ export function ShopFloorWorkCenterView() {
                         )}
                       >
                         <td className="whitespace-nowrap px-3 py-2">
-                          <StatusCell op={o} isNext={o.key === next?.key} />
+                          <StatusCell op={o} isNext={o.key === next?.key} who={claimByKey.get(o.key)?.employeeName} />
                         </td>
                         <td className="whitespace-nowrap px-3 py-2 font-semibold">
                           {o.orderNo} · {o.operation}
@@ -231,12 +243,14 @@ export function ShopFloorWorkCenterView() {
   );
 }
 
-function StatusCell({ op, isNext }: { op: ShopFloorOp; isNext: boolean }) {
+function StatusCell({ op, isNext, who }: { op: ShopFloorOp; isNext: boolean; who?: string }) {
   if (op.stale) return <span className="text-[11px] text-fg-muted">Old order</span>;
-  const status = shopFloorStatus(op);
+  const claimed = who !== undefined ? new Set([op.key]) : undefined;
+  const status = shopFloorStatus(op, claimed);
   return (
     <span className="inline-flex flex-col gap-0.5">
-      <ShopFloorStatusChip status={status} sapPartial={isSapPartial(op)} />
+      <ShopFloorStatusChip status={status} sapPartial={isSapPartial(op, claimed)} />
+      {who && <span className="text-[11px] font-semibold text-fg">{who}</span>}
       {isNext && <span className="text-[11px] font-semibold text-fg">Next up</span>}
       {status === "waiting" && op.waitingOnOp && (
         <span className="text-[11px] text-fg-muted">Waiting on op {op.waitingOnOp}</span>
@@ -286,15 +300,15 @@ function NextUpCard({ op, now }: { op: ShopFloorOp | null; now: Date }) {
   );
 }
 
-function OpCard({ op, now }: { op: ShopFloorOp; now: Date }) {
-  const days = lateDays(op, now);
+function OpCard({ op, now, who }: { op: ShopFloorOp; now: Date; who?: string }) {
+  const days = lateDays(op, now, who !== undefined ? new Set([op.key]) : undefined);
   return (
     <div className={cn("flex flex-col gap-2 rounded-lg border border-border bg-surface p-3", op.stale && "opacity-70")}>
       <div className="flex items-start justify-between gap-2">
         <span className="text-sm font-semibold text-fg">
           {op.orderNo} · {op.operation}
         </span>
-        <StatusCell op={op} isNext={false} />
+        <StatusCell op={op} isNext={false} who={who} />
       </div>
       <div className="text-xs text-fg">
         {op.material} {op.materialDesc}

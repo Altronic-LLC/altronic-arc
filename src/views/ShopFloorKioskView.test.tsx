@@ -1,13 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "@/test/render";
 import { KIOSK_IDLE_RESET_MS, moreRowsText, ShopFloorKioskView } from "./ShopFloorKioskView";
+import { __resetSfbClaimsMock, listOpenSfbClaims } from "@/api/shopFloorClaims";
 
-// Mock mode: invented schedule (data/shopFloorMockData.ts) and invented
-// badges 900101 J. Smith, 900102 M. Lopez, 000103 R. Patel.
+// Mock mode: invented schedule (data/shopFloorMockData.ts), invented badges
+// 900101 J. Smith, 900102 M. Lopez, 000103 R. Patel, and the demo claims
+// store — which enforces the same unique keys SharePoint does — seeded with
+// M. Lopez on 1009100106 · 0020 at SMT LINE 1.
 
 beforeEach(() => {
+  __resetSfbClaimsMock();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-11-10T19:47:00Z")); // Tue 2:47 PM plant
 });
@@ -37,9 +41,11 @@ describe("ShopFloorKioskView", () => {
     expect(screen.getByRole("heading", { name: "90100001 · SMT LINE 1" })).toBeInTheDocument();
     expect(screen.getByText("LATE · 9 DAYS")).toBeInTheDocument();
     expect(screen.getByText("Order 1009100101 · Op 0020")).toBeInTheDocument();
+    // Running: two SAP partials, and M. Lopez's board claim behind "+ 1 more".
     expect(screen.getAllByText("SAP partial")).toHaveLength(2);
-    // Four queue rows fit; the rest is summed up.
-    expect(screen.getByText(/\+ 2 more: 1 waiting, 1 missing parts/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "+ 1 more running · tap to see all" }));
+    expect(within(screen.getByRole("dialog")).getByText("M. Lopez")).toBeInTheDocument();
+    expect(within(screen.getByRole("dialog")).getByText("38 m")).toBeInTheDocument();
   });
 
   it("walks Start through its checks: a job, a badge, a recognised badge, a startable job", async () => {
@@ -62,7 +68,53 @@ describe("ShopFloorKioskView", () => {
     expect(await screen.findByText("Badge 000103 · R. Patel")).toBeInTheDocument();
 
     await userEvent.click(start);
-    expect(screen.getByText(/isn't switched on yet/)).toBeInTheDocument();
+    expect(await screen.findByText("Started Order 1009100103 · Op 0020 · R. Patel")).toBeInTheDocument();
+    // Recorded with both locks, the badge cleared for the next person.
+    const open = await listOpenSfbClaims();
+    expect(open.find((c) => c.orderOpKey === "001009100103-00000020")).toMatchObject({
+      badgeId: "000103",
+      employeeName: "R. Patel",
+      workCenter: "90100001",
+    });
+    expect(screen.getByLabelText("SCAN BADGE")).toHaveValue("");
+    expect(screen.getByText("Tap a job to select it")).toBeInTheDocument();
+  });
+
+  it("Finish: only by the operator who started the job, and the job then leaves the board", async () => {
+    board();
+    await userEvent.click(await screen.findByRole("button", { name: /\+ 1 more running/ }));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /M\. Lopez/ }));
+
+    await scan("900101");
+    await screen.findByText("Badge 900101 · J. Smith");
+    await userEvent.click(screen.getByRole("button", { name: "FINISH" }));
+    expect(screen.getByText("Only M. Lopez can finish this job")).toBeInTheDocument();
+
+    await scan("900102");
+    await screen.findByText("Badge 900102 · M. Lopez");
+    await userEvent.click(screen.getByRole("button", { name: "FINISH" }));
+    expect(await screen.findByText("Finished Order 1009100106 · Op 0020 · M. Lopez")).toBeInTheDocument();
+    expect(await listOpenSfbClaims()).toEqual([]);
+    // Hidden until SAP confirms it — not back in the queue.
+    await waitFor(() => expect(screen.queryByText("1009100106 · 0020")).toBeNull());
+    expect(screen.queryByRole("button", { name: /more running/ })).toBeNull();
+  });
+
+  it("one job per operator: starting another closes the first as switched", async () => {
+    board();
+    await userEvent.click(await screen.findByRole("button", { name: /Next up: order 1009100103/ }));
+    await scan("900102"); // M. Lopez, already on 1009100106
+    await screen.findByText("Badge 900102 · M. Lopez");
+    await userEvent.click(screen.getByRole("button", { name: "START" }));
+    expect(
+      await screen.findByText(
+        "Started Order 1009100103 · Op 0020 · M. Lopez (Order 1009100106 · Op 0020 closed as switched)",
+      ),
+    ).toBeInTheDocument();
+    const open = await listOpenSfbClaims();
+    expect(open.map((c) => c.orderOpKey)).toEqual(["001009100103-00000020"]);
+    // Switched, not finished: the first job goes back to the queue.
+    expect(await screen.findByText("1009100106 · 0020")).toBeInTheDocument();
   });
 
   it("won't start a job that's already running", async () => {

@@ -510,7 +510,7 @@ src/
 │   ├── coatingChecks.ts          Conformal Coating Checks CRUD, year-scoped on the indexed MeasuredAt — spec figures copied on, admin-gated delete
 │   ├── operationsAlertRecipients.ts Operations Alert Recipients — who each Operations email goes to; admin-managed list, read fresh at send
 │   ├── shopFloor.ts              Shop Floor — SAP open operations, work centers + last load from Fabric (`schedules` / `work_centers` / `vw_board_statuses`), READ-ONLY, paged
-│   ├── shopFloorClaims.ts        SFB Claims (PMO) — the kiosk's operator claims; the lock is two UNIQUE columns. Create / update / test-cleanup delete, refusal signature
+│   ├── shopFloorClaims.ts        SFB Claims (PMO) — open claims (CLAIM_STATE), recent finishes, Start (refusal → who has it) / Finish; demo store with the same unique keys
 │   ├── shopFloorLockTest.ts      Runs the claim lock test (two creates at once × N rounds) through graphFetch — dev page only
 │   ├── mcns.ts                   MCNs CRUD + the workflow (fresh read, one PATCH per step) + comments (Operations, PMO site) — no delete
 │   ├── mcnRoles.ts               MCN Roles (member / approver / admin) + MCN Distribution Groups (Name <email> lines)
@@ -643,7 +643,8 @@ src/
 │   ├── useMark10Tester.ts        The pull tester for an open form — connect, reconnect to the one granted port, baud (remembered), each line parsed
 │   ├── useCoatingChecks.ts       Coating checks + specs queries/mutations; the out-of-spec email + its toast; admin-only delete and spec writes
 │   ├── useOperationsAlertRecipients.ts Operations Who's notified CRUD (ARC admins) + readOperationsRecipients (fresh)
-│   ├── useShopFloor.ts           Shop Floor queries — status polled every 60 s, schedule keyed on the last SAP load + usePlantClock
+│   ├── useShopFloor.ts           Shop Floor queries — status checked when a SAP load is due (30 min after the last), schedule keyed on the last SAP load + usePlantClock
+│   ├── useShopFloorClaims.ts     SFB Claims — open claims every 10 s, recent finishes, Start (closes the operator's other job as switched) / Finish
 │   ├── useRequireArcAdmin.ts     "Only ARC admins can…" asked INSIDE a mutationFn, awaiting the Admins list (Harness + Crimp)
 │   ├── useRememberedView.tsx     List or Kanban remembered per browser (#51) — saved in the switcher, applied by a list route wrapper
 │   ├── useMcns.ts                MCN queries, card edits, the workflow + its emails, comments — every write gated in its mutationFn
@@ -8885,8 +8886,10 @@ Six things that are load-bearing:
   (late today / 1–3 d / 4+ d) because most of the live queue is late (pilot
   44120001: ~100 of 130). "At risk" is NOT built — it waits on engineering
   confirming the standard-time slots.
-- **The schedule is re-read only when SAP reloads**: the status view is polled
-  every 60 s, and the schedule's query KEY carries `lastLoad`
+- **The schedule is re-read only when SAP reloads**: the status view is asked
+  when a load is due (`nextLoadCheckMs`: 30 min after the last load + 30 s,
+  then every minute until it lands; never asleep more than 5 min), and the
+  schedule's query KEY carries `lastLoad`
   (`useShopFloorLoadKey`) with `staleTime: Infinity`. The overview reads the
   whole table with LEAN columns (`SHOP_FLOOR_OVERVIEW_FIELDS`, 2.8 s live); a
   work center page reads its own ops with every column, the work center as a
@@ -8935,10 +8938,11 @@ Six things that are load-bearing:
   the whole table — it's personal data, and the whole read took 9 s. The
   scanned text is trimmed and a short run of digits padded back to six
   (`normalizeBadge`). Mock badges are invented (900101, 900102, 000103).
-- **Start / Finish run every check they can** (`boardActionProblem`: a job, a
-  badge, a recognised badge, a startable / board-started job) and then say
-  recording isn't on yet (`CLAIMS_LIVE = false`). Wiring claims means: the SFB
-  Claims list, the unique-column lock test, then flip that const.
+- **Start / Finish record to SFB Claims** (below). `boardActionProblem` asks
+  first: a job, a badge, a recognised badge, a startable job — and for Finish,
+  a BOARD claim (a SAP partial is finished in SAP) held by THIS badge ("Only
+  M. Lopez can finish this job"; a supervisor release isn't built). After
+  either, the badge and selection clear for the next person.
 - **Idle reset**: badge, selection and message clear after a minute untouched
   (`KIOSK_IDLE_RESET_MS`), so nobody acts under the previous badge.
 #### Operator claims — SFB Claims on PMO, and the lock test
@@ -8974,11 +8978,56 @@ duplicate create is refused with **400 `invalidRequest`** (not 409):
 value."* — `isClaimLockRefusal` recognises it by that message, since
 `invalidRequest` covers any bad field. It doesn't name the clashing key, so
 Start must read the open claims to say WHO has the job (or that the operator
-already has one). **The race test has not been run yet** — record its result
-here when it is.
+already has one). **The race test PASSED** (Tim, 2026-11-12, through ARC in the browser):
+two people / one job — 50 of 50 rounds exactly one winner, 50 of 50 freed and
+started again; one badge / two jobs — 50 of 50. The loser got the same 400
+every time, and no key was left held twice. So the claims stay in SharePoint;
+no SQL fallback.
 
 `deleteSfbClaimItem` exists for the test's cleanup only: a real claim is the
 record of who worked a job — closed, never deleted.
+
+**Start / Finish are wired** (2026-11-12, after the test passed):
+
+- **Open claims are read by `CLAIM_STATE = 'open'`** — an indexed text column
+  added for this (re-run the script on a list made before it). Graph filters
+  reliably on an indexed text match, and closed rows grow ~35k a year per work
+  center, so reading a work center's history to find its open claims was out.
+  Plant-wide, every 10 s (one row per operator working — small); each screen
+  filters to its work center. No server to fan out, so each screen polls.
+  A list made before CLAIM_STATE refuses every one of those reads, and the
+  kiosk shows "Can't read who's working right now" (beside RUNNING NOW, not
+  in the header — a header line pushed the whole board down). Re-run the
+  script; an EMPTY list reads fine.
+- **Start** = create with `OPEN_JOB_KEY = ORDER_OP_KEY`, `OPEN_BADGE_KEY =
+  badge`, `CLAIM_STATE = open`. One job per operator (contract §3): the hook
+  first closes the badge's other open claim as `switched` (the job goes back
+  to the queue), then creates. A refusal is read back into WHO has it
+  (`SfbClaimTakenError`: job lock first, then badge) — SharePoint's 400
+  doesn't say which key clashed.
+- **Finish** = PATCH `FINISHED_UTC`, `FINISH_REASON`, both keys → `#<id>`,
+  `CLAIM_STATE = closed`. FINISHED_UTC is the browser's clock (no server);
+  Created is SharePoint's.
+- **A job finished in the last day is hidden** everywhere until SAP confirms
+  it (`withoutRecentlyFinished`; only reason `finished` — switched / released /
+  stale left the job undone). Read by FINISHED_UTC (indexed), bare datetime
+  literal first, quoted on a 400 (the Teradyne lesson).
+- **A claim whose op SAP has already dropped still shows as Running** on the
+  kiosk (a `RunningEntry` with `op: null`), so it can still be finished.
+- The overview and the work center page use the same claims and rules.
+- **Demo mode has a claims store** enforcing the same unique keys and
+  answering with SharePoint's exact 400, seeded with M. Lopez on an SMT job;
+  tests call `__resetSfbClaimsMock()`.
+- Not built: the stale-claim clean-up (> 16 h), supervisor release, FOB,
+  SFB Devices (DEVICE_ID is a per-browser id for now).
+- `VITE_SP_SFB_CLAIMS_LIST_ID` must be a repo variable before the deployed
+  app can use it.
+
+**Every polling query a kiosk depends on sets `refetchIntervalInBackground:
+true`.** React Query stops a `refetchInterval` while the tab is hidden, and the
+board then sat on the old SAP schedule until somebody reloaded the page
+(Tim, 2026-11-12). The status query also refetches on focus.
+`useShopFloor.refresh.test.tsx` pins both, and failed before the fix.
 
 **Permissions**: the plan's "lists editable only by ARC's service identity"
 doesn't fit ARC — it writes as each signed-in person, so operators (or the
