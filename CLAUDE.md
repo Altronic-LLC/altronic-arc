@@ -9116,8 +9116,12 @@ board then sat on the old SAP schedule until somebody reloaded the page
 **Permissions**: the plan's "lists editable only by ARC's service identity"
 doesn't fit ARC — it writes as each signed-in person, so operators (or the
 kiosk account) need Contribute on the list, and anyone with that can edit a
-claim in SharePoint. A tamper-proof claim needs a backend; decide before the
-pilot, don't assume it.
+claim in SharePoint. A tamper-proof claim needs a backend.
+**Accepted for now (Tim, 2026-11-13):** the SFB lists aren't linked from the
+PMO site's pages, and the claims only drive the boards. That is obscurity, not
+a permission (Site contents and the list URL still reach them), so revisit —
+narrower Edit, versioning, kiosk lockdown, or a backend that alone writes —
+if claim data ever feeds labor time, SAP confirmations or pay.
 
 - Check it by eye at the real size: `SHOT_WIDTH=1920 SHOT_HEIGHT=1080 node
   scripts/screenshot-page.mjs … '[data-testid="shop-floor-kiosk"]' out.png`
