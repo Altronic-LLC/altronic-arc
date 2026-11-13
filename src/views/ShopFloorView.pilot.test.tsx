@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { renderWithProviders } from "@/test/render";
 
 // =============================================================================
@@ -7,9 +7,18 @@ import { renderWithProviders } from "@/test/render";
 // open the overview, a work center's page and the settings; everyone else
 // gets "coming soon" and the SAP schedule is never read for them. Settings
 // stay admin-only once live.
+//
+// SFB Areas (2026-11-13): an area's SUPERVISOR also opens it during the pilot,
+// and reaches the open jobs in their areas (Release), never the settings.
+// The demo areas: Electronics is demo.user's, Assembly is pat.example's.
 // =============================================================================
 
-const mocks = vi.hoisted(() => ({ isAdmin: false, live: false, scheduleReads: 0 }));
+const mocks = vi.hoisted(() => ({
+  isAdmin: false,
+  live: false,
+  scheduleReads: 0,
+  emails: ["someone@altronic-llc.com"],
+}));
 
 vi.mock("@/api/config", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/api/config")>();
@@ -18,6 +27,14 @@ vi.mock("@/api/config", async (importOriginal) => {
     get SHOP_FLOOR_LIVE() {
       return mocks.live;
     },
+  };
+});
+vi.mock("@/hooks/useCurrentUser", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/hooks/useCurrentUser")>();
+  return {
+    ...actual,
+    useCurrentUserEmails: () => mocks.emails,
+    useCurrentUser: () => ({ displayName: "Someone", email: mocks.emails[0], lookupId: 0 }),
   };
 });
 vi.mock("@/hooks/useIsAdmin", () => ({
@@ -38,8 +55,11 @@ vi.mock("@/api/shopFloor", async (importOriginal) => {
 import { ShopFloorView } from "./ShopFloorView";
 import { ShopFloorWorkCenterView } from "./ShopFloorWorkCenterView";
 import { ShopFloorSettingsView } from "./ShopFloorSettingsView";
+import { __resetSfbAreasMock } from "@/api/shopFloorAreas";
 
 beforeEach(() => {
+  __resetSfbAreasMock();
+  mocks.emails = ["someone@altronic-llc.com"];
   mocks.isAdmin = false;
   mocks.live = false;
   mocks.scheduleReads = 0;
@@ -55,7 +75,8 @@ describe("Shop Floor pilot gate", () => {
       route: "/operations/shop-floor/90100001",
       routePattern: "/operations/shop-floor/:workCenter",
     });
-    expect(await screen.findAllByText("Shop Floor Management — coming soon")).toHaveLength(2);
+    // Each gate waits for the areas list before deciding.
+    await waitFor(() => expect(screen.getAllByText("Shop Floor Management — coming soon")).toHaveLength(2));
   });
 
   it("an ARC admin opens it during the pilot, with a link to the settings", async () => {
@@ -75,6 +96,24 @@ describe("Shop Floor pilot gate", () => {
     expect(screen.queryByRole("link", { name: /Settings & open jobs/ })).toBeNull();
 
     renderWithProviders(<ShopFloorSettingsView />, { route: "/operations/shop-floor/settings" });
-    expect(await screen.findByText("Shop floor settings are for ARC admins")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Shop floor settings are for ARC admins and area supervisors"),
+    ).toBeInTheDocument();
+  });
+
+  it("in the pilot, an area supervisor opens it on their area, with a link to its open jobs", async () => {
+    mocks.emails = ["pat.example@altronic-llc.com"];
+    renderWithProviders(<ShopFloorView />, { route: "/operations/shop-floor" });
+    expect(await screen.findByRole("heading", { name: "Shop Floor Management" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^Open jobs$/ })).toHaveAttribute("href", "/operations/shop-floor/settings");
+    expect(await screen.findByRole("heading", { name: /Late and behind · Assembly/ })).toBeInTheDocument();
+  });
+
+  it("a supervisor's settings page is just their areas' open jobs — no settings, no areas", async () => {
+    mocks.emails = ["pat.example@altronic-llc.com"];
+    renderWithProviders(<ShopFloorSettingsView />, { route: "/operations/shop-floor/settings" });
+    expect(await screen.findByRole("heading", { name: "Open jobs in your areas" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Jobs left running" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Areas" })).toBeNull();
   });
 });

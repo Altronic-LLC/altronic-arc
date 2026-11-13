@@ -952,6 +952,15 @@ export const SP_SFB_CLAIMS_LIST_ID = import.meta.env.VITE_SP_SFB_CLAIMS_LIST_ID 
 export const SP_SFB_SETTINGS_LIST_ID = import.meta.env.VITE_SP_SFB_SETTINGS_LIST_ID || "";
 
 /**
+ * "SFB Areas" (Altronic_PMO) — groups of work centers and the supervisors who
+ * look after them (Tim, 2026-11-13). The overview opens on a supervisor's own
+ * areas, and a supervisor may release a job left running in one. ARC admins
+ * manage it. No default: unset means no areas — everyone sees the whole
+ * plant, and only ARC admins release.
+ */
+export const SP_SFB_AREAS_LIST_ID = import.meta.env.VITE_SP_SFB_AREAS_LIST_ID || "";
+
+/**
  * Shop Floor Management is IN PILOT until this is "true": the overview and
  * work center pages open to ARC admins only, everyone else sees "Coming
  * soon". The KIOSK is never gated — a kiosk PC's account isn't an admin.

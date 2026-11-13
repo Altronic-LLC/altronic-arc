@@ -37,6 +37,8 @@ import {
 } from "./useShopFloorSettings";
 import { __resetSfbClaimsMock, finishSfbClaim, getSfbClaim, listOpenSfbClaims, type SfbClaim } from "@/api/shopFloorClaims";
 import { __resetSfbSettingsMock, listSfbSettings } from "@/api/shopFloorSettings";
+import { __resetSfbAreasMock, listSfbAreas } from "@/api/shopFloorAreas";
+import { useRemoveSfbArea, useSaveSfbArea } from "./useShopFloorAreas";
 import type { WorkCenterCleanupSetting } from "@/lib/shopFloorCleanup";
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -52,6 +54,8 @@ const T0 = new Date("2026-11-12T15:00:00Z");
 
 beforeEach(() => {
   mocks.admins = [];
+  mocks.emails = ["someone@altronic-llc.com"];
+  __resetSfbAreasMock();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(T0);
   __resetSfbClaimsMock();
@@ -67,7 +71,7 @@ describe("useReleaseSfbClaim", () => {
   it("refuses anyone who isn't an ARC admin, and the job stays running", async () => {
     const claim = await claimOf("1009100106");
     const { result } = renderHook(() => useReleaseSfbClaim(), { wrapper });
-    await act(() => expect(result.current.mutateAsync(claim)).rejects.toThrow(/Only ARC admins can release a job/));
+    await act(() => expect(result.current.mutateAsync(claim)).rejects.toThrow(/Only an ARC admin, or a supervisor/));
     expect((await getSfbClaim(claim.id))?.open).toBe(true);
   });
 
@@ -88,6 +92,53 @@ describe("useReleaseSfbClaim", () => {
     const { result } = renderHook(() => useReleaseSfbClaim(), { wrapper });
     await act(() => expect(result.current.mutateAsync(claim)).rejects.toBeInstanceOf(ClaimAlreadyClosedError));
     expect((await getSfbClaim(claim.id))?.finishReason).toBe("finished");
+  });
+});
+
+describe("useReleaseSfbClaim — area supervisors (SFB Areas)", () => {
+  // The demo areas: Assembly (90200001, 90300001, 90500001) is Pat Example's.
+  it("a supervisor releases a job in their area, as themselves", async () => {
+    mocks.emails = ["pat.example@altronic-llc.com"];
+    const claim = await claimOf("1009100501"); // HAND ASSEMBLY, 90500001
+    const { result } = renderHook(() => useReleaseSfbClaim(), { wrapper });
+    await act(() => result.current.mutateAsync(claim));
+    expect(await getSfbClaim(claim.id)).toMatchObject({ open: false, finishReason: "released", closedBy: "Pat Admin" });
+  });
+
+  it("but not one outside their areas — the job stays running", async () => {
+    mocks.emails = ["pat.example@altronic-llc.com"];
+    const claim = await claimOf("1009100106"); // SMT LINE 1, 90100001 — Electronics
+    const { result } = renderHook(() => useReleaseSfbClaim(), { wrapper });
+    await act(() =>
+      expect(result.current.mutateAsync(claim)).rejects.toThrow(
+        /Only an ARC admin, or a supervisor of an area with work center 90100001/,
+      ),
+    );
+    expect((await getSfbClaim(claim.id))?.open).toBe(true);
+  });
+});
+
+describe("area writes", () => {
+  it("are ARC admins' only — a supervisor can't change their own area", async () => {
+    mocks.emails = ["pat.example@altronic-llc.com"];
+    const { result } = renderHook(() => ({ save: useSaveSfbArea(), remove: useRemoveSfbArea() }), { wrapper });
+    const assembly = (await listSfbAreas()).find((a) => a.name === "Assembly")!;
+    await act(() =>
+      expect(
+        result.current.save.mutateAsync({ ...assembly, workCenters: [...assembly.workCenters, "90100001"] }),
+      ).rejects.toThrow(/Only ARC admins can change the shop floor areas/),
+    );
+    await act(() => expect(result.current.remove.mutateAsync(assembly.id)).rejects.toThrow(/Only ARC admins/));
+    expect((await listSfbAreas()).find((a) => a.id === assembly.id)?.workCenters).toEqual(assembly.workCenters);
+  });
+
+  it("an admin adds an area; a work center can be in two", async () => {
+    asAdmin();
+    const { result } = renderHook(() => useSaveSfbArea(), { wrapper });
+    await act(() =>
+      result.current.mutateAsync({ name: "Coils", workCenters: ["90400001", "90300001"], supervisors: [], sortOrder: 3 }),
+    );
+    expect((await listSfbAreas()).map((a) => a.name)).toEqual(["Electronics", "Assembly", "Coils"]);
   });
 });
 

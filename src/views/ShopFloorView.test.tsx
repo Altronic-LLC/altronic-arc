@@ -20,14 +20,15 @@ afterEach(() => {
 
 describe("ShopFloorView — the plant-wide overview", () => {
   it("lists work centers with open work, with their counts and next-up job", async () => {
-    renderWithProviders(<ShopFloorView />, { route: "/operations/shop-floor" });
+    renderWithProviders(<ShopFloorView />, { route: "/operations/shop-floor?area=all" });
 
-    const table = await screen.findByRole("table");
-    const smt = within(table).getByText("SMT LINE 1").closest("tr")!;
+    const smt = (await screen.findByText("SMT LINE 1")).closest("tr")!;
+    const table = smt.closest("table")!;
     // SMT: 1 running (M. Lopez's claim), 4 queued, 1 late (order past due), 2 behind,
-    // 2 started in SAP (the SAP partials), 1 missing parts, 1 waiting.
+    // 2 started in SAP (the SAP partials), 1 missing parts, 1 waiting. (Column 3 is its area.)
     const cells = within(smt).getAllByRole("cell").map((c) => c.textContent);
-    expect(cells.slice(2, 9)).toEqual(["1", "4", "1", "2", "2", "1", "1"]);
+    expect(cells[2]).toBe("Electronics");
+    expect(cells.slice(3, 10)).toEqual(["1", "4", "1", "2", "2", "1", "1"]);
     expect(within(smt).getByText("1009100103 · 0020")).toBeInTheDocument();
     expect(within(smt).getByText("2 days late")).toBeInTheDocument();
     expect(within(smt).getByRole("link", { name: "90100001" })).toHaveAttribute(
@@ -38,7 +39,38 @@ describe("ShopFloorView — the plant-wide overview", () => {
     // Coil Winding has nothing open, so it waits behind the checkbox.
     expect(within(table).queryByText("COIL WINDING")).toBeNull();
     await userEvent.click(screen.getByLabelText(/1 work center with nothing open/));
-    expect(within(screen.getByRole("table")).getByText("COIL WINDING")).toBeInTheDocument();
+    expect(within(table).getByText("COIL WINDING")).toBeInTheDocument();
+  });
+
+  it("opens on the signed-in supervisor's area, with its late and behind jobs across its work centers", async () => {
+    // The demo user supervises Electronics: SMT LINE 1, WAVE SOLDER, TEST & INSPECTION.
+    renderWithProviders(<ShopFloorView />, { route: "/operations/shop-floor" });
+
+    const late = await screen.findByRole("region", { name: "Late and behind" });
+    expect(within(late).getByRole("heading", { name: "Late and behind · Electronics" })).toBeInTheDocument();
+    // Late first (SMT's 2-days-late order), whatever work center it's on.
+    const firstRow = within(late).getAllByRole("row")[1];
+    expect(within(firstRow).getByText("1009100103 · 0020")).toBeInTheDocument();
+    expect(within(firstRow).getByText("2 days late")).toBeInTheDocument();
+
+    // Only Electronics' work centers, in the table above it and the late list.
+    expect(screen.getAllByText("SMT LINE 1").length).toBeGreaterThan(0);
+    expect(screen.queryAllByText("FINAL ASSEMBLY")).toHaveLength(0);
+    expect(screen.queryByRole("region", { name: "Areas" })).toBeNull();
+  });
+
+  it("All work centers shows every area's totals; picking one narrows to it", async () => {
+    renderWithProviders(<ShopFloorView />, { route: "/operations/shop-floor?area=all" });
+
+    const areas = await screen.findByRole("region", { name: "Areas" });
+    const assembly = within(areas).getByRole("button", { name: "Assembly" });
+    // TEST & INSPECTION is in both demo areas, so it counts in each.
+    expect(within(areas).getByRole("button", { name: "Electronics" })).toBeInTheDocument();
+    await userEvent.click(assembly);
+
+    expect(await screen.findByRole("heading", { name: "Late and behind · Assembly" })).toBeInTheDocument();
+    expect(screen.queryAllByText("SMT LINE 1")).toHaveLength(0);
+    expect(screen.getAllByText("FINAL ASSEMBLY").length).toBeGreaterThan(0);
   });
 
   it("shows when SAP's copy was loaded, in plant time", async () => {

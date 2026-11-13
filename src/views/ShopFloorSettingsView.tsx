@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, Pencil, Plus, Settings, Trash2 } from "lucide-react";
+import { ArrowLeft, MapPinned, Pencil, Plus, Settings, Trash2 } from "lucide-react";
 import { SFB_CLAIMS_AVAILABLE, type SfbClaim } from "@/api/shopFloorClaims";
 import { SFB_SETTINGS_AVAILABLE } from "@/api/shopFloorSettings";
+import { SFB_AREAS_AVAILABLE } from "@/api/shopFloorAreas";
 import { useOpenSfbClaims } from "@/hooks/useShopFloorClaims";
 import { usePlantClock, useShopFloorWorkCenters } from "@/hooks/useShopFloor";
 import {
@@ -11,12 +12,16 @@ import {
   useSaveSfbSetting,
   useSfbSettings,
 } from "@/hooks/useShopFloorSettings";
+import { useRemoveSfbArea, useSaveSfbArea, useShopFloorPageAccess, useSfbAreas } from "@/hooks/useShopFloorAreas";
+import { useDirectoryPeople } from "@/hooks/useDirectory";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useSortableTable } from "@/hooks/useSortableTable";
 import { ChoicePills } from "@/components/ChoicePills";
 import { LoadingTasks } from "@/components/LoadingTasks";
-import { ShopFloorAdminGate } from "@/components/shopFloorAtoms";
+import { ShopFloorSettingsGate } from "@/components/shopFloorAtoms";
+import { PersonMultiField } from "@/components/PersonMultiField";
 import { RichTextWarningDialog } from "@/components/RichTextWarningDialog";
-import { SingleSelect } from "@/components/SearchableSelect";
+import { MultiSelect, SingleSelect } from "@/components/SearchableSelect";
 import { SortableHeader } from "@/components/SortableTableHeader";
 import { pushToast } from "@/components/Toast";
 import { formatPlantWhen } from "@/lib/plantTime";
@@ -33,31 +38,72 @@ import {
   isDefaultSetting,
   type WorkCenterCleanupSetting,
 } from "@/lib/shopFloorCleanup";
+import {
+  areaDraftProblem,
+  areaNamesFor,
+  canReleaseClaim,
+  workCentersOf,
+  type AreaDraft,
+  type ShopFloorArea,
+} from "@/lib/shopFloorAreas";
+import { mergePeople, personKey } from "@/lib/people";
+import type { Person } from "@/types/task";
 import type { SortColumn } from "@/lib/tableSort";
 import { cn } from "@/lib/cn";
 
 // =============================================================================
-// Shop floor settings — /operations/shop-floor/settings, ARC admins only
-// (Tim, 2026-11-12; App.tsx wraps the route in ShopFloorAdminGate, and every
-// write asks again inside its mutationFn).
+// Shop floor settings — /operations/shop-floor/settings (Tim, 2026-11-12/13).
+// ARC admins see everything; an area SUPERVISOR sees the open jobs in their
+// areas and can release them. Every write asks again inside its mutationFn.
 //
 //   1. When a job left running is closed: the DEFAULT (on, 16 h) and each
 //      work center that differs — a few run jobs longer than 16 hours.
 //      SFB Work Center Settings; the kiosks re-read it every few minutes.
-//   2. Every open job, how long it has been open against its limit, and a
+//   2. Areas: groups of work centers and their supervisors (SFB Areas).
+//   3. Every open job, how long it has been open against its limit, and a
 //      Release button (supervisor release).
 // =============================================================================
 
-/** ARC admins only (ShopFloorAdminGate), live or not. */
+/** ARC admins and area supervisors (ShopFloorSettingsGate), live or not. */
 export function ShopFloorSettingsView() {
   return (
-    <ShopFloorAdminGate>
+    <ShopFloorSettingsGate>
       <SettingsScreen />
-    </ShopFloorAdminGate>
+    </ShopFloorSettingsGate>
   );
 }
 
 function SettingsScreen() {
+  const access = useShopFloorPageAccess();
+  if (!access.canManage) {
+    // A supervisor who isn't an ARC admin: their areas' open jobs, and Release.
+    return (
+      <div className="mx-auto flex max-w-[1300px] flex-col gap-6 px-4 py-4 sm:px-6 sm:py-6">
+        <header className="flex flex-col gap-2">
+          <Link
+            to="/operations/shop-floor"
+            className="inline-flex w-fit items-center gap-1 text-xs font-medium text-fg-muted hover:text-fg"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> Shop Floor Management
+          </Link>
+          <div className="flex items-center gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-cooper-green/10 text-cooper-green">
+              <MapPinned className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <h1 className="font-display text-xl font-semibold text-fg sm:text-2xl">Open jobs in your areas</h1>
+              <p className="text-xs text-fg-muted">
+                {access.supervised.map((a) => a.name).join(", ")}. Release a job somebody left running to put it
+                back in the queue and free their badge. ARC admins change the areas and when jobs close
+                automatically.
+              </p>
+            </div>
+          </div>
+        </header>
+        <OpenJobsSection areas={access.areas} scope={workCentersOf(access.supervised)} />
+      </div>
+    );
+  }
   return (
     <div className="mx-auto flex max-w-[1300px] flex-col gap-6 px-4 py-4 sm:px-6 sm:py-6">
       <header className="flex flex-col gap-2">
@@ -74,14 +120,16 @@ function SettingsScreen() {
           <div className="min-w-0">
             <h1 className="font-display text-xl font-semibold text-fg sm:text-2xl">Shop floor settings</h1>
             <p className="text-xs text-fg-muted">
-              When the work center boards close a job somebody left running, and every job open right now. Only ARC
-              admins can change these.
+              When the work center boards close a job somebody left running, the areas supervisors look after, and
+              every job open right now. Only ARC admins can change these; a supervisor can release a job in their
+              areas.
             </p>
           </div>
         </div>
       </header>
       <CleanupSettingsSection />
-      <OpenJobsSection />
+      <AreasSection />
+      <OpenJobsSection areas={access.areas} scope={null} />
     </div>
   );
 }
@@ -404,11 +452,355 @@ function SettingEditor({
 }
 
 // ---------------------------------------------------------------------------
-// 2. Open jobs + release
+// 2. Areas — groups of work centers and their supervisors
 // ---------------------------------------------------------------------------
 
-function OpenJobsSection() {
+function AreasSection() {
+  const areasQ = useSfbAreas();
+  const workCenters = useShopFloorWorkCenters();
+  const remove = useRemoveSfbArea();
+  const [editing, setEditing] = useState<ShopFloorArea | "new" | null>(null);
+  const [removing, setRemoving] = useState<ShopFloorArea | null>(null);
+  const areas = useMemo(() => areasQ.data ?? [], [areasQ.data]);
+  const known = useMemo(() => new Set((workCenters.data ?? []).map((w) => w.code)), [workCenters.data]);
+  const unassigned = useMemo(() => {
+    const assigned = workCentersOf(areas);
+    return (workCenters.data ?? []).filter((w) => !assigned.has(w.code));
+  }, [areas, workCenters.data]);
+
+  const columns = useMemo<SortColumn<ShopFloorArea>[]>(
+    () => [
+      {
+        key: "order",
+        label: "Order",
+        kind: "number",
+        value: (a) => (a.sortOrder === null ? "" : String(a.sortOrder)),
+        sortValue: (a) => a.sortOrder,
+        noFilter: true,
+      },
+      { key: "name", label: "Area", value: (a) => a.name, noFilter: true },
+      {
+        key: "workCenters",
+        label: "Work centers",
+        kind: "number",
+        value: (a) => String(a.workCenters.length),
+        sortValue: (a) => a.workCenters.length,
+        noFilter: true,
+      },
+      {
+        key: "supervisors",
+        label: "Supervisors",
+        value: (a) => a.supervisors.map((p) => p.displayName || p.email).join(", "),
+      },
+    ],
+    [],
+  );
+  const table = useSortableTable({ rows: areas, columns, stableKey: (a) => a.id, initialKey: "order" });
+
+  if (!SFB_AREAS_AVAILABLE) {
+    return (
+      <section className="rounded-lg border border-ajax-yellow/40 bg-ajax-yellow/10 p-4 text-sm text-fg">
+        <h2 className="font-display text-base font-semibold">Areas</h2>
+        <p className="mt-1 text-fg-muted">
+          SFB Areas isn't set up yet (VITE_SP_SFB_AREAS_LIST_ID), so the overview shows the whole plant to everyone
+          and only ARC admins can release a job. Run scripts/create-shop-floor-lists.ps1 to create the list.
+        </p>
+      </section>
+    );
+  }
+
+  return (
+    <section className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="font-display text-base font-semibold text-fg">Areas</h2>
+          <p className="text-xs text-fg-muted">
+            Groups of work centers and the supervisors who look after them. A supervisor's overview opens on their
+            areas, and they can release a job left running in one. A work center can be in more than one area.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setEditing("new")}
+          className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-sm font-semibold text-white hover:bg-accent/90"
+        >
+          <Plus className="h-4 w-4" /> Add area
+        </button>
+      </div>
+
+      {areasQ.isError ? (
+        <div className="rounded-lg border border-cooper-red/40 bg-cooper-red/10 p-3 text-xs text-fg">
+          Couldn't read the areas: {areasQ.error instanceof Error ? areasQ.error.message : "unknown error"}.{" "}
+          <button className="font-semibold underline" onClick={() => void areasQ.refetch()}>
+            Try again
+          </button>
+        </div>
+      ) : areasQ.isPending ? (
+        <LoadingTasks noun="the areas" />
+      ) : areas.length === 0 ? (
+        <div className="rounded-lg border border-dashed border-border py-8 text-center text-sm text-fg-muted">
+          No areas yet — everyone sees the whole plant.
+        </div>
+      ) : (
+        <div className="scroll-elegant overflow-x-auto rounded-lg border border-border">
+          <table className="w-full min-w-[760px] border-collapse text-sm">
+            <thead>
+              <tr className="border-b border-border bg-surface-2 text-left">
+                {columns.map((c) => (
+                  <SortableHeader key={c.key} label={c.label} {...table.headerProps(c.key)} />
+                ))}
+                <th className="px-3 py-2" aria-label="Actions" />
+              </tr>
+            </thead>
+            <tbody>
+              {table.rows.map((a) => {
+                const unknown = a.workCenters.filter((c) => known.size > 0 && !known.has(c));
+                return (
+                  <tr key={a.id} className="border-b border-border align-top last:border-0">
+                    <td className="px-3 py-2 tabular-nums text-fg-muted">{a.sortOrder ?? "—"}</td>
+                    <td className="px-3 py-2 font-semibold text-fg">{a.name}</td>
+                    <td className="px-3 py-2">
+                      <span className="font-mono text-[12px]">{a.workCenters.join(", ")}</span>
+                      {unknown.length > 0 && (
+                        <span className="block text-[11px] text-cooper-red">
+                          Not in SAP's list: {unknown.join(", ")}
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2">
+                      {a.supervisors.length > 0 ? (
+                        a.supervisors.map((p) => p.displayName || p.email).join(", ")
+                      ) : (
+                        <span className="text-fg-muted">Nobody yet</span>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right">
+                      <button
+                        type="button"
+                        onClick={() => setEditing(a)}
+                        aria-label={`Edit ${a.name}`}
+                        className="rounded p-1 text-fg-muted hover:bg-surface-2 hover:text-fg"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={remove.isPending}
+                        onClick={() => setRemoving(a)}
+                        aria-label={`Remove ${a.name}`}
+                        className="rounded p-1 text-fg-muted hover:bg-surface-2 hover:text-cooper-red"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {areas.length > 0 && unassigned.length > 0 && (
+        <p className="text-[11px] text-fg-muted">
+          {unassigned.length.toLocaleString()} work center{unassigned.length === 1 ? " is" : "s are"} in no area —
+          they show under "Work centers in no area" on the overview.
+        </p>
+      )}
+
+      {editing && (
+        <AreaEditor
+          area={editing === "new" ? null : editing}
+          areas={areas}
+          workCenterOptions={(workCenters.data ?? []).map((w) => ({ value: w.code, label: `${w.code} · ${w.name}` }))}
+          onClose={() => setEditing(null)}
+        />
+      )}
+      {removing && (
+        <RichTextWarningDialog
+          title={`Remove the ${removing.name} area?`}
+          detail={`Its ${removing.workCenters.length} work center${removing.workCenters.length === 1 ? "" : "s"} stay as they are in SAP.`}
+          notifyNote="Its supervisors' overview stops opening on it, and they can no longer release jobs there unless another of their areas has the work center."
+          trailing=""
+          confirmLabel="Remove"
+          cancelLabel="Keep it"
+          onCancel={() => setRemoving(null)}
+          onConfirm={() => {
+            const area = removing;
+            setRemoving(null);
+            remove.mutate(area.id, {
+              onSuccess: () => pushToast({ message: `Removed ${area.name}` }),
+              onError: (err) => pushToast({ message: err instanceof Error ? err.message : String(err), variant: "error" }),
+            });
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+/** Add or change an area. People are PICKED from the directory, never typed. */
+function AreaEditor({
+  area,
+  areas,
+  workCenterOptions,
+  onClose,
+}: {
+  area: ShopFloorArea | null;
+  areas: ShopFloorArea[];
+  workCenterOptions: { value: string; label: string }[];
+  onClose: () => void;
+}) {
+  const save = useSaveSfbArea();
+  const directory = useDirectoryPeople();
+  const me = useCurrentUser();
+  const people = useMemo(() => mergePeople(directory, [me]), [directory, me]);
+  const [draft, setDraft] = useState<AreaDraft>({
+    name: area?.name ?? "",
+    workCenters: area?.workCenters ?? [],
+    supervisors: area?.supervisors ?? [],
+    sortOrder: area?.sortOrder != null ? String(area.sortOrder) : "",
+  });
+  const [tried, setTried] = useState(false);
+  // A stored code SAP no longer lists stays pickable, so a save can't drop it unseen.
+  const options = useMemo(() => {
+    const listed = new Set(workCenterOptions.map((o) => o.value));
+    const extra = draft.workCenters
+      .filter((c) => !listed.has(c))
+      .map((c) => ({ value: c, label: `${c} · not in SAP's list` }));
+    return [...workCenterOptions, ...extra];
+  }, [workCenterOptions, draft.workCenters]);
+  const problem = areaDraftProblem(
+    draft,
+    areas.filter((a) => a.id !== area?.id),
+  );
+
+  function toggleSupervisor(p: Person) {
+    const key = personKey(p);
+    setDraft((d) => ({
+      ...d,
+      supervisors: d.supervisors.some((x) => personKey(x) === key)
+        ? d.supervisors.filter((x) => personKey(x) !== key)
+        : [...d.supervisors, p],
+    }));
+  }
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setTried(true);
+    if (problem) return;
+    save.mutate(
+      {
+        id: area?.id,
+        name: draft.name,
+        workCenters: draft.workCenters,
+        supervisors: draft.supervisors,
+        sortOrder: draft.sortOrder.trim() ? Number(draft.sortOrder.trim()) : null,
+      },
+      {
+        onSuccess: (saved) => {
+          pushToast({ message: `${saved.name} saved` });
+          onClose();
+        },
+        onError: (err) => pushToast({ message: err instanceof Error ? err.message : String(err), variant: "error" }),
+      },
+    );
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4 pt-[10vh]">
+      <form
+        role="dialog"
+        aria-modal="true"
+        aria-label={area ? `Edit ${area.name}` : "Add area"}
+        onSubmit={submit}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") onClose();
+        }}
+        className="flex w-full max-w-lg flex-col gap-4 rounded-lg border border-border bg-surface p-5 shadow-xl"
+      >
+        <h2 className="font-display text-base font-semibold text-fg">{area ? `Area ${area.name}` : "Add an area"}</h2>
+        <label className="flex flex-col gap-1">
+          <span className="text-xs font-medium text-fg-muted">Name</span>
+          <input
+            className="input"
+            value={draft.name}
+            onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
+            placeholder="e.g. Electronics"
+            autoFocus
+          />
+        </label>
+        <div className="flex flex-col gap-1">
+          <span className="text-xs font-medium text-fg-muted">Work centers</span>
+          <MultiSelect
+            variant="chips"
+            options={options}
+            selected={draft.workCenters}
+            onChange={(next) => setDraft((d) => ({ ...d, workCenters: next }))}
+            allLabel="Pick work centers"
+            searchPlaceholder="Search work centers…"
+          />
+          <span className="text-[11px] text-fg-muted">A work center can be in more than one area.</span>
+        </div>
+        <div className="flex flex-col gap-1">
+          <span className="text-xs font-medium text-fg-muted">Supervisors</span>
+          <PersonMultiField
+            value={draft.supervisors}
+            allPeople={people}
+            onToggle={toggleSupervisor}
+            emptyLabel="Nobody yet — add someone"
+            searchPlaceholder="Add a supervisor…"
+          />
+          <span className="text-[11px] text-fg-muted">
+            Their overview opens on this area, and they can release a job left running in it.
+          </span>
+        </div>
+        <label className="flex flex-col gap-1">
+          <span className="text-xs font-medium text-fg-muted">Order on the picker (optional)</span>
+          <input
+            className="input w-24!"
+            inputMode="numeric"
+            value={draft.sortOrder}
+            onChange={(e) => setDraft((d) => ({ ...d, sortOrder: e.target.value }))}
+          />
+        </label>
+        {tried && problem && (
+          <p role="alert" className="text-xs font-medium text-cooper-red">
+            {problem}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md border border-border px-3 py-1.5 text-sm font-medium text-fg hover:bg-surface-2"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={save.isPending}
+            className="rounded-md bg-accent px-3 py-1.5 text-sm font-semibold text-white hover:bg-accent/90 disabled:opacity-60"
+          >
+            {save.isPending ? "Saving…" : "Save"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 3. Open jobs + release
+// ---------------------------------------------------------------------------
+
+/**
+ * Every open job (scope null — an ARC admin), or only those on the work
+ * centers given (a supervisor's areas). Release is offered where the signed-in
+ * person may release THAT job; the hook asks again.
+ */
+function OpenJobsSection({ areas, scope }: { areas: ShopFloorArea[]; scope: Set<string> | null }) {
   const now = usePlantClock(60_000);
+  const access = useShopFloorPageAccess();
   const claimsQ = useOpenSfbClaims();
   const settingsQ = useSfbSettings();
   const workCenters = useShopFloorWorkCenters();
@@ -419,12 +811,19 @@ function OpenJobsSection() {
     const m = new Map((workCenters.data ?? []).map((w) => [w.code, w.name]));
     return (code: string) => m.get(code) ?? "";
   }, [workCenters.data]);
-  const claims = useMemo(() => claimsQ.data ?? [], [claimsQ.data]);
+  const claims = useMemo(
+    () => (claimsQ.data ?? []).filter((c) => !scope || scope.has(c.workCenter)),
+    [claimsQ.data, scope],
+  );
+  const showArea = areas.length > 0;
 
   const columns = useMemo<SortColumn<SfbClaim>[]>(
     () => [
       { key: "operator", label: "Operator", value: (c) => c.employeeName },
       { key: "workCenter", label: "Work center", value: (c) => c.workCenter },
+      ...(showArea
+        ? [{ key: "area", label: "Area", value: (c: SfbClaim) => areaNamesFor(c.workCenter, areas).join(", ") }]
+        : []),
       { key: "job", label: "Order · Op", value: (c) => `${c.orderNo} · ${c.operation}`, noFilter: true },
       {
         key: "open",
@@ -443,7 +842,7 @@ function OpenJobsSection() {
         value: (c) => cleanupRuleText(cleanupRuleFor(settings, c.workCenter)),
       },
     ],
-    [now, settings],
+    [now, settings, showArea, areas],
   );
   const table = useSortableTable({
     rows: claims,
@@ -477,7 +876,9 @@ function OpenJobsSection() {
         <LoadingTasks noun="the open jobs" />
       ) : claims.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border py-8 text-center text-sm text-fg-muted">
-          Nobody has a job open at a board right now.
+          {scope
+            ? "Nobody has a job open at a board in your areas right now."
+            : "Nobody has a job open at a board right now."}
         </div>
       ) : (
         <div className="scroll-elegant overflow-x-auto rounded-lg border border-border">
@@ -510,6 +911,11 @@ function OpenJobsSection() {
                       </Link>
                       <span className="block text-[11px] text-fg-muted">{nameOf(c.workCenter)}</span>
                     </td>
+                    {showArea && (
+                      <td className="px-3 py-2 text-[12px]">
+                        {areaNamesFor(c.workCenter, areas).join(", ") || <span className="text-fg-muted">—</span>}
+                      </td>
+                    )}
                     <td className="whitespace-nowrap px-3 py-2">
                       {c.orderNo} · {c.operation}
                     </td>
@@ -530,14 +936,18 @@ function OpenJobsSection() {
                     </td>
                     <td className="px-3 py-2 text-[12px] text-fg-muted">{cleanupRuleText(rule)}</td>
                     <td className="whitespace-nowrap px-3 py-2 text-right">
-                      <button
-                        type="button"
-                        onClick={() => setConfirming(c)}
-                        disabled={release.isPending}
-                        className="rounded-md border border-border px-2.5 py-1 text-xs font-semibold text-fg hover:bg-surface-2 disabled:opacity-60"
-                      >
-                        Release
-                      </button>
+                      {canReleaseClaim(c, access) ? (
+                        <button
+                          type="button"
+                          onClick={() => setConfirming(c)}
+                          disabled={release.isPending}
+                          className="rounded-md border border-border px-2.5 py-1 text-xs font-semibold text-fg hover:bg-surface-2 disabled:opacity-60"
+                        >
+                          Release
+                        </button>
+                      ) : (
+                        <span className="text-[11px] text-fg-muted">Not your area</span>
+                      )}
                     </td>
                   </tr>
                 );

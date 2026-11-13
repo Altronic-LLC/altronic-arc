@@ -10,9 +10,11 @@ import {
   type SaveSfbSettingInput,
 } from "@/api/shopFloorSettings";
 import { claimsToClose, type WorkCenterCleanupSetting } from "@/lib/shopFloorCleanup";
+import { canReleaseClaim } from "@/lib/shopFloorAreas";
 import { useCurrentUser } from "./useCurrentUser";
 import { useAdminAccess } from "./useIsAdmin";
 import { useRequireArcAdmin } from "./useRequireArcAdmin";
+import { useResolveSupervisedAreas } from "./useShopFloorAreas";
 import { SFB_CLAIMS_KEY } from "./useShopFloorClaims";
 
 // =============================================================================
@@ -24,10 +26,11 @@ import { SFB_CLAIMS_KEY } from "./useShopFloorClaims";
 //   - releasing a claim by hand;
 //   - the kiosk's sweep that closes claims past their work center's limit.
 //
-// Settings and release are ARC-admin writes, asked INSIDE each mutationFn
-// (useRequireArcAdmin awaits the Admins list), so a screen that forgot to
-// grey its button still can't write. SharePoint's permission on the settings
-// list is the real boundary.
+// Settings are ARC-admin writes; release is an ARC admin, or a supervisor of
+// an area holding the job's work center (SFB Areas, 2026-11-13). Both are
+// asked INSIDE each mutationFn (the Admins and areas lists awaited), so a
+// screen that forgot to grey its button still can't write. SharePoint's
+// permission on the lists is the real boundary.
 // =============================================================================
 
 export const SFB_SETTINGS_KEY = ["shopFloor", "settings"] as const;
@@ -100,23 +103,41 @@ export class ClaimAlreadyClosedError extends Error {
   }
 }
 
+/** Who may release this job — an ARC admin, or a supervisor of an area holding its work center. */
+export class ReleaseNotAllowedError extends Error {
+  constructor(claim: SfbClaim) {
+    super(
+      `Only an ARC admin, or a supervisor of an area with work center ${claim.workCenter}, can release this job.`,
+    );
+    this.name = "ReleaseNotAllowedError";
+  }
+}
+
 /**
  * Release a job by hand: close the claim as "released", freeing the job (back
- * to the queue) and the operator's badge. Read FRESH first — an operator may
- * have pressed Finish while the admin was deciding.
+ * to the queue) and the operator's badge. An ARC admin may release any job; a
+ * supervisor only one on a work center in an area they supervise. Read FRESH
+ * first — an operator may have pressed Finish while the supervisor was deciding.
  */
 export function useReleaseSfbClaim() {
   const qc = useQueryClient();
   const requireAdmin = useRequireArcAdmin();
+  const resolveSupervised = useResolveSupervisedAreas();
   const me = useCurrentUser();
   const meRef = useRef(me);
   meRef.current = me;
   return useMutation({
     mutationFn: async (claim: SfbClaim) => {
-      await requireAdmin("release a job");
+      const isAdmin = await requireAdmin("release a job").then(
+        () => true,
+        () => false,
+      );
+      if (!isAdmin && !canReleaseClaim(claim, { isAdmin, supervised: await resolveSupervised() })) {
+        throw new ReleaseNotAllowedError(claim);
+      }
       const fresh = await getSfbClaim(claim.id);
       if (!fresh || !fresh.open) throw new ClaimAlreadyClosedError(claim);
-      await finishSfbClaim(fresh, "released", meRef.current.displayName || meRef.current.email || "ARC admin");
+      await finishSfbClaim(fresh, "released", meRef.current.displayName || meRef.current.email || "supervisor");
     },
     onSettled: () => qc.invalidateQueries({ queryKey: SFB_CLAIMS_KEY }),
   });

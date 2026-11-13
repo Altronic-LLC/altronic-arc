@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { Settings, Warehouse } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { MapPinned, Settings, Warehouse } from "lucide-react";
 import { describeShopFloorFailure } from "@/api/shopFloor";
 import {
   useShopFloorBoardStatus,
@@ -9,50 +9,75 @@ import {
   usePlantClock,
 } from "@/hooks/useShopFloor";
 import { useOpenSfbClaims, useRecentlyFinishedKeys } from "@/hooks/useShopFloorClaims";
+import { useShopFloorPageAccess } from "@/hooks/useShopFloorAreas";
 import { useSortableTable } from "@/hooks/useSortableTable";
 import { useIsPhone } from "@/hooks/useIsPhone";
 import { LoadingTasks } from "@/components/LoadingTasks";
+import { SingleSelect } from "@/components/SearchableSelect";
 import { SortableHeader } from "@/components/SortableTableHeader";
 import { SapLoadStamp, ShopFloorCountTiles, ShopFloorPilotGate, TimingChip } from "@/components/shopFloorAtoms";
-import { useShopFloorAccess } from "@/hooks/useShopFloorSettings";
 import { formatPlantWhen } from "@/lib/plantTime";
 import {
   addCounts,
   hasOpenWork,
   orderOpLabel,
   summarizeWorkCenters,
+  timingText,
   withoutRecentlyFinished,
   type WorkCenterSummary,
 } from "@/lib/shopFloor";
+import {
+  areaNamesFor,
+  areaSelectionLabel,
+  areaSelectionParam,
+  jobsNeedingAttention,
+  parseAreaSelection,
+  summarizeAreas,
+  unassignedWorkCenters,
+  workCentersForSelection,
+  type AreaSelection,
+  type AreaSummary,
+  type AttentionJob,
+  type ShopFloorArea,
+} from "@/lib/shopFloorAreas";
 import type { SortColumn } from "@/lib/tableSort";
 import { cn } from "@/lib/cn";
 
 // =============================================================================
 // Shop Floor Management — every work center at the plant, from SAP's open
-// operations (Fabric, refreshed every 30 minutes). Not tied to one work
-// center: each row opens that work center's own queue. The kiosk boards, one
-// per work center, come next and use the same rules (lib/shopFloor.ts).
+// operations (Fabric, refreshed every 30 minutes). Each row opens that work
+// center's own queue.
+//
+// AREAS (Tim, 2026-11-13): a supervisor opens this on THEIR areas (SFB Areas),
+// with a picker to see another area, every work center, or the ones in no
+// area. `?area=` carries the choice, so a supervisor can bookmark it or put it
+// on the office TV. Below the work centers, an area's late and behind jobs —
+// the morning question, "what's late in my area?". Navigation, not security.
 // =============================================================================
 
-const count = (key: keyof WorkCenterSummary & string, label: string): SortColumn<WorkCenterSummary> => ({
+const count = <T,>(key: keyof T & string, label: string): SortColumn<T> => ({
   key,
   label,
   kind: "number",
   value: (w) => String(w[key]),
-  sortValue: (w) => w[key] as number,
+  sortValue: (w) => w[key] as unknown as number,
   noFilter: true,
 });
 
-const COLUMNS = (now: Date): SortColumn<WorkCenterSummary>[] => [
+const COLUMNS = (now: Date, areas: ShopFloorArea[]): SortColumn<WorkCenterSummary>[] => [
   { key: "code", label: "Work center", value: (w) => w.code, noFilter: true },
   { key: "name", label: "Name", value: (w) => w.name },
-  count("running", "Running"),
-  count("queued", "In queue"),
-  count("late", "Late"),
-  count("behind", "Behind"),
-  count("sapStarted", "Started in SAP"),
-  count("missingParts", "Missing parts"),
-  count("waiting", "Waiting"),
+  // A work center can be in several areas; the filter offers each combination.
+  ...(areas.length > 0
+    ? [{ key: "area", label: "Area", value: (w: WorkCenterSummary) => areaNamesFor(w.code, areas).join(", ") }]
+    : []),
+  count<WorkCenterSummary>("running", "Running"),
+  count<WorkCenterSummary>("queued", "In queue"),
+  count<WorkCenterSummary>("late", "Late"),
+  count<WorkCenterSummary>("behind", "Behind"),
+  count<WorkCenterSummary>("sapStarted", "Started in SAP"),
+  count<WorkCenterSummary>("missingParts", "Missing parts"),
+  count<WorkCenterSummary>("waiting", "Waiting"),
   {
     // One cell: the job and when it was due. Sorts by that start, so the work
     // centers furthest behind come first on a descending sort.
@@ -68,7 +93,52 @@ const COLUMNS = (now: Date): SortColumn<WorkCenterSummary>[] => [
   // the page at 1300px.
 ];
 
-/** ARC admins only during the pilot (ShopFloorPilotGate); the kiosk is never gated. */
+const AREA_COLUMNS: SortColumn<AreaSummary>[] = [
+  {
+    key: "order",
+    label: "Area",
+    // Sorts in the areas' own order (SortOrder, then name); filters by name.
+    value: (a) => a.area.name,
+    sortValue: (a) => a.area.sortOrder ?? 9999,
+    kind: "number",
+  },
+  count<AreaSummary>("workCenterCount", "Work centers"),
+  count<AreaSummary>("running", "Running"),
+  count<AreaSummary>("queued", "In queue"),
+  count<AreaSummary>("late", "Late"),
+  count<AreaSummary>("behind", "Behind"),
+  count<AreaSummary>("missingParts", "Missing parts"),
+  count<AreaSummary>("waiting", "Waiting"),
+];
+
+/** Late first, most days first; then behind. One number for the sortable table. */
+const attentionRank = (j: AttentionJob) => (j.timing.kind === "late" ? 100_000 : 0) + j.timing.days;
+
+const ATTENTION_COLUMNS: SortColumn<AttentionJob>[] = [
+  { key: "workCenter", label: "Work center", value: (j) => `${j.op.workCenter} · ${j.op.workCenterName}` },
+  { key: "job", label: "Order · Op", value: (j) => `${j.op.orderNo} · ${j.op.operation}`, noFilter: true },
+  { key: "material", label: "Material", value: (j) => j.op.material, noFilter: true },
+  {
+    key: "due",
+    label: "Order due",
+    kind: "date",
+    value: (j) => j.op.orderDueDate ?? "",
+    sortValue: (j) => (j.op.orderDueDate ? new Date(`${j.op.orderDueDate}T12:00:00Z`) : null),
+    noFilter: true,
+  },
+  {
+    key: "timing",
+    label: "Late / behind",
+    kind: "number",
+    value: (j) => timingText(j.timing),
+    sortValue: attentionRank,
+  },
+];
+
+/** The attention list shows this many until asked for the rest. */
+const INITIAL_ATTENTION_ROWS = 150;
+
+/** ARC admins and area supervisors during the pilot (ShopFloorPilotGate); the kiosk is never gated. */
 export function ShopFloorView() {
   return (
     <ShopFloorPilotGate>
@@ -79,7 +149,8 @@ export function ShopFloorView() {
 
 function ShopFloorOverview() {
   const navigate = useNavigate();
-  const access = useShopFloorAccess();
+  const access = useShopFloorPageAccess();
+  const [searchParams, setSearchParams] = useSearchParams();
   const now = usePlantClock();
   const status = useShopFloorBoardStatus();
   const schedule = useShopFloorSchedule();
@@ -92,16 +163,53 @@ function ShopFloorOverview() {
   const isPhone = useIsPhone();
   const [showAll, setShowAll] = useState(false);
 
-  const summaries = useMemo(
-    () => summarizeWorkCenters(withoutRecentlyFinished(schedule.data ?? [], finishedKeys, claimed), workCenters.data ?? [], now, claimed),
-    [schedule.data, workCenters.data, now, claimed, finishedKeys],
-  );
-  const withWork = useMemo(() => summaries.filter(hasOpenWork), [summaries]);
-  const shown = showAll ? summaries : withWork;
-  const totals = useMemo(() => addCounts(summaries), [summaries]);
-  const hidden = summaries.length - withWork.length;
+  const { areas, supervised } = access;
+  const areaParam = searchParams.get("area");
+  const selection = useMemo(() => parseAreaSelection(areaParam, areas, supervised), [areaParam, areas, supervised]);
+  const selectionKey = areaSelectionParam(selection);
+  const setSelection = (next: AreaSelection) => {
+    const params = new URLSearchParams(searchParams);
+    params.set("area", areaSelectionParam(next));
+    setSearchParams(params, { replace: true });
+  };
 
-  const columns = useMemo(() => COLUMNS(now), [now]);
+  const ops = useMemo(
+    () => withoutRecentlyFinished(schedule.data ?? [], finishedKeys, claimed),
+    [schedule.data, finishedKeys, claimed],
+  );
+  const summaries = useMemo(
+    () => summarizeWorkCenters(ops, workCenters.data ?? [], now, claimed),
+    [ops, workCenters.data, now, claimed],
+  );
+  const allCodes = useMemo(() => summaries.map((s) => s.code), [summaries]);
+  const scope = useMemo(
+    () => workCentersForSelection(selection, areas, supervised, allCodes),
+    [selection, areas, supervised, allCodes],
+  );
+  const scoped = useMemo(() => (scope ? summaries.filter((s) => scope.has(s.code)) : summaries), [summaries, scope]);
+  const withWork = useMemo(() => scoped.filter(hasOpenWork), [scoped]);
+  const shown = showAll ? scoped : withWork;
+  // The plant (or area) total, from the work centers once — never the sum of
+  // areas, which can overlap.
+  const totals = useMemo(() => addCounts(scoped), [scoped]);
+  const hidden = scoped.length - withWork.length;
+
+  // The areas table: every area on "All", the supervisor's own on "My areas".
+  const areaRows = useMemo(() => {
+    if (selection.kind === "all") return summarizeAreas(areas, summaries);
+    if (selection.kind === "mine" && supervised.length > 1) return summarizeAreas(supervised, summaries);
+    return [];
+  }, [selection, areas, supervised, summaries]);
+  const unassignedCount = useMemo(() => unassignedWorkCenters(allCodes, areas).length, [allCodes, areas]);
+
+  // Late and behind across the selection — not on "All", where it would be
+  // every late job at the plant (each work center's page has its own).
+  const attention = useMemo(
+    () => (selection.kind === "all" ? [] : jobsNeedingAttention(ops, scope, now, claimed)),
+    [selection, ops, scope, now, claimed],
+  );
+
+  const columns = useMemo(() => COLUMNS(now, areas), [now, areas]);
   const table = useSortableTable<WorkCenterSummary>({
     rows: shown,
     columns,
@@ -110,7 +218,20 @@ function ShopFloorOverview() {
   });
 
   const error = schedule.error ?? workCenters.error;
-  const loading = schedule.isPending || workCenters.isPending;
+  const loading = schedule.isPending || workCenters.isPending || access.areasLoading;
+  const label = areaSelectionLabel(selection, areas, supervised);
+
+  const pickerOptions = useMemo(() => {
+    const opts: { value: string; label: string }[] = [];
+    if (supervised.length > 1) opts.push({ value: "mine", label: `My areas (${supervised.map((a) => a.name).join(", ")})` });
+    for (const a of areas) {
+      const mineToo = supervised.some((m) => m.id === a.id);
+      opts.push({ value: String(a.id), label: mineToo ? `${a.name} · yours` : a.name });
+    }
+    opts.push({ value: "all", label: "All work centers" });
+    if (unassignedCount > 0) opts.push({ value: "unassigned", label: `Work centers in no area (${unassignedCount})` });
+    return opts;
+  }, [areas, supervised, unassignedCount]);
 
   return (
     <div className="mx-auto flex max-w-[1600px] flex-col gap-4 px-4 py-4 sm:px-6 sm:py-6">
@@ -134,12 +255,12 @@ function ShopFloorOverview() {
             failure={status.isError ? describeShopFloorFailure(status.error) : null}
             now={now}
           />
-          {access.canManage && (
+          {access.canRelease && (
             <Link
               to="/operations/shop-floor/settings"
               className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs font-medium text-fg hover:bg-surface-2"
             >
-              <Settings className="h-3.5 w-3.5" /> Settings &amp; open jobs
+              <Settings className="h-3.5 w-3.5" /> {access.canManage ? "Settings & open jobs" : "Open jobs"}
             </Link>
           )}
         </div>
@@ -162,6 +283,31 @@ function ShopFloorOverview() {
         <LoadingTasks noun="the shop floor schedule" />
       ) : (
         <>
+          {areas.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2" data-testid="shop-floor-area-picker">
+              <MapPinned className="h-4 w-4 text-fg-muted" />
+              <span className="text-sm font-medium text-fg">Showing</span>
+              <div className="w-full max-w-sm sm:w-80">
+                <SingleSelect
+                  options={pickerOptions}
+                  selected={selectionKey}
+                  onChange={(v) =>
+                    v && setSelection(parseAreaSelection(v, areas, supervised))
+                  }
+                  clearable={false}
+                  allLabel={label}
+                  searchPlaceholder="Search areas…"
+                  ariaLabel="Area"
+                />
+              </div>
+              {selection.kind !== "all" && (
+                <span className="text-xs text-fg-muted">
+                  {scoped.length.toLocaleString()} work center{scoped.length === 1 ? "" : "s"}
+                </span>
+              )}
+            </div>
+          )}
+
           <ShopFloorCountTiles counts={totals} />
           <p className="text-[11px] text-fg-muted">
             Running means somebody started the job at a work center board. Late means a queued job's order is past
@@ -170,7 +316,14 @@ function ShopFloorOverview() {
             until SAP confirms them.
             {totals.old > 0 &&
               ` ${totals.old.toLocaleString()} operation${totals.old === 1 ? " is" : "s are"} on old orders (scheduled over 90 days ago and never closed) and left out of these counts.`}
+            {selection.kind === "all" &&
+              areaRows.length > 0 &&
+              " A work center can be in more than one area, so the area rows can add up to more than the total."}
           </p>
+
+          {areaRows.length > 0 && (
+            <AreasTable rows={areaRows} onPick={(a) => setSelection({ kind: "area", id: a.id })} />
+          )}
 
           {hidden > 0 && (
             <label className="flex items-center gap-2 text-sm text-fg-muted">
@@ -181,7 +334,11 @@ function ShopFloorOverview() {
 
           {table.rows.length === 0 ? (
             <div className="rounded-lg border border-dashed border-border py-12 text-center text-fg-muted">
-              {summaries.length === 0 ? "SAP lists no work centers." : "No work centers match."}
+              {summaries.length === 0
+                ? "SAP lists no work centers."
+                : scoped.length === 0
+                  ? `${label} has no work centers SAP lists.`
+                  : "No work centers match."}
             </div>
           ) : isPhone ? (
             <div className="flex flex-col gap-2">
@@ -254,6 +411,11 @@ function ShopFloorOverview() {
                         </Link>
                       </td>
                       <td className="whitespace-nowrap px-3 py-2">{w.name}</td>
+                      {areas.length > 0 && (
+                        <td className="px-3 py-2 text-[12px] text-fg-muted">
+                          {areaNamesFor(w.code, areas).join(", ") || "—"}
+                        </td>
+                      )}
                       <Num n={w.running} />
                       <Num n={w.queued} />
                       <Num n={w.late} />
@@ -286,9 +448,164 @@ function ShopFloorOverview() {
               </table>
             </div>
           )}
+
+          {selection.kind !== "all" && <AttentionList key={selectionKey} jobs={attention} label={label} />}
         </>
       )}
     </div>
+  );
+}
+
+/** One row per area: its totals. Picking one shows just that area. */
+function AreasTable({ rows, onPick }: { rows: AreaSummary[]; onPick: (a: ShopFloorArea) => void }) {
+  const table = useSortableTable<AreaSummary>({
+    rows,
+    columns: AREA_COLUMNS,
+    stableKey: (r) => r.area.id,
+    initialKey: "order",
+  });
+  return (
+    <section className="flex flex-col gap-2" aria-label="Areas">
+      <h2 className="text-sm font-semibold text-fg">Areas</h2>
+      <div className="scroll-elegant overflow-x-auto rounded-lg border border-border">
+        <table className="w-full min-w-[760px] border-collapse text-sm">
+          <thead>
+            <tr className="border-b border-border bg-surface-2 text-left">
+              {AREA_COLUMNS.map((c) => (
+                <SortableHeader key={c.key} label={c.label} {...table.headerProps(c.key)} />
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {table.rows.map((r) => (
+              <tr
+                key={r.area.id}
+                onClick={() => onPick(r.area)}
+                className="cursor-pointer border-b border-border align-top last:border-0 hover:bg-surface-2"
+              >
+                <td className="px-3 py-2">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onPick(r.area);
+                    }}
+                    className="font-semibold text-fg hover:underline"
+                  >
+                    {r.area.name}
+                  </button>
+                  {r.area.supervisors.length > 0 && (
+                    <span className="block text-[11px] text-fg-muted">
+                      {r.area.supervisors.map((p) => p.displayName || p.email).join(", ")}
+                    </span>
+                  )}
+                </td>
+                <Num n={r.workCenterCount} muted />
+                <Num n={r.running} />
+                <Num n={r.queued} />
+                <Num n={r.late} />
+                <Num n={r.behind} />
+                <Num n={r.missingParts} />
+                <Num n={r.waiting} />
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+/** The selection's late and behind jobs, across all its work centers. */
+function AttentionList({ jobs, label }: { jobs: AttentionJob[]; label: string }) {
+  const navigate = useNavigate();
+  const isPhone = useIsPhone();
+  const [showAll, setShowAll] = useState(false);
+  const table = useSortableTable<AttentionJob>({
+    rows: jobs,
+    columns: ATTENTION_COLUMNS,
+    stableKey: (j) => j.op.id,
+    initialKey: "timing",
+    initialDirection: "desc",
+  });
+  useEffect(() => setShowAll(false), [jobs]);
+  const rows = showAll ? table.rows : table.rows.slice(0, INITIAL_ATTENTION_ROWS);
+  const late = jobs.filter((j) => j.timing.kind === "late").length;
+  return (
+    <section className="flex flex-col gap-2" aria-label="Late and behind">
+      <div>
+        <h2 className="text-sm font-semibold text-fg">Late and behind · {label}</h2>
+        <p className="text-[11px] text-fg-muted">
+          {jobs.length === 0
+            ? "Nothing queued here is late or behind."
+            : `${late.toLocaleString()} late, ${(jobs.length - late).toLocaleString()} behind — across every work center shown above, most overdue first.`}
+        </p>
+      </div>
+      {jobs.length > 0 && isPhone ? (
+        <div className="flex flex-col gap-2">
+          {rows.map((j) => (
+            <Link
+              key={j.op.id}
+              to={`/operations/shop-floor/${encodeURIComponent(j.op.workCenter)}`}
+              className="flex flex-col gap-1 rounded-lg border border-border bg-surface p-3"
+            >
+              <span className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm font-semibold text-fg">{orderOpLabel(j.op)}</span>
+                <TimingChip timing={j.timing} />
+              </span>
+              <span className="text-xs text-fg-muted">
+                {j.op.workCenter} · {j.op.workCenterName}
+                {j.op.material && ` · ${j.op.material}`}
+                {j.op.orderDueDate && ` · due ${j.op.orderDueDate}`}
+              </span>
+            </Link>
+          ))}
+        </div>
+      ) : jobs.length > 0 && (
+        <div className="scroll-elegant overflow-x-auto rounded-lg border border-border">
+          <table className="w-full min-w-[760px] border-collapse text-sm">
+            <thead>
+              <tr className="border-b border-border bg-surface-2 text-left">
+                {ATTENTION_COLUMNS.map((c) => (
+                  <SortableHeader key={c.key} label={c.label} {...table.headerProps(c.key)} />
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((j) => (
+                <tr
+                  key={j.op.id}
+                  onClick={() => navigate(`/operations/shop-floor/${encodeURIComponent(j.op.workCenter)}`)}
+                  className="cursor-pointer border-b border-border align-top last:border-0 hover:bg-surface-2"
+                >
+                  <td className="px-3 py-2">
+                    <span className="font-mono text-[12px] font-semibold text-fg">{j.op.workCenter}</span>
+                    <span className="block text-[11px] text-fg-muted">{j.op.workCenterName}</span>
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2">
+                    {j.op.orderNo} · {j.op.operation}
+                  </td>
+                  <td className="px-3 py-2 text-[12px]">{j.op.material || "—"}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-[12px]">{j.op.orderDueDate ?? "—"}</td>
+                  <td className="whitespace-nowrap px-3 py-2">
+                    <TimingChip timing={j.timing} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {!showAll && table.rows.length > INITIAL_ATTENTION_ROWS && (
+        <button
+          type="button"
+          onClick={() => setShowAll(true)}
+          className="w-fit text-sm font-medium text-accent hover:underline"
+        >
+          Show all {table.rows.length.toLocaleString()}
+        </button>
+      )}
+    </section>
   );
 }
 

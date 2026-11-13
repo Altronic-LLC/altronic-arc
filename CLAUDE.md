@@ -513,6 +513,7 @@ src/
 │   ├── shopFloorClaims.ts        SFB Claims (PMO) — open claims (CLAIM_STATE), recent finishes, Start (refusal → who has it) / Finish; demo store with the same unique keys
 │   ├── shopFloorLockTest.ts      Runs the claim lock test (two creates at once × N rounds) through graphFetch — dev page only
 │   ├── shopFloorSettings.ts      SFB Work Center Settings (PMO) — when the kiosks close a job left running: DEFAULT + per work center; read fresh before each write, DEFAULT can't be removed
+│   ├── shopFloorAreas.ts         SFB Areas (PMO) — groups of work centers + their supervisors (text lines); read fresh before each write, unique names, delete OK
 │   ├── mcns.ts                   MCNs CRUD + the workflow (fresh read, one PATCH per step) + comments (Operations, PMO site) — no delete
 │   ├── mcnRoles.ts               MCN Roles (member / approver / admin) + MCN Distribution Groups (Name <email> lines)
 │   ├── plantLayouts.ts           Plant Layouts — one row per VERSION, the layout as JSON; never writes a Published row or over JSON it can't read
@@ -646,7 +647,8 @@ src/
 │   ├── useOperationsAlertRecipients.ts Operations Who's notified CRUD (ARC admins) + readOperationsRecipients (fresh)
 │   ├── useShopFloor.ts           Shop Floor queries — status checked when a SAP load is due (30 min after the last), schedule keyed on the last SAP load + usePlantClock
 │   ├── useShopFloorClaims.ts     SFB Claims — open claims every 10 s, recent finishes, Start (closes the operator's other job as switched) / Finish
-│   ├── useShopFloorSettings.ts   Shop Floor admin side — who opens it (pilot), the settings (5 min poll), admin-gated writes + Release, the kiosk's stale-claim sweep
+│   ├── useShopFloorSettings.ts   Shop Floor admin side — who opens it (pilot), the settings (5 min poll), admin-gated writes + Release (admin or the area's supervisor), the kiosk's stale-claim sweep
+│   ├── useShopFloorAreas.ts      SFB Areas query, useShopFloorPageAccess (pilot + supervisor), the awaited supervised areas, admin-gated area writes
 │   ├── useRequireArcAdmin.ts     "Only ARC admins can…" asked INSIDE a mutationFn, awaiting the Admins list (Harness + Crimp)
 │   ├── useRememberedView.tsx     List or Kanban remembered per browser (#51) — saved in the switcher, applied by a list route wrapper
 │   ├── useMcns.ts                MCN queries, card edits, the workflow + its emails, comments — every write gated in its mutationFn
@@ -928,6 +930,7 @@ src/
 │   ├── shopFloorKiosk.ts         The kiosk board (pure) — sections, late pill, badge normalising (6 digits), what Start / Finish would say
 │   ├── shopFloorLockTest.ts      The claim lock test's pass rule (pure) — exactly one winner every round, one refusal signature, restart after Finish
 │   ├── shopFloorCleanup.ts       When a claim is left running (pure) — each work center's rule (own row → DEFAULT → on/16 h), over the limit, which to close
+│   ├── shopFloorAreas.ts         Shop floor areas (pure) — whose areas, ?area= selection + default, area totals, late & behind across an area, who may release
 │   ├── harnessPartRequest.ts     A harness part number request — new / retired / already listed, and its email (pure)
 │   ├── mcnFields.ts              MCN columns as DATA — the 10 Requires…/Incorporate lines, $select, scope JSON, people-as-lines
 │   ├── mcnMapper.ts              Graph item ⇄ Mcn; diffed update payload; refuses to write over an unreadable scope
@@ -1221,7 +1224,7 @@ src/
 │   ├── ShopFloorView.tsx         Shop Floor Management (/operations/shop-floor) — plant totals + every work center's counts and next up; sortable, cards on a phone
 │   ├── ShopFloorWorkCenterView.tsx One work center's queue (/operations/shop-floor/:workCenter) — Next up, every op in board order, old orders behind a box
 │   ├── ShopFloorKioskView.tsx    The work center kiosk board (/operations/shop-floor/kiosk?wc=) — chrome-less 1920×1080 stage, badge check, Start/Finish, amber past the limit + the stale sweep
-│   ├── ShopFloorSettingsView.tsx Shop floor settings (/operations/shop-floor/settings, ARC admins) — the close per work center, every open job + Release
+│   ├── ShopFloorSettingsView.tsx Shop floor settings (/operations/shop-floor/settings) — ARC admins: the close per work center, areas, every open job + Release; a supervisor: their areas' open jobs + Release
 │   ├── McnsView.tsx              MCN register (/operations/mcns) — opens on open MCNs, sortable, cards on a phone
 │   ├── McnDetailView.tsx         One MCN (/operations/mcns/:id) — form-order cards, the workflow button, locks after submit
 │   ├── McnSettingsView.tsx       MCN Settings — the Manufacturing Team's roles and the eight distribution groups
@@ -8931,11 +8934,13 @@ Six things that are load-bearing:
   account with Fabric read access — settle that before the kiosk pilot.
 - **In a pilot with ARC admins** (Tim, 2026-11-12): `SHOP_FLOOR_LIVE`
   (`VITE_SHOP_FLOOR_LIVE`, the MCN switch). Until it's "true", the overview and
-  work center pages open to ARC admins only (`ShopFloorPilotGate`, inside the
-  lazy views so App.tsx imports nothing of Operations), and everyone else gets
-  "Shop Floor Management — coming soon" on the page, the Dashboard and the
-  menu. **The kiosk is never gated** — a kiosk PC's account isn't an admin.
-  The settings screen is ARC admins only, live or not (`ShopFloorAdminGate`).
+  work center pages open to ARC admins and area supervisors only
+  (`ShopFloorPilotGate`, inside the lazy views so App.tsx imports nothing of
+  Operations), and everyone else gets "Shop Floor Management — coming soon"
+  on the page, the Dashboard and the menu. **The kiosk is never gated** — a
+  kiosk PC's account isn't an admin. The settings screen opens to ARC admins
+  and area supervisors (`ShopFloorSettingsGate`), live or not; a supervisor
+  sees only their areas' open jobs.
 
 #### The kiosk board (`ShopFloorKioskView`)
 
@@ -9117,6 +9122,58 @@ pilot, don't assume it.
 - Check it by eye at the real size: `SHOT_WIDTH=1920 SHOT_HEIGHT=1080 node
   scripts/screenshot-page.mjs … '[data-testid="shop-floor-kiosk"]' out.png`
   (`SHOT_HEIGHT` was added for this).
+
+#### Areas — what a supervisor sees (SFB Areas)
+
+Tim, 2026-11-13: "think like a supervisor in an area". Fabric's
+`work_centers` has a code and a name only, so the grouping lives in ARC.
+Rules in `lib/shopFloorAreas.ts`, list in `api/shopFloorAreas.ts`, hooks in
+`hooks/useShopFloorAreas.ts`. Tim's decisions:
+
+- **SFB Areas** (PMO, `VITE_SP_SFB_AREAS_LIST_ID`, **no default** — unset =
+  no areas, everyone sees the whole plant, only ARC admins release), made by
+  `create-shop-floor-lists.ps1` (write/read-back check; no seed). Title = the
+  area, `WorkCenters` (plain text, one code per line), `Supervisors` ("Name
+  <email>" lines, `lib/peopleLines.ts` — picked from the directory, matched by
+  address with `matchesAnyEmail`, so no per-site lookupId), `SortOrder`. It
+  HAS a delete: nothing points at an area. Everyone Read, ARC admins Edit.
+- **A work center may be in SEVERAL areas.** So area totals overlap: the
+  plant (or selection) total is always `addCounts` over the work centers
+  once, never the sum of the areas, and the overview says so on All.
+- **ARC admins manage areas** (`useRequireArcAdmin` in each mutationFn); a
+  supervisor can't change their own.
+- **The overview opens on the supervisor's areas** (`parseAreaSelection`):
+  one area of your own IS that area (so the picker shows it), several is "My
+  areas", none is All. `?area=` = `mine` / `all` / `unassigned` / an area id;
+  an unknown id falls back rather than showing nothing. It waits for the
+  areas list before picking a default (`areasLoading`), so it never flashes
+  the whole plant first.
+- **With an area picked, "Late and behind"** (`jobsNeedingAttention`) lists
+  every queued late/behind job across its work centers — late first, most
+  days first — from the overview's LEAN schedule (no extra read). Not on All,
+  where it would be the whole plant. Cards on a phone.
+- **All shows an Areas table** (each area's totals, click to narrow) and an
+  Area column on the work centers. "Work centers in no area" is offered when
+  any are unassigned, so nothing is lost.
+- **A supervisor may RELEASE a job on a work center in their areas**
+  (`canReleaseClaim`); ARC admins any. `useReleaseSfbClaim` asks inside its
+  mutationFn: the Admins list awaited, else the areas list awaited
+  (`useResolveSupervisedAreas` — a list it can't read supervises nothing).
+  `ReleaseNotAllowedError` otherwise. Verified by breaking the rule.
+- **The header and the Dashboard DON'T read SFB Areas** — they keep
+  `useShopFloorAccess` (ARC admin / live), so ARC doesn't read a PMO list on
+  every page for everyone (a 403 there would also feed the access learner).
+  Cost: during the pilot a supervisor who isn't an admin has no menu entry or
+  card and opens the page by its address; the page's own gate
+  (`useShopFloorPageAccess`) lets them in. Goes away at go-live.
+- Demo: Electronics (SMT, wave, test) is the demo user's; Assembly (final
+  assembly, test, hand assembly) is Pat Example's — test is in both. Tests
+  call `__resetSfbAreasMock()`. Because the demo user supervises an area, a
+  mock-mode overview test opens on Electronics; use `?area=all` for the plant.
+- **Considered, not built**: SAP's own `PROD_SUPERVISOR` on each operation
+  (the order's production supervisor, FEVOR) — already in the detail read.
+  It groups by ORDER, not work center, so it answers a different question;
+  worth a look if planners keep it accurate.
 
 ### Manufacturing Change Notices (Operations, PMO site)
 

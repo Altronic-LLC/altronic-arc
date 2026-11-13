@@ -37,7 +37,12 @@ export const CHANGELOG: ChangelogEntry[] = [
       "The kiosk shows the work center's name on its own line under the number, so more of a long name fits",
       "A job left running past its work center's limit turns amber on the kiosk, and is closed and put back in the queue automatically where that work center allows it",
       "Shop floor settings (ARC admins): turn the automatic close on or off and set its limit, for every work center or one at a time, and release any open job by hand",
-      "Shop Floor Management is in a pilot with ARC admins; everyone else sees it as coming soon until it goes live. The kiosk boards work for everyone",
+      "Areas: ARC admins group work centers into areas and name each area's supervisors; a work center can be in more than one area",
+      "A supervisor's Shop Floor screen opens on their own areas, with a picker to look at another area, every work center, or the ones in no area; the choice is in the link, so it can be bookmarked",
+      "With an area picked, a Late and behind list shows every late or behind job across its work centers, most overdue first",
+      "All work centers shows a row of totals for each area, and each work center's area; pick an area to narrow to it",
+      "Supervisors can release a job left running on a work center in their areas, from Open jobs",
+      "Shop Floor Management is in a pilot with ARC admins and area supervisors; everyone else sees it as coming soon until it goes live. The kiosk boards work for everyone",
     ],
   },
   {

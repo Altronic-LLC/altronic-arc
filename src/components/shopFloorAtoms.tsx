@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { AlertTriangle, Clock, Lock, Warehouse } from "lucide-react";
-import { useShopFloorAccess } from "@/hooks/useShopFloorSettings";
+import { useShopFloorPageAccess } from "@/hooks/useShopFloorAreas";
 import { LoadingTasks } from "./LoadingTasks";
 import { cn } from "@/lib/cn";
 import { formatPlantDate, formatPlantTime } from "@/lib/plantTime";
@@ -156,35 +156,41 @@ export function ShopFloorCountTiles({ counts }: { counts: ShopFloorCounts }) {
 }
 
 /**
- * The overview and work center pages during the pilot: ARC admins only until
- * SHOP_FLOOR_LIVE (Tim, 2026-11-12). Wraps the ROUTE, so nobody else even
- * reads the SAP schedule. The kiosk is never wrapped — a kiosk PC's account
- * isn't an admin. Navigation only: Fabric's own permission decides who can
- * read the data.
+ * The overview and work center pages during the pilot: ARC admins, and the
+ * supervisors named on SFB Areas, until SHOP_FLOOR_LIVE (Tim, 2026-11-12/13).
+ * Wraps the ROUTE, so nobody else even reads the SAP schedule. The kiosk is
+ * never wrapped — a kiosk PC's account isn't an admin. Navigation only:
+ * Fabric's own permission decides who can read the data.
+ *
+ * The header and the Dashboard don't read the areas list (useShopFloorAccess),
+ * so during the pilot a supervisor who isn't an admin opens it by its address.
  */
 export function ShopFloorPilotGate({ children }: { children: ReactNode }) {
-  const access = useShopFloorAccess();
+  const access = useShopFloorPageAccess();
   if (access.canOpen) return <>{children}</>;
   if (access.resolving) return <LoadingTasks noun="your access" />;
   return (
     <GateNotice
       icon={<Warehouse className="h-5 w-5" />}
       title="Shop Floor Management — coming soon"
-      text="It's being piloted with ARC admins and opens to everyone when it goes live. The work center boards on the shop floor already work."
+      text="It's being piloted with ARC admins and area supervisors, and opens to everyone when it goes live. The work center boards on the shop floor already work."
     />
   );
 }
 
-/** Shop floor settings and releasing a job: ARC admins only, live or not. */
-export function ShopFloorAdminGate({ children }: { children: ReactNode }) {
-  const access = useShopFloorAccess();
-  if (access.canManage) return <>{children}</>;
+/**
+ * Shop floor settings & open jobs: ARC admins (everything), and area
+ * supervisors (the open jobs in their areas, with Release). Live or not.
+ */
+export function ShopFloorSettingsGate({ children }: { children: ReactNode }) {
+  const access = useShopFloorPageAccess();
+  if (access.canManage || access.canRelease) return <>{children}</>;
   if (access.resolving) return <LoadingTasks noun="your access" />;
   return (
     <GateNotice
       icon={<Lock className="h-5 w-5" />}
-      title="Shop floor settings are for ARC admins"
-      text="Ask an ARC admin to change when jobs left running are closed, or to release a job."
+      title="Shop floor settings are for ARC admins and area supervisors"
+      text="Ask an ARC admin to change when jobs left running are closed, to release a job, or to make you the supervisor of an area."
     />
   );
 }

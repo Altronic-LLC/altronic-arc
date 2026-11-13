@@ -1,8 +1,8 @@
 <#
 .SYNOPSIS
-    Creates the Shop Floor board's two lists on Altronic_PMO (Operations):
-    "SFB Claims" and "SFB Work Center Settings". Idempotent; -WhatIf reports
-    only.
+    Creates the Shop Floor board's lists on Altronic_PMO (Operations):
+    "SFB Claims", "SFB Work Center Settings" and "SFB Areas". Idempotent;
+    -WhatIf reports only.
 
 .DESCRIPTION
     One row per job an operator starts at a work center kiosk. The handoff's
@@ -29,6 +29,15 @@
                    /operations/shop-floor/settings; give everyone READ and
                    only ARC admins EDIT in SharePoint - that permission is
                    the real boundary.
+
+      SFB Areas    (added 2026-11-13) groups of work centers and the
+                   supervisors who look after them. Title = the area's name;
+                   WorkCenters (plain text, one code per line - a work center
+                   may be in several areas); Supervisors (plain text,
+                   "Name <email>" per line, picked in ARC from the directory);
+                   SortOrder (number). Managed by ARC admins on
+                   /operations/shop-floor/settings; everyone READ, ARC admins
+                   EDIT. No seed - ARC shows the whole plant until an area exists.
 
     THE LOCK: SharePoint refuses a second item carrying a value already held
     in an "Enforce unique values" column. So:
@@ -70,6 +79,7 @@ $siteId = "coopermachineryservices.sharepoint.com,915a6183-2b71-4dfd-a8b9-181126
 $graph = "https://graph.microsoft.com/v1.0/sites/$siteId"
 $CLAIMS_NAME = "SFB Claims"
 $SETTINGS_NAME = "SFB Work Center Settings"
+$AREAS_NAME = "SFB Areas"
 
 $text = @{ maxLength = 255 }
 
@@ -104,6 +114,14 @@ $settingsColumns = @(
     @{ name = "CloseAfterHours"; displayName = "Close after (hours)"; number = @{ decimalPlaces = "none"; minimum = 1; maximum = 720 }
        description = "Blank = the DEFAULT row's hours." },
     @{ name = "Note"; displayName = "Note"; text = @{ allowMultipleLines = $true; textType = "plain" } }
+)
+
+$areaColumns = @(
+    @{ name = "WorkCenters"; displayName = "Work centers"; text = @{ allowMultipleLines = $true; textType = "plain" }
+       description = "SAP work center codes, one per line." },
+    @{ name = "Supervisors"; displayName = "Supervisors"; text = @{ allowMultipleLines = $true; textType = "plain" }
+       description = "One 'Name <email>' per line. Picked in ARC from the staff directory." },
+    @{ name = "SortOrder"; displayName = "Order"; number = @{ decimalPlaces = "none" } }
 )
 
 # --- auth -------------------------------------------------------------------
@@ -238,6 +256,54 @@ if ($settingsId) {
     }
 }
 
+# --- SFB Areas ---------------------------------------------------------------
+Write-Host "`n=== $AREAS_NAME ===" -ForegroundColor Cyan
+$areasId = $found[$AREAS_NAME]
+if ($areasId) {
+    Write-Host "  EXISTS  $AREAS_NAME ($areasId)" -ForegroundColor Yellow
+} elseif ($WhatIf) {
+    Write-Host "  WOULD CREATE  $AREAS_NAME with $($areaColumns.Count) columns" -ForegroundColor Cyan
+} else {
+    Write-Host "  CREATE  $AREAS_NAME..." -ForegroundColor Green
+    $body = @{ displayName = $AREAS_NAME; list = @{ template = "genericList" } } | ConvertTo-Json -Depth 4
+    $areasId = (Invoke-MgGraphRequest -Method POST -Uri "$graph/lists" -Body $body -ContentType "application/json")["id"]
+}
+
+if ($areasId) {
+    $have = (Invoke-MgGraphRequest -Method GET -Uri "$graph/lists/$areasId/columns").value
+    foreach ($c in $areaColumns) {
+        if ($have | Where-Object { $_["name"] -eq $c.name }) { continue }
+        if ($WhatIf) { Write-Host "    WOULD ADD  $($c.name)" -ForegroundColor Cyan; continue }
+        Invoke-MgGraphRequest -Method POST -Uri "$graph/lists/$areasId/columns" `
+            -Body ($c | ConvertTo-Json -Depth 6) -ContentType "application/json" | Out-Null
+        Write-Host "    added      $($c.name)" -ForegroundColor Green
+    }
+    if (-not $WhatIf) {
+        $titleCol = (Invoke-MgGraphRequest -Method GET -Uri "$graph/lists/$areasId/columns").value |
+            Where-Object { $_["name"] -eq "Title" }
+        Invoke-MgGraphRequest -Method PATCH -Uri "$graph/lists/$areasId/columns/$($titleCol["id"])" `
+            -Body (@{ displayName = "Area" } | ConvertTo-Json) -ContentType "application/json" | Out-Null
+
+        # Write and read back each column with a throwaway row.
+        $probe = @{ Title = "VERIFY"; WorkCenters = "90100001`n90100002"; Supervisors = "Verify Person <verify@example.com>"; SortOrder = 7 }
+        $row = Invoke-MgGraphRequest -Method POST -Uri "$graph/lists/$areasId/items" -ContentType "application/json" `
+            -Body (@{ fields = $probe } | ConvertTo-Json -Depth 4)
+        $back = Invoke-MgGraphRequest -Method GET -Uri "$graph/lists/$areasId/items/$($row.id)?`$expand=fields"
+        $bad = @()
+        foreach ($k in $probe.Keys) {
+            $got = "$($back.fields[$k])" -replace "`r`n", "`n"
+            if ($got -ne "$($probe[$k])") { $bad += "$k = '$got' (wrote '$($probe[$k])')" }
+        }
+        Invoke-MgGraphRequest -Method DELETE -Uri "$graph/lists/$areasId/items/$($row.id)" | Out-Null
+        if ($bad) {
+            Write-Host "  These did NOT read back as written:" -ForegroundColor Red
+            $bad | ForEach-Object { Write-Host "    $_" -ForegroundColor Red }
+        } else {
+            Write-Host "  Every area column wrote and read back correctly (test row deleted)." -ForegroundColor Green
+        }
+    }
+}
+
 # --- write and read back every column, then ONE duplicate try ----------------
 if (-not $WhatIf -and $claimsId) {
     Write-Host "`n=== Write/read-back check ===" -ForegroundColor Cyan
@@ -286,6 +352,7 @@ if (-not $WhatIf -and $claimsId) {
 Write-Host "`n=== Next ===" -ForegroundColor Cyan
 if ($claimsId) { Write-Host "  VITE_SP_SFB_CLAIMS_LIST_ID = $claimsId" -ForegroundColor Green }
 if ($settingsId) { Write-Host "  VITE_SP_SFB_SETTINGS_LIST_ID = $settingsId" -ForegroundColor Green }
-Write-Host "  In SharePoint: $SETTINGS_NAME -> Settings -> Permissions: everyone Read, ARC admins Edit." -ForegroundColor Gray
+if ($areasId) { Write-Host "  VITE_SP_SFB_AREAS_LIST_ID = $areasId" -ForegroundColor Green }
+Write-Host "  In SharePoint: $SETTINGS_NAME and $AREAS_NAME -> Settings -> Permissions: everyone Read, ARC admins Edit." -ForegroundColor Gray
 Write-Host "  Put it in .env.local, restart npm run dev, then run the lock test at" -ForegroundColor Gray
 Write-Host "  http://localhost:5173/dev/shop-floor-lock-test (needs VITE_USE_MOCK=false)." -ForegroundColor Gray

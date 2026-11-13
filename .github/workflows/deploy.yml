@@ -220,6 +220,7 @@ jobs:
           VITE_SP_OPERATIONS_ALERT_RECIPIENTS_LIST_ID: ${{ vars.VITE_SP_OPERATIONS_ALERT_RECIPIENTS_LIST_ID }}
           VITE_SP_SFB_CLAIMS_LIST_ID: ${{ vars.VITE_SP_SFB_CLAIMS_LIST_ID }}
           VITE_SP_SFB_SETTINGS_LIST_ID: ${{ vars.VITE_SP_SFB_SETTINGS_LIST_ID }}
+          VITE_SP_SFB_AREAS_LIST_ID: ${{ vars.VITE_SP_SFB_AREAS_LIST_ID }}
           VITE_SHOP_FLOOR_LIVE: ${{ vars.VITE_SHOP_FLOOR_LIVE }}
           # Maintenance Roles (Admin -> Maintenance Roles). No default in
           # config.ts — setting this switches CMMS role gating ON, so populate
