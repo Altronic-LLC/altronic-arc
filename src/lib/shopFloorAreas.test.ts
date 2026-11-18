@@ -140,6 +140,8 @@ describe("jobsNeedingAttention", () => {
     prodSupervisor: "",
     mrpController: "",
     stdMinRemaining: null,
+    noStdTime: true,
+    repairOrder: false,
     missingParts: false,
     partiallyConfirmed: false,
     stale: false,

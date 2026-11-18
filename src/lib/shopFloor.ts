@@ -44,7 +44,16 @@ export interface ShopFloorScheduleRow {
   ORDER_BASIC_FINISH?: string | null;
   PROD_SUPERVISOR?: string | null;
   MRP_CONTROLLER?: string | null;
+  /**
+   * Standard LABOR minutes left on this op: OP_QTY_REMAINING x minutes per
+   * piece (routing slot VGW03, setup excluded). NULL — never 0 — when the op
+   * has no standard time (Fabric, 2026-11-18).
+   */
   STD_MIN_REMAINING?: number | null;
+  /** 1 = the routing gives this op no labor time (key SAP0, or 0 minutes). */
+  IS_NO_STD_TIME?: number | null;
+  /** 1 = a repair order (order type ZPR2). */
+  IS_REPAIR_ORDER?: number | null;
   IS_MISSING_PARTS?: number | null;
   IS_PARTIALLY_CONFIRMED?: number | null;
   IS_STALE?: number | null;
@@ -69,6 +78,10 @@ export const SHOP_FLOOR_OVERVIEW_FIELDS = [
   "MATERIAL_DISPLAY",
   "SCHED_START",
   "ORDER_DUE_DATE",
+  // Work left on every op, so an order's later ops can be added up wherever
+  // they are (orderWorkLeft). Two small number columns on the whole table.
+  "STD_MIN_REMAINING",
+  "IS_NO_STD_TIME",
   "IS_MISSING_PARTS",
   "IS_PARTIALLY_CONFIRMED",
   "IS_STALE",
@@ -91,7 +104,7 @@ export const SHOP_FLOOR_DETAIL_FIELDS = [
   "SCHED_FINISH",
   "PROD_SUPERVISOR",
   "MRP_CONTROLLER",
-  "STD_MIN_REMAINING",
+  "IS_REPAIR_ORDER",
   "BLOCKS_NEXT",
 ] as const;
 
@@ -118,7 +131,14 @@ export interface ShopFloorOp {
   orderDueDate: string | null;
   prodSupervisor: string;
   mrpController: string;
+  /** Standard labor minutes left on this op; null when it has no standard time. */
   stdMinRemaining: number | null;
+  /**
+   * The routing gives this op no labor time, so how long it takes is unknown —
+   * never "no work". Shown as "No std time" and never judged at risk.
+   */
+  noStdTime: boolean;
+  repairOrder: boolean;
   missingParts: boolean;
   partiallyConfirmed: boolean;
   stale: boolean;
@@ -155,7 +175,10 @@ export function toShopFloorOp(row: ShopFloorScheduleRow, id: number): ShopFloorO
     orderDueDate: fabricDateOnly(row.ORDER_BASIC_FINISH) ?? fabricDateOnly(row.ORDER_DUE_DATE),
     prodSupervisor: text(row.PROD_SUPERVISOR),
     mrpController: text(row.MRP_CONTROLLER),
-    stdMinRemaining: num(row.STD_MIN_REMAINING),
+    // A row with no standard time carries NULL minutes; either signal is enough.
+    stdMinRemaining: flag(row.IS_NO_STD_TIME) ? null : num(row.STD_MIN_REMAINING),
+    noStdTime: flag(row.IS_NO_STD_TIME) || num(row.STD_MIN_REMAINING) === null,
+    repairOrder: flag(row.IS_REPAIR_ORDER),
     missingParts: flag(row.IS_MISSING_PARTS),
     partiallyConfirmed: flag(row.IS_PARTIALLY_CONFIRMED),
     stale: flag(row.IS_STALE),
@@ -580,6 +603,75 @@ export function summarizeWorkCenters(
     })
     .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
 }
+
+// ---------------------------------------------------------------------------
+// Work left (standard time)
+// ---------------------------------------------------------------------------
+
+/**
+ * The work left on an op's ORDER from this op on (Tim, 2026-11-18): this op's
+ * standard minutes plus every LATER open op on the same order, since all of
+ * them must be done by the order's due date — the date at risk is judged
+ * against. Queue time at the other work centers isn't counted, so this is
+ * the least the order needs, never more.
+ */
+export interface OrderWorkLeft {
+  /** This op and the later ones; null when THIS op has no standard time. */
+  minutes: number | null;
+  /** Open ops counted: this one plus the later ones. */
+  ops: number;
+  /** Later ops with no standard time — they add nothing, so the total is short. */
+  unknownOps: number;
+}
+
+/**
+ * Work left per op key, from ops covering whole orders (the overview's
+ * whole-table read). Ops that aren't on a board, and old ones, aren't open
+ * work. A later op with no standard time adds nothing; it is THIS op that
+ * must have one for a total to mean anything.
+ */
+export function orderWorkLeft(ops: ShopFloorOp[]): Map<string, OrderWorkLeft> {
+  const byOrder = new Map<string, ShopFloorOp[]>();
+  for (const op of ops) {
+    if (!isBoardOp(op) || op.stale || !op.orderNo) continue;
+    const list = byOrder.get(op.orderNo);
+    if (list) list.push(op);
+    else byOrder.set(op.orderNo, [op]);
+  }
+  const out = new Map<string, OrderWorkLeft>();
+  for (const list of byOrder.values()) {
+    // SAP operation numbers are zero-padded ("0010"), so text order is op order.
+    list.sort((a, b) => b.operation.localeCompare(a.operation, undefined, { numeric: true }));
+    let minutes = 0;
+    let unknownOps = 0;
+    let count = 0;
+    for (const op of list) {
+      // Walking from the LAST op back: the running sums are "this op and after".
+      count++;
+      const laterUnknown = unknownOps;
+      if (op.stdMinRemaining === null) unknownOps++;
+      else minutes += op.stdMinRemaining;
+      out.set(op.key, {
+        minutes: op.stdMinRemaining === null ? null : minutes,
+        ops: count,
+        unknownOps: laterUnknown,
+      });
+    }
+  }
+  return out;
+}
+
+/** Minutes as people read them: "45 min", "3 h 20 min", "52 h". Rounded up — never less than there is. */
+export function formatWorkMinutes(minutes: number): string {
+  const m = Math.ceil(minutes - 1e-9);
+  if (m < 60) return `${Math.max(m, 0)} min`;
+  const h = Math.floor(m / 60);
+  const rest = m % 60;
+  if (h >= 10) return `${Math.ceil(m / 60).toLocaleString()} h`;
+  return rest === 0 ? `${h} h` : `${h} h ${rest} min`;
+}
+
+export const NO_STD_TIME_LABEL = "No std time";
 
 /** "Order 1002092383 · Op 0010". */
 export function orderOpLabel(op: Pick<ShopFloorOp, "orderNo" | "operation">): string {

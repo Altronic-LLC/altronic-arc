@@ -120,6 +120,40 @@ describe("ShopFloorWorkCenterView — one work center's queue", () => {
     expect(screen.getByText("Old order")).toBeInTheDocument();
   });
 
+  it("shows each op's standard time left, the order's work left, and 'No std time' for none", async () => {
+    // FINAL ASSEMBLY's next up is order 1009100301 op 0050 (12 pcs × 45 min = 9 h);
+    // the order's later op 0060 is at TEST & INSPECTION (12 × 20 min = 4 h).
+    renderWithProviders(<ShopFloorWorkCenterView />, {
+      route: "/operations/shop-floor/90200001",
+      routePattern: "/operations/shop-floor/:workCenter",
+    });
+
+    const next = await screen.findByRole("region", { name: "Next up" });
+    expect(within(next).getByText("9 h of work")).toBeInTheDocument();
+    // The order's total needs the whole schedule — it arrives with it.
+    expect(await within(next).findByText(/Order: 13 h left \(2 ops\)/)).toBeInTheDocument();
+
+    const row = screen.getByText("1009100301 · 0050").closest("tr")!;
+    const headers = within(screen.getByRole("table"))
+      .getAllByRole("columnheader")
+      .map((h) => h.textContent ?? "");
+    const at = (label: string) => headers.findIndex((h) => h.includes(label));
+    const cells = within(row).getAllByRole("cell");
+    expect(cells[at("Std time left")].textContent).toBe("9 h");
+    expect(cells[at("Order work left")].textContent).toBe("13 h2 ops");
+  });
+
+  it("an op with no standard time says so, quietly, and has no order total", async () => {
+    // SMT's 1009100106 · 0020 has no labor time in its routing.
+    renderWithProviders(<ShopFloorWorkCenterView />, {
+      route: "/operations/shop-floor/90100001",
+      routePattern: "/operations/shop-floor/:workCenter",
+    });
+    const row = (await screen.findByText("1009100106 · 0020")).closest("tr")!;
+    expect(within(row).getByText("No std time")).toBeInTheDocument();
+    expect(within(row).queryByText(/0 min/)).toBeNull();
+  });
+
   it("says so when a work center has nothing open", async () => {
     renderWithProviders(<ShopFloorWorkCenterView />, {
       route: "/operations/shop-floor/90400001",

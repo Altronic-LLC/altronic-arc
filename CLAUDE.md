@@ -8928,6 +8928,23 @@ Six things that are load-bearing:
   "~560, nearly all repair" counts the table, not the board. Repair orders
   are 713 orders across many work centers (37100007, REPAIR, STRM, …), not
   just REPAIR, and 1,532 of their ops DO carry a std time.
+- **Std time left and order work left are SHOWN** (built 2026-11-18, before
+  the at-risk flag). `noStdTime` is `IS_NO_STD_TIME = 1` OR a NULL
+  `STD_MIN_REMAINING` — the flags sat NULL on every row for a load after the
+  column was added, and the NULL minutes still said it. A real 0 (nothing left
+  to make) is minutes, not "No std time". `orderWorkLeft` (lib/shopFloor) is
+  the one rule: per order, ops sorted by op number (numeric), suffix sums from
+  the last op back, leaving out non-work, qty-complete and old ops; a later op
+  with no std time adds nothing and is counted in `unknownOps`. It needs the
+  WHOLE schedule (an order's later ops are at other work centers), so
+  `STD_MIN_REMAINING` and `IS_NO_STD_TIME` moved into the overview's lean
+  fields and the work center page also reads `useShopFloorSchedule` (the
+  overview's cached query); until it lands the column says "…". The kiosk
+  shows only the op's OWN time on Next up — it doesn't read the whole table.
+  Minutes are rounded UP (`formatWorkMinutes`), never less than there is.
+  The kiosk's Next up line is `nowrap` and says "Start", not "Scheduled
+  start": with the work figure, an old date wrapped it to two lines and
+  pushed the queue's summary row off the 1080 stage.
 - **Which due date: basic finish (GLTRP) when Fabric has it.** The warehouse's
   `ORDER_DUE_DATE` is **GLTRS**, the scheduled finish SAP calculates (line 154
   of `02_rpt_vw_shopfloor_schedule.sql`), not the planners' basic finish. The

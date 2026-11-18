@@ -2998,6 +2998,16 @@ const SECTIONS: ManualSection[] = [
           order, waiting, missing parts and unscheduled. Tick the box to show old
           orders.
         </P>
+        <P>
+          <strong>Std time left</strong> is the labor time SAP's routing gives for
+          what's left of the job (quantity left times minutes per piece, without
+          setup). <strong>Order work left</strong> adds the order's later steps,
+          wherever they're done, since all of them have to be finished by the
+          order's due date; it doesn't count time waiting in other queues. A job
+          whose routing has no labor time says <strong>No std time</strong>: how
+          long it takes is unknown, not nothing. The kiosk's Next up shows the
+          job's own time.
+        </P>
         <H3>How current it is</H3>
         <P>
           All times are plant time. The top right says when SAP's schedule was last

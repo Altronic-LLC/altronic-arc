@@ -5,6 +5,7 @@ import { describeShopFloorFailure } from "@/api/shopFloor";
 import {
   usePlantClock,
   useShopFloorBoardStatus,
+  useShopFloorSchedule,
   useShopFloorWorkCenterOps,
   useShopFloorWorkCenters,
 } from "@/hooks/useShopFloor";
@@ -26,14 +27,18 @@ import {
   boardRank,
   countOps,
   formatQty,
+  formatWorkMinutes,
   isBoardOp,
   jobTiming,
   nextUp,
+  NO_STD_TIME_LABEL,
   orderOpLabel,
+  orderWorkLeft,
   SHOP_FLOOR_STATUS_LABEL,
   shopFloorStatus,
   uomLabel,
   withoutRecentlyFinished,
+  type OrderWorkLeft,
   type ShopFloorOp,
 } from "@/lib/shopFloor";
 import type { SortColumn } from "@/lib/tableSort";
@@ -45,7 +50,10 @@ import { cn } from "@/lib/cn";
 // starting and finishing jobs belongs to the kiosk, with a badge scan.
 // =============================================================================
 
-const COLUMNS = (now: Date, claimed: ReadonlySet<string>): SortColumn<ShopFloorOp>[] => [
+/** The order totals, or why there are none yet (they need the whole schedule, read for the overview). */
+type WorkLeftState = { state: "ready"; byKey: Map<string, OrderWorkLeft> } | { state: "loading" } | { state: "failed" };
+
+const COLUMNS = (now: Date, claimed: ReadonlySet<string>, workLeft: WorkLeftState): SortColumn<ShopFloorOp>[] => [
   {
     key: "board",
     label: "Status",
@@ -62,6 +70,25 @@ const COLUMNS = (now: Date, claimed: ReadonlySet<string>): SortColumn<ShopFloorO
     kind: "number",
     value: (o) => formatQty(o.qtyRemaining),
     sortValue: (o) => o.qtyRemaining,
+    noFilter: true,
+  },
+  {
+    key: "stdLeft",
+    label: "Std time left",
+    kind: "number",
+    value: (o) => (o.noStdTime || o.stdMinRemaining === null ? NO_STD_TIME_LABEL : formatWorkMinutes(o.stdMinRemaining)),
+    sortValue: (o) => o.stdMinRemaining,
+    noFilter: true,
+  },
+  {
+    key: "orderLeft",
+    label: "Order work left",
+    kind: "number",
+    value: (o) => {
+      const m = workLeft.state === "ready" ? workLeft.byKey.get(o.key)?.minutes : null;
+      return m === null || m === undefined ? "" : formatWorkMinutes(m);
+    },
+    sortValue: (o) => (workLeft.state === "ready" ? (workLeft.byKey.get(o.key)?.minutes ?? null) : null),
     noFilter: true,
   },
   {
@@ -116,6 +143,7 @@ function WorkCenterScreen() {
   const isPhone = useIsPhone();
   const [showOld, setShowOld] = useState(false);
 
+  const scheduleQ = useShopFloorSchedule();
   const claimsQ = useOpenSfbClaims();
   const finishedKeys = useRecentlyFinishedKeys();
   const claimByKey = useMemo(
@@ -127,6 +155,15 @@ function WorkCenterScreen() {
     () => withoutRecentlyFinished((opsQ.data ?? []).filter(isBoardOp), finishedKeys, claimed),
     [opsQ.data, finishedKeys, claimed],
   );
+  // An order's later ops sit at other work centers, so its total needs the
+  // whole schedule: the overview's read, shared through the cache.
+  const allClaimed = useMemo(() => new Set((claimsQ.data ?? []).map((c) => c.orderOpKey)), [claimsQ.data]);
+  const workLeft = useMemo<WorkLeftState>(() => {
+    if (scheduleQ.data) {
+      return { state: "ready", byKey: orderWorkLeft(withoutRecentlyFinished(scheduleQ.data, finishedKeys, allClaimed)) };
+    }
+    return scheduleQ.isError ? { state: "failed" } : { state: "loading" };
+  }, [scheduleQ.data, scheduleQ.isError, finishedKeys, allClaimed]);
   const oldCount = all.filter((o) => o.stale).length;
   const rows = useMemo(() => (showOld ? all : all.filter((o) => !o.stale)), [all, showOld]);
   const counts = useMemo(() => countOps(all, now, claimed), [all, now, claimed]);
@@ -136,7 +173,7 @@ function WorkCenterScreen() {
     all.find((o) => o.workCenterName)?.workCenterName ||
     workCenter;
 
-  const columns = useMemo(() => COLUMNS(now, claimed), [now, claimed]);
+  const columns = useMemo(() => COLUMNS(now, claimed, workLeft), [now, claimed, workLeft]);
   const table = useSortableTable<ShopFloorOp>({
     rows,
     columns,
@@ -187,7 +224,7 @@ function WorkCenterScreen() {
       ) : (
         <>
           <ShopFloorCountTiles counts={counts} />
-          <NextUpCard op={next} now={now} />
+          <NextUpCard op={next} now={now} workLeft={workLeft} />
 
           {oldCount > 0 && (
             <label className="flex items-center gap-2 text-sm text-fg-muted">
@@ -204,12 +241,18 @@ function WorkCenterScreen() {
           ) : isPhone ? (
             <div className="flex flex-col gap-2">
               {table.rows.map((o) => (
-                <OpCard key={o.key} op={o} now={now} who={claimByKey.get(o.key)?.employeeName} />
+                <OpCard
+                  key={o.key}
+                  op={o}
+                  now={now}
+                  who={claimByKey.get(o.key)?.employeeName}
+                  workLeft={workLeft}
+                />
               ))}
             </div>
           ) : (
             <div className="scroll-elegant overflow-x-auto rounded-lg border border-border">
-              <table className="w-full min-w-[1100px] border-collapse text-sm">
+              <table className="w-full min-w-[1300px] border-collapse text-sm">
                 <thead>
                   <tr className="border-b border-border bg-surface-2 text-left">
                     {columns.map((c) => (
@@ -242,6 +285,12 @@ function WorkCenterScreen() {
                         </td>
                         <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
                           {formatQty(o.qtyRemaining)} {uomLabel(o.uom)}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+                          <StdTimeLeft op={o} />
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+                          <OrderWorkLeftCell op={o} workLeft={workLeft} />
                         </td>
                         <td className="whitespace-nowrap px-3 py-2">
                           {o.schedStart ? formatPlantWhen(o.schedStart, now) : "—"}
@@ -281,8 +330,53 @@ function StatusCell({ op, isNext, who }: { op: ShopFloorOp; isNext: boolean; who
   );
 }
 
+/**
+ * This op's standard minutes left, or "No std time", quietly: the routing
+ * gives it no labor time, so how long it takes is unknown, not nothing.
+ */
+function StdTimeLeft({ op }: { op: ShopFloorOp }) {
+  if (op.noStdTime || op.stdMinRemaining === null) {
+    return (
+      <span
+        className="text-[12px] text-fg-muted"
+        title="The SAP routing gives this operation no labor time, so ARC can't say how long it takes."
+      >
+        {NO_STD_TIME_LABEL}
+      </span>
+    );
+  }
+  return <>{formatWorkMinutes(op.stdMinRemaining)}</>;
+}
+
+/** This op plus the order's later ops: what has to be done by the order's due date. */
+function OrderWorkLeftCell({ op, workLeft }: { op: ShopFloorOp; workLeft: WorkLeftState }) {
+  if (workLeft.state === "loading") return <span className="text-fg-muted">…</span>;
+  if (workLeft.state === "failed") {
+    return (
+      <span className="text-fg-muted" title="Couldn't read the rest of the schedule to add up the order's later operations.">
+        —
+      </span>
+    );
+  }
+  const w = workLeft.byKey.get(op.key);
+  if (!w || w.minutes === null) return <span className="text-fg-muted">—</span>;
+  return (
+    <span className="inline-flex flex-col items-end">
+      <span>{formatWorkMinutes(w.minutes)}</span>
+      {/* Nothing under it when it's this op alone: the same figure as the column before. */}
+      {w.ops > 1 && <span className="text-[11px] text-fg-muted">{orderWorkLeftNote(w)}</span>}
+    </span>
+  );
+}
+
+/** "3 ops", "3 ops · 1 with no std time". */
+function orderWorkLeftNote(w: OrderWorkLeft): string {
+  const ops = `${w.ops} ops`;
+  return w.unknownOps > 0 ? `${ops} · ${w.unknownOps} with no std time` : ops;
+}
+
 /** The job to start next — yellow, or red when its order is past due (the mockup); a Behind chip when it's only past its op start. */
-function NextUpCard({ op, now }: { op: ShopFloorOp | null; now: Date }) {
+function NextUpCard({ op, now, workLeft }: { op: ShopFloorOp | null; now: Date; workLeft: WorkLeftState }) {
   if (!op) {
     return (
       <div className="rounded-lg border border-dashed border-border p-4 text-sm text-fg-muted">
@@ -314,12 +408,32 @@ function NextUpCard({ op, now }: { op: ShopFloorOp | null; now: Date }) {
           {formatQty(op.qtyRemaining)} {uomLabel(op.uom)} to run
         </span>
         {op.schedStart && <span>Scheduled start {formatPlantWhen(op.schedStart, now)}</span>}
+        <span>
+          {op.noStdTime || op.stdMinRemaining === null ? (
+            <span className="font-normal text-fg-muted">{NO_STD_TIME_LABEL}</span>
+          ) : (
+            <>{formatWorkMinutes(op.stdMinRemaining)} of work</>
+          )}
+        </span>
+        <OrderWorkLeftLine op={op} workLeft={workLeft} />
       </div>
     </section>
   );
 }
 
-function OpCard({ op, now, who }: { op: ShopFloorOp; now: Date; who?: string }) {
+/** "Order: 13 h left (2 ops)", only when the order has more after this op. */
+function OrderWorkLeftLine({ op, workLeft }: { op: ShopFloorOp; workLeft: WorkLeftState }) {
+  if (workLeft.state !== "ready") return null;
+  const w = workLeft.byKey.get(op.key);
+  if (!w || w.minutes === null || w.ops < 2) return null;
+  return (
+    <span>
+      Order: {formatWorkMinutes(w.minutes)} left ({orderWorkLeftNote(w)})
+    </span>
+  );
+}
+
+function OpCard({ op, now, who, workLeft }: { op: ShopFloorOp; now: Date; who?: string; workLeft: WorkLeftState }) {
   const timing = jobTiming(op, now, who !== undefined ? new Set([op.key]) : undefined);
   return (
     <div className={cn("flex flex-col gap-2 rounded-lg border border-border bg-surface p-3", op.stale && "opacity-70")}>
@@ -338,6 +452,13 @@ function OpCard({ op, now, who }: { op: ShopFloorOp; now: Date; who?: string }) 
         </span>
         {op.schedStart && <span>· {formatPlantWhen(op.schedStart, now)}</span>}
         {timing && <TimingChip timing={timing} />}
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3 text-xs text-fg-muted">
+        <span>
+          <StdTimeLeft op={op} />
+          {!op.noStdTime && op.stdMinRemaining !== null && " of work"}
+        </span>
+        <OrderWorkLeftLine op={op} workLeft={workLeft} />
       </div>
     </div>
   );

@@ -67,6 +67,23 @@ describe("listShopFloorSchedule", () => {
     expect(ops[0].schedStart?.toISOString()).toBe("2026-10-02T18:36:10.000Z");
   });
 
+  it("asks for the work left on EVERY op, so an order's later ops can be added up", async () => {
+    fabricQuery.mockResolvedValueOnce({
+      schedules: {
+        items: [{ ...row("a"), STD_MIN_REMAINING: null, IS_NO_STD_TIME: 1 }],
+        endCursor: null,
+        hasNextPage: false,
+      },
+    });
+    const [o] = await listShopFloorSchedule();
+    const query: string = fabricQuery.mock.calls[0][0];
+    expect(query).toContain("STD_MIN_REMAINING");
+    expect(query).toContain("IS_NO_STD_TIME");
+    // NULL minutes are "no std time", never zero work.
+    expect(o.noStdTime).toBe(true);
+    expect(o.stdMinRemaining).toBeNull();
+  });
+
   it("refuses to hand back a partial table when the cursor never ends", async () => {
     fabricQuery.mockResolvedValue({ schedules: { items: [row("x")], endCursor: "again", hasNextPage: true } });
     await expect(listShopFloorSchedule()).rejects.toThrow(/partial table/);

@@ -21,7 +21,16 @@ import { SFB_SETTINGS_AVAILABLE } from "@/api/shopFloorSettings";
 import { claimOpenHours, cleanupRuleFor, hoursText, type CleanupRule } from "@/lib/shopFloorCleanup";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { formatPlantDate, formatPlantTime, formatPlantWhen } from "@/lib/plantTime";
-import { formatQty, isLoadStale, jobTiming, shopFloorStatus, uomLabel, type ShopFloorOp } from "@/lib/shopFloor";
+import {
+  formatQty,
+  formatWorkMinutes,
+  isLoadStale,
+  jobTiming,
+  NO_STD_TIME_LABEL,
+  shopFloorStatus,
+  uomLabel,
+  type ShopFloorOp,
+} from "@/lib/shopFloor";
 import {
   boardActionProblem,
   buildKioskBoard,
@@ -833,11 +842,21 @@ function NextUp({
       >
         {op.material} {op.materialDesc}
       </div>
-      <div style={{ display: "flex", gap: 44, fontSize: 30, fontWeight: 600 }}>
+      {/* One line, never wrapping: a second line pushes the queue's last row
+          off the 1080 stage. "Start", not "Scheduled start", for the room the
+          work figure needs beside an old date like "Nov 9, 12:44 PM". */}
+      <div style={{ display: "flex", gap: 36, fontSize: 30, fontWeight: 600, whiteSpace: "nowrap", maxWidth: "100%", overflow: "hidden" }}>
         <span>
           {formatQty(op.qtyRemaining)} {uomLabel(op.uom)} to run
         </span>
-        {op.schedStart && <span>Scheduled start {formatPlantWhen(op.schedStart, now)}</span>}
+        {op.schedStart && <span>Start {formatPlantWhen(op.schedStart, now)}</span>}
+        {/* The routing's labor time for this op. None is "No std time", in a
+            lighter weight — unknown, never "no work". */}
+        {op.noStdTime || op.stdMinRemaining === null ? (
+          <span style={{ fontWeight: 500, opacity: 0.75 }}>{NO_STD_TIME_LABEL}</span>
+        ) : (
+          <span>{formatWorkMinutes(op.stdMinRemaining)} of work</span>
+        )}
       </div>
     </button>
   );

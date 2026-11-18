@@ -53,6 +53,11 @@ interface Seed {
   stale?: boolean;
   nonWork?: boolean;
   control?: string;
+  /** Standard labor minutes per piece (default 0.36). */
+  minPerPc?: number;
+  /** The routing gives it no labor time — "No std time". */
+  noStd?: boolean;
+  repair?: boolean;
 }
 
 const SEEDS: Seed[] = [
@@ -62,7 +67,7 @@ const SEEDS: Seed[] = [
   { wc: "90100001", order: "1009100103", op: "0020", text: "PLACE COMPONENTS", material: "9100-0103-00", desc: "PCB ASSY, CONTROLLER REV C", qty: 240, startIn: -9 * 24, seq: 1, control: "ZP03" },
   { wc: "90100001", order: "1009100104", op: "0010", text: "PRINT PASTE", material: "9100-0104-00", desc: "PCB ASSY, SENSOR INTERFACE", qty: 120, startIn: -2 * 24, seq: 2 },
   { wc: "90100001", order: "1009100105", op: "0010", text: "PRINT PASTE", material: "9100-0105-00", desc: "PCB ASSY, DISPLAY DRIVER", qty: 80, startIn: -0.5, seq: 3 },
-  { wc: "90100001", order: "1009100106", op: "0020", text: "PLACE COMPONENTS", material: "9100-0106-00", desc: "PCB ASSY, POWER SUPPLY", qty: 60, startIn: 5, seq: 4 },
+  { wc: "90100001", order: "1009100106", op: "0020", text: "PLACE COMPONENTS", material: "9100-0106-00", desc: "PCB ASSY, POWER SUPPLY", qty: 60, startIn: 5, seq: 4, noStd: true },
   { wc: "90100001", order: "1009100107", op: "0020", text: "PLACE COMPONENTS", material: "9100-0107-00", desc: "PCB ASSY, COMMS MODULE", qty: 500, startIn: 26, seq: 5 },
   { wc: "90100001", order: "1009100108", op: "0010", text: "PRINT PASTE", material: "9100-0108-00", desc: "PCB ASSY, LOGIC BOARD", qty: 150, startIn: 3, missing: true },
   { wc: "90100001", order: "1009100103", op: "0040", text: "REFLOW", material: "9100-0103-00", desc: "PCB ASSY, CONTROLLER REV C", qty: 240, startIn: 8, waitingOn: "0020" },
@@ -75,14 +80,14 @@ const SEEDS: Seed[] = [
   { wc: "90100002", order: "1009100203", op: "0030", text: "WAVE SOLDER", material: "9100-0203-00", desc: "PCB ASSY, PICKUP CONDITIONER", qty: 30, startIn: 30, seq: 2 },
 
   // FINAL ASSEMBLY — nothing running, next up late by a day, missing parts.
-  { wc: "90200001", order: "1009100301", op: "0050", text: "FINAL ASSEMBLY", material: "9100-0301-00", desc: "IGNITION SYSTEM, 16 CYL", qty: 12, startIn: -1.2 * 24, seq: 1 },
+  { wc: "90200001", order: "1009100301", op: "0050", text: "FINAL ASSEMBLY", material: "9100-0301-00", desc: "IGNITION SYSTEM, 16 CYL", qty: 12, startIn: -1.2 * 24, seq: 1, minPerPc: 45 },
   { wc: "90200001", order: "1009100302", op: "0050", text: "FINAL ASSEMBLY", material: "9100-0302-00", desc: "CONTROLLER, PANEL MOUNT", qty: 4, startIn: 20, seq: 2 },
   { wc: "90200001", order: "1009100303", op: "0050", text: "FINAL ASSEMBLY", material: "9100-0303-00", desc: "IGNITION SYSTEM, 8 CYL", qty: 8, startIn: -3, missing: true },
   { wc: "90200001", order: "1009100304", op: "0050", text: "FINAL ASSEMBLY", material: "9100-0304-00", desc: "SENSOR KIT", qty: 40, startIn: 50, missing: true },
 
   // TEST & INSPECTION — a waiting op only, plus an unscheduled one.
-  { wc: "90300001", order: "1009100301", op: "0060", text: "TEST & INSPECT", material: "9100-0301-00", desc: "IGNITION SYSTEM, 16 CYL", qty: 12, startIn: 6, waitingOn: "0050" },
-  { wc: "90300001", order: "1009100401", op: "0010", text: "TEST & INSPECT", material: "9100-0401-00", desc: "SPARE PARTS KIT", qty: 5, startIn: Number.NaN },
+  { wc: "90300001", order: "1009100301", op: "0060", text: "TEST & INSPECT", material: "9100-0301-00", desc: "IGNITION SYSTEM, 16 CYL", qty: 12, startIn: 6, waitingOn: "0050", minPerPc: 20 },
+  { wc: "90300001", order: "1009100401", op: "0010", text: "TEST & INSPECT", material: "9100-0401-00", desc: "SPARE PARTS KIT", qty: 5, startIn: Number.NaN, noStd: true, repair: true },
 
   // HAND ASSEMBLY — more running than the kiosk has room for (live, one
   // work center had 10), plus one queued job.
@@ -98,6 +103,7 @@ const SEEDS: Seed[] = [
 
 export function buildMockShopFloorSchedule(now: Date = new Date()): ShopFloorScheduleRow[] {
   return SEEDS.map((s) => {
+    const remaining = s.partial ? Math.round(s.qty / 2) : s.qty;
     const start = Number.isNaN(s.startIn) ? null : new Date(now.getTime() + s.startIn * HOUR);
     const finish = start ? new Date(start.getTime() + 2 * HOUR) : null;
     const due = start ? new Date(start.getTime() + 7 * DAY) : null;
@@ -113,13 +119,16 @@ export function buildMockShopFloorSchedule(now: Date = new Date()): ShopFloorSch
       MATERIAL_DESC: s.desc,
       UOM: "ST",
       OP_QTY: s.qty,
-      OP_QTY_REMAINING: s.partial ? Math.round(s.qty / 2) : s.qty,
+      OP_QTY_REMAINING: remaining,
       SCHED_START: start ? asPlantLocal(start) : null,
       SCHED_FINISH: finish ? asPlantLocal(finish) : null,
       ORDER_DUE_DATE: due ? `${asPlantLocal(due).slice(0, 10)}T00:00:00Z` : null,
       PROD_SUPERVISOR: "PCB",
       MRP_CONTROLLER: "SM",
-      STD_MIN_REMAINING: s.qty * 0.36,
+      // NULL, never 0, with no standard time — as the warehouse view does.
+      STD_MIN_REMAINING: s.noStd ? null : Math.round(remaining * (s.minPerPc ?? 0.36) * 100) / 100,
+      IS_NO_STD_TIME: s.noStd ? 1 : 0,
+      IS_REPAIR_ORDER: s.repair ? 1 : 0,
       IS_MISSING_PARTS: s.missing ? 1 : 0,
       IS_PARTIALLY_CONFIRMED: s.partial ? 1 : 0,
       IS_STALE: s.stale ? 1 : 0,
