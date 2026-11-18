@@ -31,6 +31,8 @@ export interface WorkCenterCleanupSetting {
   cleanupOn: boolean;
   /** null = the DEFAULT row's hours (on a work center row) / 16 (on DEFAULT). */
   closeAfterHours: number | null;
+  /** Shifts a day, 1–3 (lib/shopFloorShifts). null = the DEFAULT row's / one shift. */
+  shiftsPerDay: number | null;
   note: string;
 }
 

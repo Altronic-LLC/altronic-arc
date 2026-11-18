@@ -24,8 +24,12 @@
                    jobs left running. Title = a work center number, or DEFAULT
                    for every work center without a row of its own;
                    CleanupEnabled (yes/no), CloseAfterHours (number, blank =
-                   the default's), Note. Seeded with DEFAULT = on, 16 hours,
-                   ONLY while the list is empty. Managed by ARC admins on
+                   the default's), Note; ShiftsPerDay (number 1-3, blank = the
+                   default's - added 2026-11-18, RE-RUN this script on a list
+                   made before that; ARC reads without it until then). Seeded
+                   with DEFAULT = on, 16 hours, 1 shift, ONLY while the list
+                   is empty; a re-run fills in DEFAULT's ShiftsPerDay = 1 only
+                   if it is blank. Managed by ARC admins on
                    /operations/shop-floor/settings; give everyone READ and
                    only ARC admins EDIT in SharePoint - that permission is
                    the real boundary.
@@ -113,6 +117,8 @@ $settingsColumns = @(
        description = "Close a job left running past CloseAfterHours automatically (the kiosks do it)." },
     @{ name = "CloseAfterHours"; displayName = "Close after (hours)"; number = @{ decimalPlaces = "none"; minimum = 1; maximum = 720 }
        description = "Blank = the DEFAULT row's hours." },
+    @{ name = "ShiftsPerDay"; displayName = "Shifts a day"; number = @{ decimalPlaces = "none"; minimum = 1; maximum = 3 }
+       description = "1, 2 or 3 shifts a day - for the at-risk rule. Blank = the DEFAULT row's." },
     @{ name = "Note"; displayName = "Note"; text = @{ allowMultipleLines = $true; textType = "plain" } }
 )
 
@@ -204,7 +210,7 @@ $settingsId = $found[$SETTINGS_NAME]
 if ($settingsId) {
     Write-Host "  EXISTS  $SETTINGS_NAME ($settingsId)" -ForegroundColor Yellow
 } elseif ($WhatIf) {
-    Write-Host "  WOULD CREATE  $SETTINGS_NAME with $($settingsColumns.Count) columns + the DEFAULT row (on, 16 h)" -ForegroundColor Cyan
+    Write-Host "  WOULD CREATE  $SETTINGS_NAME with $($settingsColumns.Count) columns + the DEFAULT row (on, 16 h, 1 shift)" -ForegroundColor Cyan
 } else {
     Write-Host "  CREATE  $SETTINGS_NAME..." -ForegroundColor Green
     $body = @{ displayName = $SETTINGS_NAME; list = @{ template = "genericList" } } | ConvertTo-Json -Depth 4
@@ -232,13 +238,23 @@ if ($settingsId) {
         $rows = Invoke-MgGraphRequest -Method GET -Uri "$graph/lists/$settingsId/items?`$top=1"
         if ($rows.value.Count -eq 0) {
             Invoke-MgGraphRequest -Method POST -Uri "$graph/lists/$settingsId/items" -ContentType "application/json" `
-                -Body (@{ fields = @{ Title = "DEFAULT"; CleanupEnabled = $true; CloseAfterHours = 16
+                -Body (@{ fields = @{ Title = "DEFAULT"; CleanupEnabled = $true; CloseAfterHours = 16; ShiftsPerDay = 1
                                       Note = "Every work center without a row of its own." } } | ConvertTo-Json -Depth 4) | Out-Null
-            Write-Host "    seeded     DEFAULT = on, 16 hours" -ForegroundColor Green
+            Write-Host "    seeded     DEFAULT = on, 16 hours, 1 shift" -ForegroundColor Green
+        } else {
+            # A list made before ShiftsPerDay: give DEFAULT one shift, but only
+            # where it is BLANK - never over a value an admin set.
+            $all = Invoke-MgGraphRequest -Method GET -Uri "$graph/lists/$settingsId/items?`$expand=fields(`$select=Title,ShiftsPerDay)&`$top=999"
+            $def = $all.value | Where-Object { "$($_.fields["Title"])".Trim().ToUpper() -eq "DEFAULT" } | Select-Object -First 1
+            if ($def -and -not $def.fields["ShiftsPerDay"]) {
+                Invoke-MgGraphRequest -Method PATCH -Uri "$graph/lists/$settingsId/items/$($def.id)/fields" -ContentType "application/json" `
+                    -Body (@{ ShiftsPerDay = 1 } | ConvertTo-Json) | Out-Null
+                Write-Host "    set        DEFAULT ShiftsPerDay = 1 (it was blank)" -ForegroundColor Green
+            }
         }
 
         # Write and read back each column with a throwaway row.
-        $probe = @{ Title = "VERIFY"; CleanupEnabled = $false; CloseAfterHours = 48; Note = "verify" }
+        $probe = @{ Title = "VERIFY"; CleanupEnabled = $false; CloseAfterHours = 48; ShiftsPerDay = 2; Note = "verify" }
         $row = Invoke-MgGraphRequest -Method POST -Uri "$graph/lists/$settingsId/items" -ContentType "application/json" `
             -Body (@{ fields = $probe } | ConvertTo-Json -Depth 4)
         $back = Invoke-MgGraphRequest -Method GET -Uri "$graph/lists/$settingsId/items/$($row.id)?`$expand=fields"

@@ -512,7 +512,7 @@ src/
 │   ├── shopFloor.ts              Shop Floor — SAP open operations, work centers + last load from Fabric (`schedules` / `work_centers` / `vw_board_statuses`), READ-ONLY, paged
 │   ├── shopFloorClaims.ts        SFB Claims (PMO) — open claims (CLAIM_STATE), recent finishes, Start (refusal → who has it) / Finish; demo store with the same unique keys
 │   ├── shopFloorLockTest.ts      Runs the claim lock test (two creates at once × N rounds) through graphFetch — dev page only
-│   ├── shopFloorSettings.ts      SFB Work Center Settings (PMO) — when the kiosks close a job left running: DEFAULT + per work center; read fresh before each write, DEFAULT can't be removed
+│   ├── shopFloorSettings.ts      SFB Work Center Settings (PMO) — when the kiosks close a job left running + shifts a day: DEFAULT + per work center; read fresh before each write, DEFAULT can't be removed
 │   ├── shopFloorAreas.ts         SFB Areas (PMO) — groups of work centers + their supervisors (text lines); read fresh before each write, unique names, delete OK
 │   ├── mcns.ts                   MCNs CRUD + the workflow (fresh read, one PATCH per step) + comments (Operations, PMO site) — no delete
 │   ├── mcnRoles.ts               MCN Roles (member / approver / admin) + MCN Distribution Groups (Name <email> lines)
@@ -930,6 +930,7 @@ src/
 │   ├── shopFloorKiosk.ts         The kiosk board (pure) — sections, late pill, badge normalising (6 digits), what Start / Finish would say
 │   ├── shopFloorLockTest.ts      The claim lock test's pass rule (pure) — exactly one winner every round, one refusal signature, restart after Finish
 │   ├── shopFloorCleanup.ts       When a claim is left running (pure) — each work center's rule (own row → DEFAULT → on/16 h), over the limit, which to close
+│   ├── shopFloorShifts.ts        Shifts a day per work center (pure) — own row → DEFAULT → 1, for the at-risk rule
 │   ├── shopFloorAreas.ts         Shop floor areas (pure) — whose areas, ?area= selection + default, area totals, late & behind across an area, who may release
 │   ├── harnessPartRequest.ts     A harness part number request — new / retired / already listed, and its email (pure)
 │   ├── mcnFields.ts              MCN columns as DATA — the 10 Requires…/Incorporate lines, $select, scope JSON, people-as-lines
@@ -1224,7 +1225,7 @@ src/
 │   ├── ShopFloorView.tsx         Shop Floor Management (/operations/shop-floor) — plant totals + every work center's counts and next up; sortable, cards on a phone
 │   ├── ShopFloorWorkCenterView.tsx One work center's queue (/operations/shop-floor/:workCenter) — Next up, every op in board order, old orders behind a box
 │   ├── ShopFloorKioskView.tsx    The work center kiosk board (/operations/shop-floor/kiosk?wc=) — chrome-less 1920×1080 stage, badge check, Start/Finish, amber past the limit + the stale sweep
-│   ├── ShopFloorSettingsView.tsx Shop floor settings (/operations/shop-floor/settings) — ARC admins: the close per work center, areas, every open job + Release; a supervisor: their areas' open jobs + Release
+│   ├── ShopFloorSettingsView.tsx Shop floor settings (/operations/shop-floor/settings) — ARC admins: the close and shifts a day per work center, areas, every open job + Release; a supervisor: their areas' open jobs + Release
 │   ├── McnsView.tsx              MCN register (/operations/mcns) — opens on open MCNs, sortable, cards on a phone
 │   ├── McnDetailView.tsx         One MCN (/operations/mcns/:id) — form-order cards, the workflow button, locks after submit
 │   ├── McnSettingsView.tsx       MCN Settings — the Manufacturing Team's roles and the eight distribution groups
@@ -9146,6 +9147,30 @@ limit is per work center. Rules in `lib/shopFloorCleanup.ts`, settings in
 - Kiosks re-read the settings every 5 minutes, in the background.
 - Demo: COIL WINDING (90400001) off / 40 h with S. Chen open 44 h (amber, not
   closed); FINAL ASSEMBLY 24 h. Tests call `__resetSfbSettingsMock()`.
+- **Shifts a day live on the same list** (Tim, 2026-11-18) — `ShiftsPerDay`,
+  a number 1–3, blank = the DEFAULT row's. The at-risk rule needs working
+  minutes left before an order is due: WHICH days the plant works is SAP's
+  factory calendar (Fabric `shopfloor.workday_calendar`, CAL_DATE /
+  IS_WORKDAY / WORKDAY_SEQ, a year back and two ahead, refreshed with the
+  30-minute load); HOW MANY hours a day is this. `shiftsRuleFor`
+  (lib/shopFloorShifts) is the one rule: own row (1–3) → DEFAULT row → **1**,
+  the cautious guess (fewest hours, so at risk errs towards flagging). SAP's
+  work center capacity tables (CRCA / KAKO / KAPA: times, breaks, number of
+  capacities, shift sequences) were requested from Fabric 2026-11-18 and may
+  REPLACE this column if they turn out to be maintained.
+  - **The column is added by re-running `create-shop-floor-lists.ps1`**,
+    separately from a deploy, so the read asks for it and on a 400 reads
+    without it and remembers (`sfbShiftsColumnAvailable`, the MRB Watchers
+    arrangement) — a 400 here would otherwise stop every kiosk closing jobs.
+    Missing is only concluded once the slim read succeeds. While it's missing,
+    a save leaves the column out of the write (naming it 400s the whole
+    write) and REFUSES only a change to shifts, naming the script; the screen
+    says so and hides the picker. The script seeds DEFAULT = 1 on a new list,
+    and on a re-run fills DEFAULT's ShiftsPerDay = 1 only where it is blank.
+  - A save that doesn't name `shiftsPerDay` keeps the row's value.
+  - Still to come for at risk: shift start/end times and breaks (how much of
+    TODAY is left), and what to do when several people work a work center at
+    once. Demo: DEFAULT 1, COIL WINDING 3, FINAL ASSEMBLY follows the default.
 
 **Every polling query a kiosk depends on sets `refetchIntervalInBackground:
 true`.** React Query stops a `refetchInterval` while the tab is hidden, and the

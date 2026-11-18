@@ -113,7 +113,7 @@ describe("Shop Floor pilot gate", () => {
     mocks.emails = ["pat.example@altronic-llc.com"];
     renderWithProviders(<ShopFloorSettingsView />, { route: "/operations/shop-floor/settings" });
     expect(await screen.findByRole("heading", { name: "Open jobs in your areas" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Jobs left running" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Work center settings" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Areas" })).toBeNull();
   });
 });

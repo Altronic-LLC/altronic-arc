@@ -82,6 +82,54 @@ describe("ShopFloorSettingsView", () => {
     );
   });
 
+  it("shows each work center's shifts a day, and the default's", async () => {
+    // Demo: DEFAULT 1 shift, COIL WINDING 3, FINAL ASSEMBLY follows the default.
+    open();
+    const defaultCard = (await screen.findByText("Every other work center")).parentElement!;
+    expect(within(defaultCard).getByText("1 shift a day")).toBeInTheDocument();
+    const table = (await screen.findAllByRole("table"))[0];
+    const headers = within(table).getAllByRole("columnheader").map((h) => h.textContent ?? "");
+    const at = headers.findIndex((h) => h.includes("Shifts a day"));
+    const cell = (wc: string) => within(within(table).getByText(wc).closest("tr")!).getAllByRole("cell")[at];
+    expect(cell("90400001").textContent).toBe("3");
+    expect(cell("90200001").textContent).toBe("1 (default)");
+  });
+
+  it("sets a work center's shifts a day, and back to the default", async () => {
+    const user = userEvent.setup();
+    open();
+    await user.click(await screen.findByRole("button", { name: "Edit 90200001" }));
+    let dialog = screen.getByRole("dialog", { name: "Edit 90200001" });
+    await user.click(within(dialog).getByRole("radio", { name: "2" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(async () =>
+      expect((await listSfbSettings()).find((s) => s.workCenter === "90200001")?.shiftsPerDay).toBe(2),
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Edit 90200001" }));
+    dialog = screen.getByRole("dialog", { name: "Edit 90200001" });
+    expect(within(dialog).getByRole("radio", { name: "2" })).toBeChecked();
+    await user.click(within(dialog).getByRole("radio", { name: "Default (1)" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(async () =>
+      expect((await listSfbSettings()).find((s) => s.workCenter === "90200001")?.shiftsPerDay).toBeNull(),
+    );
+  });
+
+  it("the default always says how many shifts — no 'follow the default' on it", async () => {
+    const user = userEvent.setup();
+    open();
+    await user.click(await screen.findByRole("button", { name: "Change default" }));
+    const dialog = screen.getByRole("dialog", { name: "Default for every other work center" });
+    expect(within(dialog).getByRole("radio", { name: "1" })).toBeChecked();
+    expect(within(dialog).queryByRole("radio", { name: /Default/ })).toBeNull();
+    await user.click(within(dialog).getByRole("radio", { name: "2" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(async () =>
+      expect((await listSfbSettings()).find((s) => s.workCenter === "DEFAULT")?.shiftsPerDay).toBe(2),
+    );
+  });
+
   it("refuses a limit that isn't whole hours from 1 to 720", async () => {
     const user = userEvent.setup();
     open();

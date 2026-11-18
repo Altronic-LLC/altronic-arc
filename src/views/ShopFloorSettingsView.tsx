@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, MapPinned, Pencil, Plus, Settings, Trash2 } from "lucide-react";
 import { SFB_CLAIMS_AVAILABLE, type SfbClaim } from "@/api/shopFloorClaims";
-import { SFB_SETTINGS_AVAILABLE } from "@/api/shopFloorSettings";
+import { SFB_SETTINGS_AVAILABLE, sfbShiftsColumnAvailable } from "@/api/shopFloorSettings";
 import { SFB_AREAS_AVAILABLE } from "@/api/shopFloorAreas";
 import { useOpenSfbClaims } from "@/hooks/useShopFloorClaims";
 import { usePlantClock, useShopFloorWorkCenters } from "@/hooks/useShopFloor";
@@ -39,6 +39,12 @@ import {
   type WorkCenterCleanupSetting,
 } from "@/lib/shopFloorCleanup";
 import {
+  BUILT_IN_SHIFTS_PER_DAY,
+  SHIFTS_PER_DAY_OPTIONS,
+  shiftsRuleFor,
+  shiftsText,
+} from "@/lib/shopFloorShifts";
+import {
   areaDraftProblem,
   areaNamesFor,
   canReleaseClaim,
@@ -56,9 +62,11 @@ import { cn } from "@/lib/cn";
 // ARC admins see everything; an area SUPERVISOR sees the open jobs in their
 // areas and can release them. Every write asks again inside its mutationFn.
 //
-//   1. When a job left running is closed: the DEFAULT (on, 16 h) and each
-//      work center that differs — a few run jobs longer than 16 hours.
-//      SFB Work Center Settings; the kiosks re-read it every few minutes.
+//   1. Work center settings: when a job left running is closed — the
+//      DEFAULT (on, 16 h) and each work center that differs, since a few run
+//      jobs longer than 16 hours — and how many shifts a day each runs (for
+//      the at-risk rule). SFB Work Center Settings; the kiosks re-read it
+//      every few minutes.
 //   2. Areas: groups of work centers and their supervisors (SFB Areas).
 //   3. Every open job, how long it has been open against its limit, and a
 //      Release button (supervisor release).
@@ -120,8 +128,8 @@ function SettingsScreen() {
           <div className="min-w-0">
             <h1 className="font-display text-xl font-semibold text-fg sm:text-2xl">Shop floor settings</h1>
             <p className="text-xs text-fg-muted">
-              When the work center boards close a job somebody left running, the areas supervisors look after, and
-              every job open right now. Only ARC admins can change these; a supervisor can release a job in their
+              When the work center boards close a job somebody left running, how many shifts each work center runs,
+              the areas supervisors look after, and every job open right now. Only ARC admins can change these; a supervisor can release a job in their
               areas.
             </p>
           </div>
@@ -153,6 +161,9 @@ function CleanupSettingsSection() {
   const settings = useMemo(() => settingsQ.data ?? [], [settingsQ.data]);
   const def = defaultSettingRow(settings);
   const defaultRule = cleanupRuleFor(settings, "");
+  const defaultShifts = shiftsRuleFor(settings, "");
+  // Before scripts/create-shop-floor-lists.ps1 adds the column (real mode only).
+  const shiftsMissing = sfbShiftsColumnAvailable() === false;
   const nameOf = useMemo(() => {
     const m = new Map((workCenters.data ?? []).map((w) => [w.code, w.name]));
     return (code: string) => m.get(code) ?? "";
@@ -172,6 +183,13 @@ function CleanupSettingsSection() {
         sortValue: (s) => cleanupRuleFor(settings, s.workCenter).closeAfterHours,
         noFilter: true,
       },
+      {
+        key: "shifts",
+        label: "Shifts a day",
+        kind: "number",
+        value: (s) => String(shiftsRuleFor(settings, s.workCenter).shiftsPerDay),
+        sortValue: (s) => shiftsRuleFor(settings, s.workCenter).shiftsPerDay,
+      },
       { key: "note", label: "Note", value: (s) => s.note, noFilter: true },
     ],
     [nameOf, settings],
@@ -181,10 +199,10 @@ function CleanupSettingsSection() {
   if (!SFB_SETTINGS_AVAILABLE) {
     return (
       <section className="rounded-lg border border-ajax-yellow/40 bg-ajax-yellow/10 p-4 text-sm text-fg">
-        <h2 className="font-display text-base font-semibold">Jobs left running</h2>
+        <h2 className="font-display text-base font-semibold">Work center settings</h2>
         <p className="mt-1 text-fg-muted">
           SFB Work Center Settings isn't set up yet (VITE_SP_SFB_SETTINGS_LIST_ID), so the boards close nothing
-          automatically. They still mark a job open longer than {DEFAULT_CLOSE_AFTER_HOURS} hours in amber, and you
+          automatically and every work center counts as running {shiftsText(BUILT_IN_SHIFTS_PER_DAY)}. They still mark a job open longer than {DEFAULT_CLOSE_AFTER_HOURS} hours in amber, and you
           can release a job below. Run scripts/create-shop-floor-lists.ps1 to create the list.
         </p>
       </section>
@@ -194,12 +212,22 @@ function CleanupSettingsSection() {
   return (
     <section className="flex flex-col gap-3">
       <div>
-        <h2 className="font-display text-base font-semibold text-fg">Jobs left running</h2>
+        <h2 className="font-display text-base font-semibold text-fg">Work center settings</h2>
         <p className="text-xs text-fg-muted">
-          A job open longer than its work center's limit is closed by the boards and goes back in the queue, which
-          frees the operator's badge. Where closing is off, the job turns amber on the board and stays until it's
-          finished or released. Changes reach the boards within five minutes.
+          Jobs left running: a job open longer than its work center's limit is closed by the boards and goes back in
+          the queue, which frees the operator's badge. Where closing is off, the job turns amber on the board and stays
+          until it's finished or released. Changes reach the boards within five minutes.
         </p>
+        <p className="mt-1 text-xs text-fg-muted">
+          Shifts a day: how many shifts each work center runs, 1 to 3. With SAP's factory calendar it gives the working
+          time left before an order is due, which the boards will use to flag jobs at risk.
+        </p>
+        {shiftsMissing && (
+          <p role="status" className="mt-1 text-xs font-medium text-fg">
+            Shifts per day isn't on the SharePoint list yet, so every work center counts as running{" "}
+            {shiftsText(BUILT_IN_SHIFTS_PER_DAY)}. Run scripts/create-shop-floor-lists.ps1 to add it.
+          </p>
+        )}
       </div>
 
       {settingsQ.isError ? (
@@ -219,6 +247,10 @@ function CleanupSettingsSection() {
               <div className="text-xs text-fg-muted">
                 {cleanupRuleText(defaultRule)}
                 {!def && " — no default row in the list, so the built-in default applies"}
+              </div>
+              <div className="text-xs text-fg-muted">
+                {shiftsText(defaultShifts.shiftsPerDay)}
+                {defaultShifts.source === "builtIn" && " (not set yet — assumed)"}
               </div>
             </div>
             <button
@@ -246,7 +278,7 @@ function CleanupSettingsSection() {
             </div>
           ) : (
             <div className="scroll-elegant overflow-x-auto rounded-lg border border-border">
-              <table className="w-full min-w-[720px] border-collapse text-sm">
+              <table className="w-full min-w-[820px] border-collapse text-sm">
                 <thead>
                   <tr className="border-b border-border bg-surface-2 text-left">
                     {columns.map((c) => (
@@ -258,6 +290,7 @@ function CleanupSettingsSection() {
                 <tbody>
                   {table.rows.map((s) => {
                     const rule = cleanupRuleFor(settings, s.workCenter);
+                    const shifts = shiftsRuleFor(settings, s.workCenter);
                     return (
                       <tr key={s.id} className="border-b border-border last:border-0">
                         <td className="whitespace-nowrap px-3 py-2 font-mono text-[12px] font-semibold">{s.workCenter}</td>
@@ -266,6 +299,10 @@ function CleanupSettingsSection() {
                         <td className="whitespace-nowrap px-3 py-2 tabular-nums">
                           {hoursText(rule.closeAfterHours)}
                           {s.closeAfterHours === null && <span className="text-fg-muted"> (default)</span>}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2 tabular-nums">
+                          {shifts.shiftsPerDay}
+                          {shifts.source !== "workCenter" && <span className="text-fg-muted"> (default)</span>}
                         </td>
                         <td className="px-3 py-2 text-fg-muted">{s.note}</td>
                         <td className="whitespace-nowrap px-3 py-2 text-right">
@@ -310,6 +347,7 @@ function CleanupSettingsSection() {
           row={editor.row}
           isDefault={editor.isDefault}
           settings={settings}
+          shiftsMissing={shiftsMissing}
           workCenterOptions={(workCenters.data ?? []).map((w) => ({ value: w.code, label: `${w.code} · ${w.name}` }))}
           onClose={() => setEditor(null)}
         />
@@ -321,17 +359,21 @@ function CleanupSettingsSection() {
 /**
  * Add a work center, or change one (or the default). Blank hours on a work
  * center row means "the default's hours"; the default itself needs a number.
+ * Shifts a day the same: a work center row may follow the default; the
+ * default row says 1, 2 or 3.
  */
 function SettingEditor({
   row,
   isDefault: editingDefault,
   settings,
+  shiftsMissing,
   workCenterOptions,
   onClose,
 }: {
   row: WorkCenterCleanupSetting | null;
   isDefault: boolean;
   settings: WorkCenterCleanupSetting[];
+  shiftsMissing: boolean;
   workCenterOptions: { value: string; label: string }[];
   onClose: () => void;
 }) {
@@ -341,6 +383,15 @@ function SettingEditor({
   const [cleanupOn, setCleanupOn] = useState(row ? row.cleanupOn : true);
   const [hours, setHours] = useState(row?.closeAfterHours != null ? String(row.closeAfterHours) : editingDefault ? String(defaultHours) : "");
   const [note, setNote] = useState(row?.note ?? "");
+  const defaultShifts = shiftsRuleFor(settings, "").shiftsPerDay;
+  // "" = follow the default (work center rows only). The default row always says.
+  const [shifts, setShifts] = useState(
+    row?.shiftsPerDay != null && SHIFTS_PER_DAY_OPTIONS.includes(row.shiftsPerDay as 1 | 2 | 3)
+      ? String(row.shiftsPerDay)
+      : editingDefault
+        ? String(defaultShifts)
+        : "",
+  );
   const [tried, setTried] = useState(false);
 
   const taken = new Set(settings.filter((s) => s.id !== row?.id).map((s) => s.workCenter));
@@ -359,6 +410,8 @@ function SettingEditor({
         workCenter: editingDefault ? DEFAULT_SETTING_KEY : (workCenter ?? ""),
         cleanupOn,
         closeAfterHours: hours.trim() ? Number(hours.trim()) : null,
+        // Left out when the list hasn't the column: the rest of the row still saves.
+        ...(shiftsMissing ? {} : { shiftsPerDay: shifts ? Number(shifts) : null }),
         note,
       },
       {
@@ -399,13 +452,19 @@ function SettingEditor({
             />
           </div>
         )}
-        <ChoicePills
-          label="Close jobs left running automatically"
-          name="sfb-cleanup-on"
-          options={["Yes", "No"]}
-          value={cleanupOn ? "Yes" : "No"}
-          onChange={(v) => setCleanupOn(v === "Yes")}
-        />
+        {/* ChoicePills names its group for screen readers only; the caption is for everyone. */}
+        <div className="flex flex-col gap-1">
+          <span aria-hidden className="text-xs font-medium text-fg-muted">
+            Close jobs left running automatically
+          </span>
+          <ChoicePills
+            label="Close jobs left running automatically"
+            name="sfb-cleanup-on"
+            options={["Yes", "No"]}
+            value={cleanupOn ? "Yes" : "No"}
+            onChange={(v) => setCleanupOn(v === "Yes")}
+          />
+        </div>
         <label className="flex flex-col gap-1">
           <span className="text-xs font-medium text-fg-muted">
             {cleanupOn ? "Close after (hours)" : "Turn amber after (hours)"}
@@ -421,6 +480,26 @@ function SettingEditor({
             {editingDefault ? "Whole hours, 1 to 720." : `Leave blank to use the default (${hoursText(defaultHours)}).`}
           </span>
         </label>
+        {shiftsMissing ? (
+          <p className="text-[11px] text-fg-muted">
+            Shifts a day can be set once scripts/create-shop-floor-lists.ps1 has added it to the list.
+          </p>
+        ) : (
+          <div className="flex flex-col gap-1">
+            <span aria-hidden className="text-xs font-medium text-fg-muted">
+              Shifts a day
+            </span>
+            <ChoicePills
+              label="Shifts a day"
+              name="sfb-shifts-per-day"
+              options={SHIFTS_PER_DAY_OPTIONS.map((n) => String(n))}
+              value={shifts}
+              onChange={setShifts}
+              allowUnset={!editingDefault}
+              unsetLabel={`Default (${defaultShifts})`}
+            />
+          </div>
+        )}
         <label className="flex flex-col gap-1">
           <span className="text-xs font-medium text-fg-muted">Note (optional)</span>
           <input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why it differs" />
