@@ -8909,7 +8909,14 @@ Six things that are load-bearing:
   — the order's basic finish (`dueDate` in `jobTiming`), NOT the op's
   `SCHED_FINISH` as the handoff says. So: not late, and the standard minutes
   left exceed the working minutes from now to the end of the due date's plant
-  day (due today isn't late, so today's shifts count).
+  day (due today isn't late, so today's shifts count). **"Minutes left" is the
+  WHOLE ORDER's** (Tim, 2026-11-18): this op's `STD_MIN_REMAINING` plus every
+  later open op on the same order (by `OPERATION`), since all of them must
+  finish by the order's date — one op judged alone looks fine while the order
+  is already in trouble. Queue time at other work centers is ignored, so it is
+  optimistic, never a false alarm. Read from the overview's whole-table
+  schedule, so no extra request. A later op with no std time adds nothing and
+  doesn't stop the order being judged; it is the op itself that must have one.
 - **Standard time is live in Fabric** (2026-11-18): engineering confirmed
   labor = slot VGW03 (key ZH01), setup = VGW01; key SAP0 has none.
   `STD_MIN_REMAINING` is NULL — never 0 — with no standard time, and
