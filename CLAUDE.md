@@ -8903,8 +8903,24 @@ Six things that are load-bearing:
   → 3,097 of 3,908 queued late (2,436 4+ days); order due date → 2,040
   (pilot 44120001: 105 → 25). Op finish instead of start changed nothing, and
   tightening the 90-day "old" cutoff mostly hid real backlog — both rejected.
-  "At risk" is NOT built — it waits on engineering confirming the
-  standard-time slots.
+  "At risk" is NOT built. It waits on the shift calendar (SFB Shifts) and
+  on Ops answering whether the 0-minute routing steps are meant to have no
+  time. Tim, 2026-11-18: **at risk is judged against the SAME date as late**
+  — the order's basic finish (`dueDate` in `jobTiming`), NOT the op's
+  `SCHED_FINISH` as the handoff says. So: not late, and the standard minutes
+  left exceed the working minutes from now to the end of the due date's plant
+  day (due today isn't late, so today's shifts count).
+- **Standard time is live in Fabric** (2026-11-18): engineering confirmed
+  labor = slot VGW03 (key ZH01), setup = VGW01; key SAP0 has none.
+  `STD_MIN_REMAINING` is NULL — never 0 — with no standard time, and
+  `IS_NO_STD_TIME` / `IS_REPAIR_ORDER` (ZPR2) are on `schedules`. A NULL must
+  read as "No std time", never "no work", and is never judged at risk.
+  Measured that day: of 7,107 live ops, 5,038 have a std time, **2,067 normal
+  ops have 0 labor minutes in the routing** (pick parts ~1,100, single-piece
+  packing 605, packaging, coil pour), and only 2 are repair — the handoff's
+  "~560, nearly all repair" counts the table, not the board. Repair orders
+  are 713 orders across many work centers (37100007, REPAIR, STRM, …), not
+  just REPAIR, and 1,532 of their ops DO carry a std time.
 - **Which due date: basic finish (GLTRP) when Fabric has it.** The warehouse's
   `ORDER_DUE_DATE` is **GLTRS**, the scheduled finish SAP calculates (line 154
   of `02_rpt_vw_shopfloor_schedule.sql`), not the planners' basic finish. The
