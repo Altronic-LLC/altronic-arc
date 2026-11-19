@@ -33,6 +33,11 @@ export interface WorkCenterCleanupSetting {
   closeAfterHours: number | null;
   /** Shifts a day, 1–3 (lib/shopFloorShifts). null = the DEFAULT row's / one shift. */
   shiftsPerDay: number | null;
+  /**
+   * Shift times, one line per shift ("06:00-15:00"), read from the DEFAULT row
+   * only — plant-wide for now (lib/shopFloorShifts). "" = the built-in times.
+   */
+  shiftTimes: string;
   note: string;
 }
 

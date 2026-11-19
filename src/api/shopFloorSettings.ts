@@ -7,7 +7,7 @@ import {
   isDefaultSetting,
   type WorkCenterCleanupSetting,
 } from "@/lib/shopFloorCleanup";
-import { isShiftsPerDay } from "@/lib/shopFloorShifts";
+import { BUILT_IN_SHIFT_TIMES, isShiftsPerDay, serializeShiftTimes } from "@/lib/shopFloorShifts";
 
 // =============================================================================
 // SFB Work Center Settings (Altronic_PMO) — when the kiosks close a job left
@@ -29,23 +29,36 @@ export const SFB_SETTINGS_AVAILABLE = USE_MOCK || SFB_SETTINGS_CONFIGURED;
 const BASE_FIELDS = "Title,CleanupEnabled,CloseAfterHours,Note";
 
 /**
- * ShiftsPerDay (added 2026-11-18) — scripts/create-shop-floor-lists.ps1 adds
- * it, and that runs separately from a deploy. Selecting a column a list
- * hasn't got 400s the WHOLE read, which would stop every kiosk closing jobs
- * left running. So the read asks for it, and on a 400 reads without it and
- * remembers for the session — the MRB Watchers arrangement. Missing, it is
- * only concluded once the slim read SUCCEEDS; a failure once known propagates.
+ * ShiftsPerDay (added 2026-11-18) and ShiftTimes (2026-11-19) —
+ * scripts/create-shop-floor-lists.ps1 adds them, and that runs separately
+ * from a deploy. Selecting a column a list hasn't got 400s the WHOLE read,
+ * which would stop every kiosk closing jobs left running. So the read asks
+ * for them, and on a 400 drops the NEWEST one not yet seen and tries again,
+ * remembering for the session — the MRB Watchers arrangement, in tiers. A
+ * column is only concluded missing once a read without it SUCCEEDS; a
+ * failure with every column known to be there propagates.
  */
 export const SHIFTS_COLUMN = "ShiftsPerDay";
-let shiftsColumnAvailable: boolean | null = null;
+export const SHIFT_TIMES_COLUMN = "ShiftTimes";
+/** Oldest first: a 400 drops from the end. */
+const OPTIONAL_COLUMNS = [SHIFTS_COLUMN, SHIFT_TIMES_COLUMN] as const;
+type OptionalColumn = (typeof OPTIONAL_COLUMNS)[number];
+const columnAvailable: Record<OptionalColumn, boolean | null> = { ShiftsPerDay: null, ShiftTimes: null };
 
 /** Whether the list has the ShiftsPerDay column — null until the first read. */
 export function sfbShiftsColumnAvailable(): boolean | null {
-  return USE_MOCK ? true : shiftsColumnAvailable;
+  return USE_MOCK ? true : columnAvailable.ShiftsPerDay;
+}
+
+/** Whether the list has the ShiftTimes column — null until the first read. */
+export function sfbShiftTimesColumnAvailable(): boolean | null {
+  return USE_MOCK ? true : columnAvailable.ShiftTimes;
 }
 
 export const SHIFTS_COLUMN_MISSING =
   "Shifts per day isn't on SFB Work Center Settings yet — run scripts/create-shop-floor-lists.ps1 to add it.";
+export const SHIFT_TIMES_COLUMN_MISSING =
+  "Shift times aren't on SFB Work Center Settings yet — run scripts/create-shop-floor-lists.ps1 to add them.";
 
 interface SettingItem {
   id: string;
@@ -68,6 +81,7 @@ export function toWorkCenterSetting(item: SettingItem): WorkCenterCleanupSetting
     closeAfterHours: toHours(f.CloseAfterHours),
     // Kept as stored; shiftsRuleFor decides what an out-of-range value means.
     shiftsPerDay: toHours(f.ShiftsPerDay),
+    shiftTimes: typeof f.ShiftTimes === "string" ? f.ShiftTimes : "",
     note: typeof f.Note === "string" ? f.Note : "",
   };
 }
@@ -94,6 +108,7 @@ function mockStore(): WorkCenterCleanupSetting[] {
         cleanupOn: true,
         closeAfterHours: DEFAULT_CLOSE_AFTER_HOURS,
         shiftsPerDay: 1,
+        shiftTimes: serializeShiftTimes(BUILT_IN_SHIFT_TIMES),
         note: "Every work center without a row of its own.",
       },
       {
@@ -102,9 +117,10 @@ function mockStore(): WorkCenterCleanupSetting[] {
         cleanupOn: false,
         closeAfterHours: 40,
         shiftsPerDay: 3,
+        shiftTimes: "",
         note: "Overnight cures.",
       },
-      { id: mockNextId++, workCenter: "90200001", cleanupOn: true, closeAfterHours: 24, shiftsPerDay: null, note: "" },
+      { id: mockNextId++, workCenter: "90200001", cleanupOn: true, closeAfterHours: 24, shiftsPerDay: null, shiftTimes: "", note: "" },
     ];
   }
   return mockRows;
@@ -114,7 +130,7 @@ function mockStore(): WorkCenterCleanupSetting[] {
 export function __resetSfbSettingsMock(): void {
   mockRows = null;
   mockNextId = 1;
-  shiftsColumnAvailable = null;
+  for (const c of OPTIONAL_COLUMNS) columnAvailable[c] = null;
 }
 
 // ---------------------------------------------------------------------------
@@ -124,20 +140,24 @@ export async function listSfbSettings(): Promise<WorkCenterCleanupSetting[]> {
   if (!SFB_SETTINGS_CONFIGURED) return [];
   const read = (fields: string) =>
     graphFetchAll<SettingItem>(`${listPath()}?$expand=fields($select=${fields})&$top=999`);
-  if (shiftsColumnAvailable !== false) {
+  const asking: OptionalColumn[] = OPTIONAL_COLUMNS.filter((c) => columnAvailable[c] !== false);
+  const dropped: OptionalColumn[] = [];
+  for (;;) {
     try {
-      const rows = await read(`${BASE_FIELDS},${SHIFTS_COLUMN}`);
-      shiftsColumnAvailable = true;
+      const rows = await read([BASE_FIELDS, ...asking].join(","));
+      for (const c of asking) columnAvailable[c] = true;
+      // Only now — a read without them worked — are the dropped ones missing.
+      for (const c of dropped) columnAvailable[c] = false;
       return rows.map(toWorkCenterSetting);
     } catch (err) {
-      // Known to be there, or not a 400: a real failure, not a missing column.
-      if (shiftsColumnAvailable === true || !(err instanceof GraphError && err.status === 400)) throw err;
-      const rows = await read(BASE_FIELDS); // throws on its own if the list itself is the problem
-      shiftsColumnAvailable = false;
-      return rows.map(toWorkCenterSetting);
+      // Not a 400, or every column asked for is known to be there: a real failure.
+      const unknown = asking.filter((c) => columnAvailable[c] !== true);
+      if (!(err instanceof GraphError && err.status === 400) || unknown.length === 0) throw err;
+      const drop = unknown[unknown.length - 1];
+      asking.splice(asking.indexOf(drop), 1);
+      dropped.push(drop);
     }
   }
-  return (await read(BASE_FIELDS)).map(toWorkCenterSetting);
 }
 
 export interface SaveSfbSettingInput {
@@ -148,6 +168,8 @@ export interface SaveSfbSettingInput {
   closeAfterHours: number | null;
   /** 1–3, or null for the default's. Left out = keep what the row has. */
   shiftsPerDay?: number | null;
+  /** The DEFAULT row's shift times (serializeShiftTimes). Left out = keep what the row has. */
+  shiftTimes?: string;
   note: string;
 }
 
@@ -173,10 +195,13 @@ export async function saveSfbSetting(input: SaveSfbSettingInput): Promise<WorkCe
     throw new Error("Shifts per day is 1, 2 or 3.");
   }
   const shiftsPerDay = input.shiftsPerDay === undefined ? (existing?.shiftsPerDay ?? null) : input.shiftsPerDay;
-  // Without the column (the script hasn't run), a change to it can't be saved —
+  const shiftTimes = input.shiftTimes === undefined ? (existing?.shiftTimes ?? "") : input.shiftTimes.trim();
+  // Without a column (the script hasn't run), a change to it can't be saved —
   // say so rather than dropping it. The rest of the row still saves.
-  const shiftsWritable = USE_MOCK || shiftsColumnAvailable !== false;
+  const shiftsWritable = USE_MOCK || columnAvailable.ShiftsPerDay !== false;
   if (!shiftsWritable && shiftsPerDay !== (existing?.shiftsPerDay ?? null)) throw new Error(SHIFTS_COLUMN_MISSING);
+  const timesWritable = USE_MOCK || columnAvailable.ShiftTimes !== false;
+  if (!timesWritable && shiftTimes !== (existing?.shiftTimes ?? "")) throw new Error(SHIFT_TIMES_COLUMN_MISSING);
 
   const row: WorkCenterCleanupSetting = {
     id: input.id ?? 0,
@@ -184,6 +209,7 @@ export async function saveSfbSetting(input: SaveSfbSettingInput): Promise<WorkCe
     cleanupOn: input.cleanupOn,
     closeAfterHours: input.closeAfterHours,
     shiftsPerDay,
+    shiftTimes,
     note: input.note.trim(),
   };
 
@@ -207,6 +233,7 @@ export async function saveSfbSetting(input: SaveSfbSettingInput): Promise<WorkCe
   };
   // Never name a column the list hasn't got: that 400s the whole write.
   if (shiftsWritable) fields[SHIFTS_COLUMN] = row.shiftsPerDay;
+  if (timesWritable) fields[SHIFT_TIMES_COLUMN] = row.shiftTimes;
   if (existing) {
     await graphFetch(`${listPath()}/${existing.id}/fields`, { method: "PATCH", body: JSON.stringify(fields) });
     return { ...row, id: existing.id };

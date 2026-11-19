@@ -52,3 +52,115 @@ export function shiftsRuleFor(settings: WorkCenterCleanupSetting[], workCenter: 
 export function shiftsText(n: number): string {
   return n === 1 ? "1 shift a day" : `${n} shifts a day`;
 }
+
+// =============================================================================
+// Shift times (Tim, 2026-11-19) — plant-wide, on the DEFAULT row's ShiftTimes
+// column, one line per shift: "06:00-15:00". ARC admins change them on the
+// settings screen. A work center running 2 shifts works shifts 1 and 2.
+//
+// The starting times are Tim's: day 6 AM–3 PM, 2nd 2 PM–11 PM, overnight
+// 10 PM–9 AM. They OVERLAP, and the at-risk rule counts the time covered
+// (one job at a time), never the same hour twice. A shift that ends at or
+// before its start runs past midnight and belongs to the day it STARTS.
+// No breaks yet: a shift counts as fully worked.
+// =============================================================================
+
+/** One shift, in minutes after plant midnight. `end <= start` = it runs past midnight. */
+export interface ShiftTime {
+  start: number;
+  end: number;
+}
+
+export const BUILT_IN_SHIFT_TIMES: readonly ShiftTime[] = [
+  { start: 6 * 60, end: 15 * 60 },
+  { start: 14 * 60, end: 23 * 60 },
+  { start: 22 * 60, end: 9 * 60 },
+];
+
+const MINUTES_A_DAY = 24 * 60;
+
+/** "06:00" / "6:00" → minutes after midnight, or null. 24-hour clock. */
+export function parseClock(raw: string): number | null {
+  const m = /^\s*(\d{1,2}):(\d{2})\s*$/.exec(raw);
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h > 23 || min > 59) return null;
+  return h * 60 + min;
+}
+
+/** Minutes → "06:00", the stored form and what a time box takes. */
+export function clockValue(minutes: number): string {
+  const m = ((minutes % MINUTES_A_DAY) + MINUTES_A_DAY) % MINUTES_A_DAY;
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+}
+
+/** Minutes → "6:00 AM", as people read it. */
+export function formatClock(minutes: number): string {
+  const m = ((minutes % MINUTES_A_DAY) + MINUTES_A_DAY) % MINUTES_A_DAY;
+  const h = Math.floor(m / 60);
+  const suffix = h < 12 ? "AM" : "PM";
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(m % 60).padStart(2, "0")} ${suffix}`;
+}
+
+export function crossesMidnight(t: ShiftTime): boolean {
+  return t.end <= t.start;
+}
+
+export function shiftLengthMinutes(t: ShiftTime): number {
+  return crossesMidnight(t) ? t.end + MINUTES_A_DAY - t.start : t.end - t.start;
+}
+
+/** "6:00 AM – 3:00 PM", "10:00 PM – 9:00 AM next day". */
+export function shiftTimeText(t: ShiftTime): string {
+  return `${formatClock(t.start)} – ${formatClock(t.end)}${crossesMidnight(t) ? " next day" : ""}`;
+}
+
+/** Why a start/end pair (time-box values) can't be saved, or null. */
+export function shiftTimeProblem(start: string, end: string): string | null {
+  const s = parseClock(start);
+  const e = parseClock(end);
+  if (s === null || e === null) return "Enter a start and an end time.";
+  if (s === e) return "A shift can't start and end at the same time.";
+  return null;
+}
+
+/**
+ * The ShiftTimes column → one entry per line, null where a line is blank or
+ * unreadable (that shift then uses its built-in time). Lines are "HH:MM-HH:MM".
+ */
+export function parseShiftTimes(raw: string | null | undefined): (ShiftTime | null)[] {
+  if (!raw || !raw.trim()) return [];
+  return raw.split(/\r?\n|;/).map((line) => {
+    const m = /^\s*(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})\s*$/.exec(line);
+    if (!m) return null;
+    const start = parseClock(m[1]);
+    const end = parseClock(m[2]);
+    return start === null || end === null || start === end ? null : { start, end };
+  });
+}
+
+/** Shift times → the stored column: "06:00-15:00\n14:00-23:00\n22:00-09:00". */
+export function serializeShiftTimes(times: readonly ShiftTime[]): string {
+  return times.map((t) => `${clockValue(t.start)}-${clockValue(t.end)}`).join("\n");
+}
+
+export interface PlantShiftTimes {
+  /** Shift 1, 2 and 3, always three. */
+  times: ShiftTime[];
+  /** Per shift: "list" = from the DEFAULT row; "builtIn" = not set (or unreadable) there. */
+  source: ("list" | "builtIn")[];
+}
+
+/** The plant's shift times: the DEFAULT row's, line by line, else the built-in ones. */
+export function plantShiftTimes(settings: WorkCenterCleanupSetting[]): PlantShiftTimes {
+  const parsed = parseShiftTimes(defaultSettingRow(settings)?.shiftTimes);
+  const times: ShiftTime[] = [];
+  const source: ("list" | "builtIn")[] = [];
+  BUILT_IN_SHIFT_TIMES.forEach((builtIn, i) => {
+    const own = parsed[i] ?? null;
+    times.push(own ?? builtIn);
+    source.push(own ? "list" : "builtIn");
+  });
+  return { times, source };
+}

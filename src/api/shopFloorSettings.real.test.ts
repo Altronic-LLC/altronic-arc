@@ -23,13 +23,25 @@ import {
   removeSfbSetting,
   saveSfbSetting,
   sfbShiftsColumnAvailable,
+  sfbShiftTimesColumnAvailable,
+  SHIFT_TIMES_COLUMN_MISSING,
   SHIFTS_COLUMN_MISSING,
   toWorkCenterSetting,
 } from "./shopFloorSettings";
 import { getSfbClaim } from "./shopFloorClaims";
 
 const LIVE = [
-  { id: "1", fields: { Title: "DEFAULT", CleanupEnabled: true, CloseAfterHours: 16, ShiftsPerDay: 1, Note: "" } },
+  {
+    id: "1",
+    fields: {
+      Title: "DEFAULT",
+      CleanupEnabled: true,
+      CloseAfterHours: 16,
+      ShiftsPerDay: 1,
+      ShiftTimes: "06:00-15:00\n14:00-23:00\n22:00-09:00",
+      Note: "",
+    },
+  },
   { id: "2", fields: { Title: "90400001", CleanupEnabled: false, CloseAfterHours: 40, ShiftsPerDay: 3 } },
 ];
 
@@ -40,17 +52,18 @@ beforeEach(() => {
   graphFetch.mockReset();
   graphFetchAll.mockReset();
   graphFetchAll.mockResolvedValue(LIVE);
-  __resetSfbSettingsMock(); // forgets whether the ShiftsPerDay column exists
+  __resetSfbSettingsMock(); // forgets whether the ShiftsPerDay / ShiftTimes columns exist
 });
 
 describe("SFB Work Center Settings requests", () => {
-  it("reads the whole list from PMO with its five columns", async () => {
+  it("reads the whole list from PMO with its six columns", async () => {
     const rows = await listSfbSettings();
     expect(rows.map((r) => r.workCenter)).toEqual(["DEFAULT", "90400001"]);
     expect(rows.map((r) => r.shiftsPerDay)).toEqual([1, 3]);
+    expect(rows.map((r) => r.shiftTimes)).toEqual(["06:00-15:00\n14:00-23:00\n22:00-09:00", ""]);
     const path: string = graphFetchAll.mock.calls[0][0];
     expect(path).toMatch(/^\/sites\/[^/]+\/lists\/settings-list\/items\?/);
-    expect(path).toContain("$select=Title,CleanupEnabled,CloseAfterHours,Note,ShiftsPerDay");
+    expect(path).toContain("$select=Title,CleanupEnabled,CloseAfterHours,Note,ShiftsPerDay,ShiftTimes)");
   });
 
   it("reads a missing boolean as OFF and a blank limit as null", () => {
@@ -60,6 +73,7 @@ describe("SFB Work Center Settings requests", () => {
       cleanupOn: false,
       closeAfterHours: null,
       shiftsPerDay: null,
+      shiftTimes: "",
       note: "",
     });
   });
@@ -72,7 +86,7 @@ describe("SFB Work Center Settings requests", () => {
     expect(path).toMatch(/\/lists\/settings-list\/items$/);
     expect(init.method).toBe("POST");
     expect(JSON.parse(init.body)).toEqual({
-      fields: { Title: "90200001", CleanupEnabled: true, CloseAfterHours: null, Note: "x", ShiftsPerDay: null },
+      fields: { Title: "90200001", CleanupEnabled: true, CloseAfterHours: null, Note: "x", ShiftsPerDay: null, ShiftTimes: "" },
     });
   });
 
@@ -84,6 +98,23 @@ describe("SFB Work Center Settings requests", () => {
     graphFetch.mockClear();
     await saveSfbSetting({ id: 2, workCenter: "90400001", cleanupOn: true, closeAfterHours: 40, note: "" });
     expect(JSON.parse(graphFetch.mock.calls[0][1].body).ShiftsPerDay).toBe(3);
+  });
+
+  it("writes the DEFAULT row's shift times, and keeps them when the caller doesn't say", async () => {
+    graphFetch.mockResolvedValue({});
+    await saveSfbSetting({
+      id: 1,
+      workCenter: "DEFAULT",
+      cleanupOn: true,
+      closeAfterHours: 16,
+      shiftTimes: "05:30-14:00\n14:00-22:30\n22:30-05:30",
+      note: "",
+    });
+    expect(JSON.parse(graphFetch.mock.calls[0][1].body).ShiftTimes).toBe("05:30-14:00\n14:00-22:30\n22:30-05:30");
+
+    graphFetch.mockClear();
+    await saveSfbSetting({ id: 1, workCenter: "DEFAULT", cleanupOn: false, closeAfterHours: 16, note: "" });
+    expect(JSON.parse(graphFetch.mock.calls[0][1].body).ShiftTimes).toBe("06:00-15:00\n14:00-23:00\n22:00-09:00");
   });
 
   it("refuses a shifts value other than 1, 2 or 3 before writing", async () => {
@@ -123,26 +154,50 @@ describe("SFB Work Center Settings requests", () => {
   });
 });
 
-describe("before the script adds ShiftsPerDay", () => {
-  it("a 400 for the column reads the list without it, and stops asking", async () => {
+describe("before the script adds the newer columns", () => {
+  it("a 400 drops ShiftTimes first — the newest — keeps ShiftsPerDay, and stops asking", async () => {
     graphFetchAll.mockReset();
     graphFetchAll.mockRejectedValueOnce(missingColumn()).mockResolvedValue(LIVE);
 
     const rows = await listSfbSettings();
     expect(rows).toHaveLength(2);
-    expect(graphFetchAll.mock.calls[1][0]).toContain("$select=Title,CleanupEnabled,CloseAfterHours,Note)");
-    expect(sfbShiftsColumnAvailable()).toBe(false);
+    expect(graphFetchAll.mock.calls[1][0]).toContain("$select=Title,CleanupEnabled,CloseAfterHours,Note,ShiftsPerDay)");
+    expect(sfbShiftTimesColumnAvailable()).toBe(false);
+    expect(sfbShiftsColumnAvailable()).toBe(true);
 
     await listSfbSettings();
     expect(graphFetchAll).toHaveBeenCalledTimes(3);
-    expect(graphFetchAll.mock.calls[2][0]).not.toContain("ShiftsPerDay");
+    expect(graphFetchAll.mock.calls[2][0]).not.toContain("ShiftTimes");
+    expect(graphFetchAll.mock.calls[2][0]).toContain("ShiftsPerDay");
   });
 
-  it("a 400 when the slimmer read fails too is not a missing column", async () => {
+  it("with neither column, reads the base columns and remembers both are missing", async () => {
+    graphFetchAll.mockReset();
+    graphFetchAll.mockRejectedValueOnce(missingColumn()).mockRejectedValueOnce(missingColumn()).mockResolvedValue(LIVE);
+
+    await listSfbSettings();
+    expect(graphFetchAll.mock.calls[2][0]).toContain("$select=Title,CleanupEnabled,CloseAfterHours,Note)");
+    expect(sfbShiftsColumnAvailable()).toBe(false);
+    expect(sfbShiftTimesColumnAvailable()).toBe(false);
+  });
+
+  it("once both columns are known to be there, a 400 is a real failure", async () => {
+    await listSfbSettings(); // learns both exist…
+    graphFetchAll.mockReset();
+    graphFetchAll.mockRejectedValue(missingColumn());
+    // …so a 400 now is a real failure, not a missing column.
+    await expect(listSfbSettings()).rejects.toThrow();
+    expect(graphFetchAll).toHaveBeenCalledTimes(1);
+    expect(sfbShiftTimesColumnAvailable()).toBe(true);
+  });
+
+  it("a 400 when every slimmer read fails too concludes nothing", async () => {
     graphFetchAll.mockReset();
     graphFetchAll.mockRejectedValue(missingColumn());
     await expect(listSfbSettings()).rejects.toThrow();
+    expect(graphFetchAll).toHaveBeenCalledTimes(3);
     expect(sfbShiftsColumnAvailable()).toBe(null);
+    expect(sfbShiftTimesColumnAvailable()).toBe(null);
   });
 
   it("any other failure is not mistaken for a missing column", async () => {
@@ -152,18 +207,23 @@ describe("before the script adds ShiftsPerDay", () => {
     expect(graphFetchAll).toHaveBeenCalledTimes(1);
   });
 
-  it("still saves the rest of a row, without naming the column — but refuses a shifts change", async () => {
+  it("still saves the rest of a row, without naming a missing column — but refuses a change to one", async () => {
     graphFetchAll.mockReset();
-    graphFetchAll.mockRejectedValueOnce(missingColumn()).mockResolvedValue(LIVE);
+    graphFetchAll.mockRejectedValueOnce(missingColumn()).mockRejectedValueOnce(missingColumn()).mockResolvedValue(LIVE);
     graphFetch.mockResolvedValue({ id: "9" });
 
     await saveSfbSetting({ workCenter: "90200001", cleanupOn: true, closeAfterHours: 8, note: "" });
-    expect(JSON.parse(graphFetch.mock.calls[0][1].body).fields).not.toHaveProperty("ShiftsPerDay");
+    const fields = JSON.parse(graphFetch.mock.calls[0][1].body).fields;
+    expect(fields).not.toHaveProperty("ShiftsPerDay");
+    expect(fields).not.toHaveProperty("ShiftTimes");
 
     graphFetch.mockClear();
     await expect(
       saveSfbSetting({ workCenter: "90300001", cleanupOn: true, closeAfterHours: 8, shiftsPerDay: 2, note: "" }),
     ).rejects.toThrow(SHIFTS_COLUMN_MISSING);
+    await expect(
+      saveSfbSetting({ id: 1, workCenter: "DEFAULT", cleanupOn: true, closeAfterHours: 16, shiftTimes: "06:00-14:00", note: "" }),
+    ).rejects.toThrow(SHIFT_TIMES_COLUMN_MISSING);
     expect(graphFetch).not.toHaveBeenCalled();
   });
 });

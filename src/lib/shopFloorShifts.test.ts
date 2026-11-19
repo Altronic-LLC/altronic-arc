@@ -1,6 +1,20 @@
 import { describe, expect, it } from "vitest";
 import type { WorkCenterCleanupSetting } from "./shopFloorCleanup";
-import { BUILT_IN_SHIFTS_PER_DAY, isShiftsPerDay, shiftsRuleFor, shiftsText } from "./shopFloorShifts";
+import {
+  BUILT_IN_SHIFT_TIMES,
+  BUILT_IN_SHIFTS_PER_DAY,
+  formatClock,
+  isShiftsPerDay,
+  parseClock,
+  parseShiftTimes,
+  plantShiftTimes,
+  serializeShiftTimes,
+  shiftLengthMinutes,
+  shiftsRuleFor,
+  shiftsText,
+  shiftTimeProblem,
+  shiftTimeText,
+} from "./shopFloorShifts";
 
 // Shifts a day per work center (Tim, 2026-11-18) — on SFB Work Center
 // Settings beside the automatic close. Values invented.
@@ -12,6 +26,7 @@ const row = (workCenter: string, shiftsPerDay: number | null): WorkCenterCleanup
   cleanupOn: true,
   closeAfterHours: null,
   shiftsPerDay,
+  shiftTimes: "",
   note: "",
 });
 
@@ -49,5 +64,45 @@ describe("isShiftsPerDay / shiftsText", () => {
   it("reads as a sentence fragment", () => {
     expect(shiftsText(1)).toBe("1 shift a day");
     expect(shiftsText(3)).toBe("3 shifts a day");
+  });
+});
+
+describe("shift times", () => {
+  const H = 60;
+
+  it("start with Tim's three shifts: 6–3, 2–11, 10 PM–9 AM", () => {
+    expect(BUILT_IN_SHIFT_TIMES.map(shiftTimeText)).toEqual([
+      "6:00 AM – 3:00 PM",
+      "2:00 PM – 11:00 PM",
+      "10:00 PM – 9:00 AM next day",
+    ]);
+    expect(BUILT_IN_SHIFT_TIMES.map(shiftLengthMinutes)).toEqual([9 * H, 9 * H, 11 * H]);
+  });
+
+  it("read and write the column one line per shift, and round-trip", () => {
+    const text = serializeShiftTimes(BUILT_IN_SHIFT_TIMES);
+    expect(text).toBe("06:00-15:00\n14:00-23:00\n22:00-09:00");
+    expect(parseShiftTimes(text)).toEqual([...BUILT_IN_SHIFT_TIMES]);
+    expect(parseShiftTimes("6:30 - 15:00\r\nrubbish\n10:00-10:00")).toEqual([{ start: 6.5 * H, end: 15 * H }, null, null]);
+    expect(parseShiftTimes("")).toEqual([]);
+  });
+
+  it("a shift blank or unreadable on the DEFAULT row uses its built-in time", () => {
+    const def = { ...row("DEFAULT", 1), shiftTimes: "05:00-13:30\nnope" };
+    const plant = plantShiftTimes([def]);
+    expect(plant.times).toEqual([{ start: 5 * H, end: 13.5 * H }, BUILT_IN_SHIFT_TIMES[1], BUILT_IN_SHIFT_TIMES[2]]);
+    expect(plant.source).toEqual(["list", "builtIn", "builtIn"]);
+    expect(plantShiftTimes([]).source).toEqual(["builtIn", "builtIn", "builtIn"]);
+  });
+
+  it("times are a 24-hour clock; a shift must start and end at different times", () => {
+    expect([parseClock("06:00"), parseClock("6:05"), parseClock("24:00"), parseClock("7"), parseClock("09:60")]).toEqual([
+      360, 365, null, null, null,
+    ]);
+    expect(formatClock(0)).toBe("12:00 AM");
+    expect(formatClock(12 * H + 30)).toBe("12:30 PM");
+    expect(shiftTimeProblem("06:00", "")).toMatch(/start and an end/);
+    expect(shiftTimeProblem("06:00", "06:00")).toMatch(/same time/);
+    expect(shiftTimeProblem("22:00", "06:00")).toBeNull();
   });
 });

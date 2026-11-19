@@ -1,8 +1,12 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, MapPinned, Pencil, Plus, Settings, Trash2 } from "lucide-react";
+import { ArrowLeft, Clock, MapPinned, Pencil, Plus, Settings, Trash2 } from "lucide-react";
 import { SFB_CLAIMS_AVAILABLE, type SfbClaim } from "@/api/shopFloorClaims";
-import { SFB_SETTINGS_AVAILABLE, sfbShiftsColumnAvailable } from "@/api/shopFloorSettings";
+import {
+  SFB_SETTINGS_AVAILABLE,
+  sfbShiftsColumnAvailable,
+  sfbShiftTimesColumnAvailable,
+} from "@/api/shopFloorSettings";
 import { SFB_AREAS_AVAILABLE } from "@/api/shopFloorAreas";
 import { useOpenSfbClaims } from "@/hooks/useShopFloorClaims";
 import { usePlantClock, useShopFloorWorkCenters } from "@/hooks/useShopFloor";
@@ -40,9 +44,16 @@ import {
 } from "@/lib/shopFloorCleanup";
 import {
   BUILT_IN_SHIFTS_PER_DAY,
+  clockValue,
+  parseClock,
+  plantShiftTimes,
+  serializeShiftTimes,
   SHIFTS_PER_DAY_OPTIONS,
   shiftsRuleFor,
   shiftsText,
+  shiftTimeProblem,
+  shiftTimeText,
+  type ShiftTime,
 } from "@/lib/shopFloorShifts";
 import {
   areaDraftProblem,
@@ -158,12 +169,15 @@ function CleanupSettingsSection() {
   const workCenters = useShopFloorWorkCenters();
   const remove = useRemoveSfbSetting();
   const [editor, setEditor] = useState<EditorState | null>(null);
+  const [editingTimes, setEditingTimes] = useState(false);
   const settings = useMemo(() => settingsQ.data ?? [], [settingsQ.data]);
   const def = defaultSettingRow(settings);
   const defaultRule = cleanupRuleFor(settings, "");
   const defaultShifts = shiftsRuleFor(settings, "");
-  // Before scripts/create-shop-floor-lists.ps1 adds the column (real mode only).
+  // Before scripts/create-shop-floor-lists.ps1 adds the columns (real mode only).
   const shiftsMissing = sfbShiftsColumnAvailable() === false;
+  const timesMissing = sfbShiftTimesColumnAvailable() === false;
+  const plantTimes = plantShiftTimes(settings);
   const nameOf = useMemo(() => {
     const m = new Map((workCenters.data ?? []).map((w) => [w.code, w.name]));
     return (code: string) => m.get(code) ?? "";
@@ -219,8 +233,8 @@ function CleanupSettingsSection() {
           until it's finished or released. Changes reach the boards within five minutes.
         </p>
         <p className="mt-1 text-xs text-fg-muted">
-          Shifts a day: how many shifts each work center runs, 1 to 3. With SAP's factory calendar it gives the working
-          time left before an order is due, which the boards will use to flag jobs at risk.
+          Shifts a day: how many shifts each work center runs, 1 to 3, at the plant's shift times. With SAP's factory
+          calendar they give the working time left before an order is due, which the boards use to flag jobs at risk.
         </p>
         {shiftsMissing && (
           <p role="status" className="mt-1 text-xs font-medium text-fg">
@@ -260,6 +274,43 @@ function CleanupSettingsSection() {
             >
               <Pencil className="h-3.5 w-3.5" /> Change default
             </button>
+          </div>
+
+          <div
+            data-testid="shift-times"
+            className="flex flex-wrap items-start gap-3 rounded-lg border border-border bg-surface p-4"
+          >
+            <Clock className="mt-0.5 h-4 w-4 shrink-0 text-fg-muted" />
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-semibold text-fg">Shift times</div>
+              <p className="text-xs text-fg-muted">
+                Every work center, plant-wide. One running 2 shifts works shifts 1 and 2; time two shifts overlap counts
+                once.
+              </p>
+              <ul className="mt-1 flex flex-col gap-0.5 text-xs text-fg">
+                {plantTimes.times.map((t, i) => (
+                  <li key={i}>
+                    <span className="font-medium">Shift {i + 1}:</span> {shiftTimeText(t)}
+                    {plantTimes.source[i] === "builtIn" && <span className="text-fg-muted"> (not set yet — assumed)</span>}
+                  </li>
+                ))}
+              </ul>
+              {timesMissing && (
+                <p role="status" className="mt-1 text-xs font-medium text-fg">
+                  Shift times aren't on the SharePoint list yet, so these are assumed. Run
+                  scripts/create-shop-floor-lists.ps1 to add them.
+                </p>
+              )}
+            </div>
+            {!timesMissing && (
+              <button
+                type="button"
+                onClick={() => setEditingTimes(true)}
+                className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm font-medium text-fg hover:bg-surface-2"
+              >
+                <Pencil className="h-3.5 w-3.5" /> Change shift times
+              </button>
+            )}
           </div>
 
           <div className="flex items-center justify-between gap-3">
@@ -352,7 +403,131 @@ function CleanupSettingsSection() {
           onClose={() => setEditor(null)}
         />
       )}
+      {editingTimes && (
+        <ShiftTimesEditor
+          settings={settings}
+          times={plantTimes.times}
+          onClose={() => setEditingTimes(false)}
+        />
+      )}
     </section>
+  );
+}
+
+/**
+ * The plant's three shift times, saved on the DEFAULT row (created with the
+ * built-in close rule if there isn't one). Native time boxes: a time has no
+ * half-typed state worth guarding the way a date does.
+ */
+function ShiftTimesEditor({
+  settings,
+  times,
+  onClose,
+}: {
+  settings: WorkCenterCleanupSetting[];
+  times: ShiftTime[];
+  onClose: () => void;
+}) {
+  const save = useSaveSfbSetting();
+  const def = defaultSettingRow(settings);
+  const defaultRule = cleanupRuleFor(settings, "");
+  const [draft, setDraft] = useState(() => times.map((t) => ({ start: clockValue(t.start), end: clockValue(t.end) })));
+  const [tried, setTried] = useState(false);
+  const problems = draft.map((d) => shiftTimeProblem(d.start, d.end));
+  const problemAt = problems.findIndex((p) => p !== null);
+
+  function set(i: number, key: "start" | "end", value: string) {
+    setDraft((d) => d.map((row, j) => (j === i ? { ...row, [key]: value } : row)));
+  }
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setTried(true);
+    if (problemAt >= 0) return;
+    const shiftTimes = serializeShiftTimes(draft.map((d) => ({ start: parseClock(d.start)!, end: parseClock(d.end)! })));
+    save.mutate(
+      {
+        id: def?.id,
+        workCenter: DEFAULT_SETTING_KEY,
+        cleanupOn: def ? def.cleanupOn : defaultRule.cleanupOn,
+        closeAfterHours: def ? def.closeAfterHours : defaultRule.closeAfterHours,
+        shiftTimes,
+        note: def?.note ?? "",
+      },
+      {
+        onSuccess: () => {
+          pushToast({ message: "Shift times saved" });
+          onClose();
+        },
+        onError: (err) => pushToast({ message: err instanceof Error ? err.message : String(err), variant: "error" }),
+      },
+    );
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4 pt-[12vh]">
+      <form
+        role="dialog"
+        aria-modal="true"
+        aria-label="Shift times"
+        onSubmit={submit}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") onClose();
+        }}
+        className="flex w-full max-w-md flex-col gap-4 rounded-lg border border-border bg-surface p-5 shadow-xl"
+      >
+        <div>
+          <h2 className="font-display text-base font-semibold text-fg">Shift times</h2>
+          <p className="text-xs text-fg-muted">
+            Plant time. A shift that ends before it starts runs past midnight.
+          </p>
+        </div>
+        {draft.map((d, i) => (
+          <fieldset key={i} className="flex flex-col gap-1">
+            <legend className="text-xs font-medium text-fg-muted">Shift {i + 1}</legend>
+            <div className="flex items-center gap-2">
+              <input
+                type="time"
+                className="input w-32!"
+                aria-label={`Shift ${i + 1} starts`}
+                value={d.start}
+                onChange={(e) => set(i, "start", e.target.value)}
+              />
+              <span className="text-xs text-fg-muted">to</span>
+              <input
+                type="time"
+                className="input w-32!"
+                aria-label={`Shift ${i + 1} ends`}
+                value={d.end}
+                onChange={(e) => set(i, "end", e.target.value)}
+              />
+            </div>
+            {tried && problems[i] && <span className="text-[11px] font-medium text-cooper-red">{problems[i]}</span>}
+          </fieldset>
+        ))}
+        {tried && problemAt >= 0 && (
+          <p role="alert" className="text-xs font-medium text-cooper-red">
+            Shift {problemAt + 1}: {problems[problemAt]}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md border border-border px-3 py-1.5 text-sm font-medium text-fg hover:bg-surface-2"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={save.isPending}
+            className="rounded-md bg-accent px-3 py-1.5 text-sm font-semibold text-white hover:bg-accent/90 disabled:opacity-60"
+          >
+            {save.isPending ? "Saving…" : "Save"}
+          </button>
+        </div>
+      </form>
+    </div>
   );
 }
 

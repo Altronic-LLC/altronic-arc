@@ -930,7 +930,7 @@ src/
 │   ├── shopFloorKiosk.ts         The kiosk board (pure) — sections, late pill, badge normalising (6 digits), what Start / Finish would say
 │   ├── shopFloorLockTest.ts      The claim lock test's pass rule (pure) — exactly one winner every round, one refusal signature, restart after Finish
 │   ├── shopFloorCleanup.ts       When a claim is left running (pure) — each work center's rule (own row → DEFAULT → on/16 h), over the limit, which to close
-│   ├── shopFloorShifts.ts        Shifts a day per work center (pure) — own row → DEFAULT → 1, for the at-risk rule
+│   ├── shopFloorShifts.ts        Shifts a day per work center (own row → DEFAULT → 1) + the plant's shift times (DEFAULT row, else 6–3 / 2–11 / 10 PM–9 AM) (pure)
 │   ├── shopFloorAreas.ts         Shop floor areas (pure) — whose areas, ?area= selection + default, area totals, late & behind across an area, who may release
 │   ├── harnessPartRequest.ts     A harness part number request — new / retired / already listed, and its email (pure)
 │   ├── mcnFields.ts              MCN columns as DATA — the 10 Requires…/Incorporate lines, $select, scope JSON, people-as-lines
@@ -1225,7 +1225,7 @@ src/
 │   ├── ShopFloorView.tsx         Shop Floor Management (/operations/shop-floor) — plant totals + every work center's counts and next up; sortable, cards on a phone
 │   ├── ShopFloorWorkCenterView.tsx One work center's queue (/operations/shop-floor/:workCenter) — Next up, every op in board order, old orders behind a box
 │   ├── ShopFloorKioskView.tsx    The work center kiosk board (/operations/shop-floor/kiosk?wc=) — chrome-less 1920×1080 stage, badge check, Start/Finish, amber past the limit + the stale sweep
-│   ├── ShopFloorSettingsView.tsx Shop floor settings (/operations/shop-floor/settings) — ARC admins: the close and shifts a day per work center, areas, every open job + Release; a supervisor: their areas' open jobs + Release
+│   ├── ShopFloorSettingsView.tsx Shop floor settings (/operations/shop-floor/settings) — ARC admins: the close and shifts a day per work center, the shift times, areas, every open job + Release; a supervisor: their areas' open jobs + Release
 │   ├── McnsView.tsx              MCN register (/operations/mcns) — opens on open MCNs, sortable, cards on a phone
 │   ├── McnDetailView.tsx         One MCN (/operations/mcns/:id) — form-order cards, the workflow button, locks after submit
 │   ├── McnSettingsView.tsx       MCN Settings — the Manufacturing Team's roles and the eight distribution groups
@@ -9168,9 +9168,32 @@ limit is per work center. Rules in `lib/shopFloorCleanup.ts`, settings in
     says so and hides the picker. The script seeds DEFAULT = 1 on a new list,
     and on a re-run fills DEFAULT's ShiftsPerDay = 1 only where it is blank.
   - A save that doesn't name `shiftsPerDay` keeps the row's value.
-  - Still to come for at risk: shift start/end times and breaks (how much of
-    TODAY is left), and what to do when several people work a work center at
-    once. Demo: DEFAULT 1, COIL WINDING 3, FINAL ASSEMBLY follows the default.
+  - Demo: DEFAULT 1, COIL WINDING 3, FINAL ASSEMBLY follows the default.
+- **Shift times are PLANT-WIDE, on the DEFAULT row's `ShiftTimes`** (Tim,
+  2026-11-19: "shifts are flexible but … arc admin can adjust shifts"):
+  multi-line plain text, one line per shift, `06:00-15:00`, 24-hour plant
+  time. `plantShiftTimes` reads them line by line; a blank or unreadable line
+  uses that shift's built-in time — Tim's starting shifts, day 6 AM–3 PM, 2nd
+  2 PM–11 PM, overnight 10 PM–9 AM — and the screen says "(not set yet —
+  assumed)". A work center running N shifts works shifts 1..N.
+  - **The shifts OVERLAP** (2–3 PM, 10–11 PM, 6–9 AM). At risk counts the
+    time COVERED, never an hour twice — one job at a time per work center.
+  - **An end at or before the start runs past midnight** and belongs to the
+    day it STARTS (an overnight shift starting on a workday counts, whatever
+    the next day is).
+  - **No breaks**: a shift counts as fully worked. Tim gave none; adding them
+    is a column.
+  - Per work center times aren't built: only the DEFAULT row's are read.
+  - **The read is TIERED now**: it asks for ShiftsPerDay and ShiftTimes, and
+    on a 400 drops the NEWEST column not yet seen and tries again, so a list
+    with ShiftsPerDay but not ShiftTimes keeps its shifts. A column is only
+    concluded missing once a read without it succeeds; with every column
+    asked for known to be there, a 400 propagates. Each column has its own
+    missing message and is left out of a write while missing.
+  - **The script fills DEFAULT's ShiftTimes with the starting shifts only
+    where it is blank** (and seeds them on a new list).
+  - Still to come for at risk: what to do when several people work a work
+    center at once (assumed one job at a time).
 
 **Every polling query a kiosk depends on sets `refetchIntervalInBackground:
 true`.** React Query stops a `refetchInterval` while the tab is hidden, and the

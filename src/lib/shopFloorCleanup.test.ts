@@ -21,6 +21,7 @@ const row = (workCenter: string, cleanupOn: boolean, closeAfterHours: number | n
   cleanupOn,
   closeAfterHours,
   shiftsPerDay: null,
+  shiftTimes: "",
   note: "",
 });
 

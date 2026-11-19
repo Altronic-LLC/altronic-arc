@@ -130,6 +130,50 @@ describe("ShopFloorSettingsView", () => {
     );
   });
 
+  it("shows the plant's three shift times", async () => {
+    open();
+    const card = await screen.findByTestId("shift-times");
+    expect(within(card).getByText("6:00 AM – 3:00 PM", { exact: false })).toBeInTheDocument();
+    expect(within(card).getByText("2:00 PM – 11:00 PM", { exact: false })).toBeInTheDocument();
+    expect(within(card).getByText("10:00 PM – 9:00 AM next day", { exact: false })).toBeInTheDocument();
+    expect(within(card).queryByText(/not set yet/)).toBeNull();
+  });
+
+  it("changes a shift's times on the DEFAULT row, keeping its close rule", async () => {
+    const user = userEvent.setup();
+    open();
+    await user.click(await screen.findByRole("button", { name: "Change shift times" }));
+    const dialog = screen.getByRole("dialog", { name: "Shift times" });
+    const start = within(dialog).getByLabelText("Shift 1 starts");
+    await user.clear(start);
+    await user.type(start, "05:30");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(async () =>
+      expect((await listSfbSettings()).find((s) => s.workCenter === "DEFAULT")).toMatchObject({
+        shiftTimes: "05:30-15:00\n14:00-23:00\n22:00-09:00",
+        cleanupOn: true,
+        closeAfterHours: 16,
+        shiftsPerDay: 1,
+      }),
+    );
+    expect(await within(await screen.findByTestId("shift-times")).findByText("5:30 AM – 3:00 PM", { exact: false })).toBeInTheDocument();
+  });
+
+  it("refuses a shift that starts and ends at the same time", async () => {
+    const user = userEvent.setup();
+    open();
+    await user.click(await screen.findByRole("button", { name: "Change shift times" }));
+    const dialog = screen.getByRole("dialog", { name: "Shift times" });
+    const end = within(dialog).getByLabelText("Shift 2 ends");
+    await user.clear(end);
+    await user.type(end, "14:00");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(/Shift 2: .*same time/);
+    expect((await listSfbSettings()).find((s) => s.workCenter === "DEFAULT")?.shiftTimes).toBe(
+      "06:00-15:00\n14:00-23:00\n22:00-09:00",
+    );
+  });
+
   it("refuses a limit that isn't whole hours from 1 to 720", async () => {
     const user = userEvent.setup();
     open();
