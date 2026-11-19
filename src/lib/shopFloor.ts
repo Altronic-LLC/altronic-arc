@@ -1,4 +1,5 @@
 import { fabricDateOnly, plantDayKey, plantDaysBetween, plantLocalToInstant } from "./plantTime";
+import type { AtRisk, AtRiskContext } from "./shopFloorRisk";
 
 // =============================================================================
 // Shop Floor Management — the board rules (pure).
@@ -349,14 +350,23 @@ export function shopFloorStatus(op: ShopFloorOp, claimed?: ReadonlySet<string>):
  *                   due yet: an early step slipping, flagged before the order
  *                   is late.
  *
+ *   atRisk RED OUTLINE — not late yet, but the order has more standard work
+ *                   left than the work center has working time before it's
+ *                   due (lib/shopFloorRisk; Tim, 2026-11-19). Only when the
+ *                   caller passes the context — it needs the calendar, the
+ *                   shift settings and the order's later ops.
+ *
+ * One flag per job: late, then at risk (it predicts late), then behind.
  * Only QUEUED jobs — not running, waiting, missing parts or Started in SAP.
  * `days` = plant days past the due date (late) or the op start (behind; 0 =
- * earlier today). Computed live, never from DAYS_PAST_SCHED_START. The op
- * start still sets the queue ORDER.
+ * earlier today; 0 for at risk). Computed live, never from
+ * DAYS_PAST_SCHED_START. The op start still sets the queue ORDER.
  */
 export interface JobTiming {
-  kind: "late" | "behind";
+  kind: "late" | "atRisk" | "behind";
   days: number;
+  /** At risk only: the work needed against the time left. */
+  risk?: AtRisk;
 }
 
 function keyDays(fromKey: string, toKey: string): number {
@@ -367,10 +377,17 @@ function keyDays(fromKey: string, toKey: string): number {
   return Math.round((b - a) / 86_400_000);
 }
 
-export function jobTiming(op: ShopFloorOp, now: Date, claimed?: ReadonlySet<string>): JobTiming | null {
+export function jobTiming(
+  op: ShopFloorOp,
+  now: Date,
+  claimed?: ReadonlySet<string>,
+  risk?: AtRiskContext | null,
+): JobTiming | null {
   if (shopFloorStatus(op, claimed) !== "queued") return null;
   const today = plantDayKey(now);
   if (op.orderDueDate && op.orderDueDate < today) return { kind: "late", days: keyDays(op.orderDueDate, today) };
+  const atRisk = risk?.check(op) ?? null;
+  if (atRisk) return { kind: "atRisk", days: 0, risk: atRisk };
   if (op.schedStart && op.schedStart.getTime() < now.getTime()) {
     return { kind: "behind", days: Math.max(0, plantDaysBetween(op.schedStart, now)) };
   }
@@ -398,8 +415,25 @@ export function behindText(days: number): string {
   return days <= 0 ? "Behind" : `Behind ${days.toLocaleString()} d`;
 }
 
+export const AT_RISK_LABEL = "At risk";
+
 export function timingText(t: JobTiming): string {
-  return t.kind === "late" ? lateText(t.days) : behindText(t.days);
+  if (t.kind === "late") return lateText(t.days);
+  if (t.kind === "atRisk") return AT_RISK_LABEL;
+  return behindText(t.days);
+}
+
+/** "Needs 25 h of work · 18 h left before due Fri, Nov 20" — the at-risk explanation. */
+export function atRiskDetail(r: AtRisk): string {
+  const [y, m, d] = r.dueDate.split("-").map(Number);
+  const due = new Date(Date.UTC(y, m - 1, d, 12)).toLocaleDateString("en-US", {
+    timeZone: "UTC",
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+  const have = r.haveMinutes <= 0 ? "no working time" : `${formatWorkMinutes(r.haveMinutes)} of working time`;
+  return `Order needs ${formatWorkMinutes(r.needMinutes)} of work · ${have} left before it's due ${due} (${r.shiftsPerDay} shift${r.shiftsPerDay === 1 ? "" : "s"} a day)`;
 }
 
 // ---------------------------------------------------------------------------
@@ -491,6 +525,8 @@ export interface ShopFloorCounts {
   late: number;
   late1to3: number;
   late4plus: number;
+  /** Queued jobs that can't be finished by the order's due date — red outline. */
+  atRisk: number;
   /** Queued jobs past their op start, order not due yet — amber. */
   behind: number;
   /** Partly confirmed in SAP, nobody on it at a board. */
@@ -506,7 +542,7 @@ export interface WorkCenterSummary extends ShopFloorCounts {
   code: string;
   name: string;
   nextUp: ShopFloorOp | null;
-  /** Whether the next-up job is late or behind, or null. */
+  /** Whether the next-up job is late, at risk or behind, or null. */
   nextUpTiming: JobTiming | null;
 }
 
@@ -517,6 +553,7 @@ export function emptyCounts(): ShopFloorCounts {
     late: 0,
     late1to3: 0,
     late4plus: 0,
+    atRisk: 0,
     behind: 0,
     sapStarted: 0,
     missingParts: 0,
@@ -526,7 +563,12 @@ export function emptyCounts(): ShopFloorCounts {
   };
 }
 
-export function countOps(ops: ShopFloorOp[], now: Date, claimed?: ReadonlySet<string>): ShopFloorCounts {
+export function countOps(
+  ops: ShopFloorOp[],
+  now: Date,
+  claimed?: ReadonlySet<string>,
+  risk?: AtRiskContext | null,
+): ShopFloorCounts {
   const c = emptyCounts();
   for (const op of ops) {
     if (!isBoardOp(op)) continue;
@@ -542,12 +584,13 @@ export function countOps(ops: ShopFloorOp[], now: Date, claimed?: ReadonlySet<st
     else if (status === "other") c.other++;
     else {
       c.queued++;
-      const t = jobTiming(op, now, claimed);
+      const t = jobTiming(op, now, claimed, risk);
       if (t?.kind === "late") {
         c.late++;
         if (lateBand(t.days) === "1-3") c.late1to3++;
         else c.late4plus++;
-      } else if (t?.kind === "behind") c.behind++;
+      } else if (t?.kind === "atRisk") c.atRisk++;
+      else if (t?.kind === "behind") c.behind++;
     }
   }
   return c;
@@ -577,6 +620,7 @@ export function summarizeWorkCenters(
   workCenters: ShopFloorWorkCenter[],
   now: Date,
   claimed?: ReadonlySet<string>,
+  risk?: AtRiskContext | null,
 ): WorkCenterSummary[] {
   const byCode = new Map<string, ShopFloorOp[]>();
   for (const op of ops) {
@@ -596,9 +640,9 @@ export function summarizeWorkCenters(
       return {
         code,
         name,
-        ...countOps(list, now, claimed),
+        ...countOps(list, now, claimed, risk),
         nextUp: next,
-        nextUpTiming: next ? jobTiming(next, now, claimed) : null,
+        nextUpTiming: next ? jobTiming(next, now, claimed, risk) : null,
       };
     })
     .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));

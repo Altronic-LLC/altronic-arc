@@ -11,6 +11,8 @@ import {
 } from "@/hooks/useShopFloor";
 import { useOpenSfbClaims, useRecentlyFinishedKeys } from "@/hooks/useShopFloorClaims";
 import { useSortableTable } from "@/hooks/useSortableTable";
+import { useAtRiskContext } from "@/hooks/useShopFloorRisk";
+import type { AtRiskContext } from "@/lib/shopFloorRisk";
 import { useIsPhone } from "@/hooks/useIsPhone";
 import { DetailTopBar } from "@/components/DetailTopBar";
 import { LoadingTasks } from "@/components/LoadingTasks";
@@ -53,7 +55,12 @@ import { cn } from "@/lib/cn";
 /** The order totals, or why there are none yet (they need the whole schedule, read for the overview). */
 type WorkLeftState = { state: "ready"; byKey: Map<string, OrderWorkLeft> } | { state: "loading" } | { state: "failed" };
 
-const COLUMNS = (now: Date, claimed: ReadonlySet<string>, workLeft: WorkLeftState): SortColumn<ShopFloorOp>[] => [
+const COLUMNS = (
+  now: Date,
+  claimed: ReadonlySet<string>,
+  workLeft: WorkLeftState,
+  risk: AtRiskContext | null,
+): SortColumn<ShopFloorOp>[] => [
   {
     key: "board",
     label: "Status",
@@ -101,17 +108,17 @@ const COLUMNS = (now: Date, claimed: ReadonlySet<string>, workLeft: WorkLeftStat
   },
   {
     key: "late",
-    label: "Late / behind",
+    label: "Late / at risk / behind",
     kind: "number",
-    // Filter by kind; sort with every late job (order past due) above every
-    // behind one, most days first on a descending sort.
+    // Filter by kind; sort late (order past due) above at risk above behind,
+    // most days first on a descending sort.
     value: (o) => {
-      const t = jobTiming(o, now, claimed);
-      return t ? (t.kind === "late" ? "Late" : "Behind") : "";
+      const t = jobTiming(o, now, claimed, risk);
+      return t ? (t.kind === "late" ? "Late" : t.kind === "atRisk" ? "At risk" : "Behind") : "";
     },
     sortValue: (o) => {
-      const t = jobTiming(o, now, claimed);
-      return t ? (t.kind === "late" ? 100_000 : 0) + t.days : null;
+      const t = jobTiming(o, now, claimed, risk);
+      return t ? (t.kind === "late" ? 200_000 : t.kind === "atRisk" ? 100_000 : 0) + t.days : null;
     },
   },
   { key: "control", label: "Control key", value: (o) => o.controlKey },
@@ -164,16 +171,17 @@ function WorkCenterScreen() {
     }
     return scheduleQ.isError ? { state: "failed" } : { state: "loading" };
   }, [scheduleQ.data, scheduleQ.isError, finishedKeys, allClaimed]);
+  const risk = useAtRiskContext(workLeft.state === "ready" ? workLeft.byKey : null, now);
   const oldCount = all.filter((o) => o.stale).length;
   const rows = useMemo(() => (showOld ? all : all.filter((o) => !o.stale)), [all, showOld]);
-  const counts = useMemo(() => countOps(all, now, claimed), [all, now, claimed]);
+  const counts = useMemo(() => countOps(all, now, claimed, risk.ctx), [all, now, claimed, risk.ctx]);
   const next = useMemo(() => nextUp(all, claimed), [all, claimed]);
   const name =
     workCenters.data?.find((w) => w.code === workCenter)?.name ||
     all.find((o) => o.workCenterName)?.workCenterName ||
     workCenter;
 
-  const columns = useMemo(() => COLUMNS(now, claimed, workLeft), [now, claimed, workLeft]);
+  const columns = useMemo(() => COLUMNS(now, claimed, workLeft, risk.ctx), [now, claimed, workLeft, risk.ctx]);
   const table = useSortableTable<ShopFloorOp>({
     rows,
     columns,
@@ -224,7 +232,8 @@ function WorkCenterScreen() {
       ) : (
         <>
           <ShopFloorCountTiles counts={counts} />
-          <NextUpCard op={next} now={now} workLeft={workLeft} />
+          {risk.problem && <p className="text-xs text-fg-muted">{risk.problem}</p>}
+          <NextUpCard op={next} now={now} workLeft={workLeft} risk={risk.ctx} />
 
           {oldCount > 0 && (
             <label className="flex items-center gap-2 text-sm text-fg-muted">
@@ -247,6 +256,7 @@ function WorkCenterScreen() {
                   now={now}
                   who={claimByKey.get(o.key)?.employeeName}
                   workLeft={workLeft}
+                  risk={risk.ctx}
                 />
               ))}
             </div>
@@ -262,7 +272,7 @@ function WorkCenterScreen() {
                 </thead>
                 <tbody>
                   {table.rows.map((o) => {
-                    const timing = jobTiming(o, now, claimed);
+                    const timing = jobTiming(o, now, claimed, risk.ctx);
                     return (
                       <tr
                         key={o.key}
@@ -375,8 +385,18 @@ function orderWorkLeftNote(w: OrderWorkLeft): string {
   return w.unknownOps > 0 ? `${ops} · ${w.unknownOps} with no std time` : ops;
 }
 
-/** The job to start next — yellow, or red when its order is past due (the mockup); a Behind chip when it's only past its op start. */
-function NextUpCard({ op, now, workLeft }: { op: ShopFloorOp | null; now: Date; workLeft: WorkLeftState }) {
+/** The job to start next — yellow, or red when its order is past due (the mockup); an At risk or Behind chip otherwise. */
+function NextUpCard({
+  op,
+  now,
+  workLeft,
+  risk,
+}: {
+  op: ShopFloorOp | null;
+  now: Date;
+  workLeft: WorkLeftState;
+  risk: AtRiskContext | null;
+}) {
   if (!op) {
     return (
       <div className="rounded-lg border border-dashed border-border p-4 text-sm text-fg-muted">
@@ -384,7 +404,7 @@ function NextUpCard({ op, now, workLeft }: { op: ShopFloorOp | null; now: Date; 
       </div>
     );
   }
-  const timing = jobTiming(op, now);
+  const timing = jobTiming(op, now, undefined, risk);
   const late = timing?.kind === "late";
   return (
     <section
@@ -433,8 +453,20 @@ function OrderWorkLeftLine({ op, workLeft }: { op: ShopFloorOp; workLeft: WorkLe
   );
 }
 
-function OpCard({ op, now, who, workLeft }: { op: ShopFloorOp; now: Date; who?: string; workLeft: WorkLeftState }) {
-  const timing = jobTiming(op, now, who !== undefined ? new Set([op.key]) : undefined);
+function OpCard({
+  op,
+  now,
+  who,
+  workLeft,
+  risk,
+}: {
+  op: ShopFloorOp;
+  now: Date;
+  who?: string;
+  workLeft: WorkLeftState;
+  risk: AtRiskContext | null;
+}) {
+  const timing = jobTiming(op, now, who !== undefined ? new Set([op.key]) : undefined, risk);
   return (
     <div className={cn("flex flex-col gap-2 rounded-lg border border-border bg-surface p-3", op.stale && "opacity-70")}>
       <div className="flex items-start justify-between gap-2">

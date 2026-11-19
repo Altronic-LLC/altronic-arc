@@ -2,6 +2,7 @@ import { USE_MOCK } from "./config";
 import { fabricQuery, FabricAuthError, FabricNotConfiguredError, FabricRequestError } from "./fabric";
 import { mockDelay } from "./mockLatency";
 import {
+  buildMockWorkdayCalendar,
   buildMockShopFloorSchedule,
   buildMockShopFloorStatus,
   MOCK_SHOP_FLOOR_EMPLOYEES,
@@ -22,6 +23,8 @@ import {
   type ShopFloorWorkCenter,
   type ShopFloorWorkCenterRow,
 } from "@/lib/shopFloor";
+import { fabricDateOnly } from "@/lib/plantTime";
+import type { WorkdayCalendar } from "@/lib/shopFloorRisk";
 
 // =============================================================================
 // Shop Floor Management — SAP's open operations, READ-ONLY, through Fabric.
@@ -43,6 +46,8 @@ import {
 export const SHOP_FLOOR_SCHEDULE_TABLE = "schedules";
 export const SHOP_FLOOR_WORK_CENTER_TABLE = "work_centers";
 export const SHOP_FLOOR_STATUS_VIEW = "vw_board_statuses";
+/** SAP's factory calendar (shopfloor.workday_calendar) — a year back, two ahead. */
+export const SHOP_FLOOR_CALENDAR_TABLE = "workday_calendars";
 
 /** Real mode only; the demo answers from invented data. */
 export const SHOP_FLOOR_LIVE = !USE_MOCK;
@@ -176,6 +181,60 @@ export async function listShopFloorWorkCenterOps(workCenter: string): Promise<Sh
     variables: { wc: workCenter },
   });
   return rows.map(toShopFloorOp);
+}
+
+/** Fabric's `in` filter takes at most 100 values (measured live, 2026-11-05). */
+const IN_FILTER_MAX = 100;
+
+/**
+ * Every open operation on the given ORDERS, lean columns, wherever they're
+ * done — what the kiosk needs to know an order's later steps for "at risk",
+ * without reading the whole plant. 100 orders a request, sent together.
+ */
+export async function listShopFloorOrderOps(orderNos: readonly string[]): Promise<ShopFloorOp[]> {
+  const orders = [...new Set(orderNos.filter(Boolean))].sort();
+  if (orders.length === 0) return [];
+  if (!SHOP_FLOOR_LIVE) {
+    const wanted = new Set(orders);
+    return mockDelay(
+      buildMockShopFloorSchedule()
+        .filter((r) => wanted.has(r.ORDER_NO ?? ""))
+        .map(toShopFloorOp),
+    );
+  }
+  const chunks: string[][] = [];
+  for (let i = 0; i < orders.length; i += IN_FILTER_MAX) chunks.push(orders.slice(i, i + IN_FILTER_MAX));
+  const pages = await Promise.all(
+    chunks.map((o) =>
+      readSchedule(SHOP_FLOOR_OVERVIEW_FIELDS, {
+        varDefs: "$o: [String!]",
+        filterArg: "filter: { ORDER_NO: { in: $o } }",
+        variables: { o },
+      }),
+    ),
+  );
+  return pages.flat().map(toShopFloorOp);
+}
+
+interface CalendarRow {
+  CAL_DATE?: string | null;
+  IS_WORKDAY?: number | boolean | null;
+}
+
+/**
+ * SAP's factory calendar: plant day → working day. 1,096 rows in one read
+ * (~3 s, checked live 2026-11-19); CAL_DATE is a plain date stamped T00:00Z.
+ */
+export async function listWorkdayCalendar(): Promise<WorkdayCalendar> {
+  const rows: CalendarRow[] = SHOP_FLOOR_LIVE
+    ? await readAll<CalendarRow>(SHOP_FLOOR_CALENDAR_TABLE, ["CAL_DATE", "IS_WORKDAY"])
+    : await mockDelay(buildMockWorkdayCalendar());
+  const out = new Map<string, boolean>();
+  for (const r of rows) {
+    const day = fabricDateOnly(r.CAL_DATE);
+    if (day) out.set(day, r.IS_WORKDAY === 1 || r.IS_WORKDAY === true);
+  }
+  return out;
 }
 
 /** `tbl_arc_employee` — the kiosk's badge check. EMPLOYEE_NUMBER IS the badge number (Tim, 2026-11-12). */

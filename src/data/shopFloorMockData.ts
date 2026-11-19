@@ -57,6 +57,8 @@ interface Seed {
   minPerPc?: number;
   /** The routing gives it no labor time — "No std time". */
   noStd?: boolean;
+  /** Hours from now to the order's due date (default: a week after the start). */
+  dueIn?: number;
   repair?: boolean;
 }
 
@@ -68,7 +70,8 @@ const SEEDS: Seed[] = [
   { wc: "90100001", order: "1009100104", op: "0010", text: "PRINT PASTE", material: "9100-0104-00", desc: "PCB ASSY, SENSOR INTERFACE", qty: 120, startIn: -2 * 24, seq: 2 },
   { wc: "90100001", order: "1009100105", op: "0010", text: "PRINT PASTE", material: "9100-0105-00", desc: "PCB ASSY, DISPLAY DRIVER", qty: 80, startIn: -0.5, seq: 3 },
   { wc: "90100001", order: "1009100106", op: "0020", text: "PLACE COMPONENTS", material: "9100-0106-00", desc: "PCB ASSY, POWER SUPPLY", qty: 60, startIn: 5, seq: 4, noStd: true },
-  { wc: "90100001", order: "1009100107", op: "0020", text: "PLACE COMPONENTS", material: "9100-0107-00", desc: "PCB ASSY, COMMS MODULE", qty: 500, startIn: 26, seq: 5 },
+  // Due tomorrow with 25 h of work on a one-shift line: at risk.
+  { wc: "90100001", order: "1009100107", op: "0020", text: "PLACE COMPONENTS", material: "9100-0107-00", desc: "PCB ASSY, COMMS MODULE", qty: 500, startIn: 26, seq: 5, minPerPc: 3, dueIn: 30 },
   { wc: "90100001", order: "1009100108", op: "0010", text: "PRINT PASTE", material: "9100-0108-00", desc: "PCB ASSY, LOGIC BOARD", qty: 150, startIn: 3, missing: true },
   { wc: "90100001", order: "1009100103", op: "0040", text: "REFLOW", material: "9100-0103-00", desc: "PCB ASSY, CONTROLLER REV C", qty: 240, startIn: 8, waitingOn: "0020" },
   { wc: "90100001", order: "1009100103", op: "0090", text: "MATERIAL CONSUMPTION", material: "9100-0103-00", desc: "PCB ASSY, CONTROLLER REV C", qty: 240, startIn: 10, nonWork: true },
@@ -106,7 +109,7 @@ export function buildMockShopFloorSchedule(now: Date = new Date()): ShopFloorSch
     const remaining = s.partial ? Math.round(s.qty / 2) : s.qty;
     const start = Number.isNaN(s.startIn) ? null : new Date(now.getTime() + s.startIn * HOUR);
     const finish = start ? new Date(start.getTime() + 2 * HOUR) : null;
-    const due = start ? new Date(start.getTime() + 7 * DAY) : null;
+    const due = s.dueIn !== undefined ? new Date(now.getTime() + s.dueIn * HOUR) : start ? new Date(start.getTime() + 7 * DAY) : null;
     return {
       ORDER_OP_KEY: `00${s.order}-0000${s.op}`,
       ORDER_NO: s.order,
@@ -140,6 +143,21 @@ export function buildMockShopFloorSchedule(now: Date = new Date()): ShopFloorSch
       SAP_QUEUE_SEQ: s.seq ?? null,
     };
   });
+}
+
+/**
+ * The demo's factory calendar: Monday to Friday, from a year back to two
+ * years ahead — no holidays, so the demo's at-risk job is the same any week.
+ */
+export function buildMockWorkdayCalendar(now: Date = new Date()): { CAL_DATE: string; IS_WORKDAY: number }[] {
+  const rows: { CAL_DATE: string; IS_WORKDAY: number }[] = [];
+  const first = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - 366 * DAY;
+  for (let i = 0; i < 366 + 731; i++) {
+    const d = new Date(first + i * DAY);
+    const weekday = d.getUTCDay();
+    rows.push({ CAL_DATE: `${d.toISOString().slice(0, 10)}T00:00:00Z`, IS_WORKDAY: weekday === 0 || weekday === 6 ? 0 : 1 });
+  }
+  return rows;
 }
 
 /**

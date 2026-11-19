@@ -509,7 +509,7 @@ src/
 │   ├── coatingSpecs.ts           Coating Specs (Operations, PMO site) — min / max stored in mm + the unit entered in + coated sides; admin writes, delete only when unused
 │   ├── coatingChecks.ts          Conformal Coating Checks CRUD, year-scoped on the indexed MeasuredAt — spec figures copied on, admin-gated delete
 │   ├── operationsAlertRecipients.ts Operations Alert Recipients — who each Operations email goes to; admin-managed list, read fresh at send
-│   ├── shopFloor.ts              Shop Floor — SAP open operations, work centers + last load from Fabric (`schedules` / `work_centers` / `vw_board_statuses`), READ-ONLY, paged
+│   ├── shopFloor.ts              Shop Floor — SAP open operations, work centers, last load + factory calendar from Fabric (`schedules` / `work_centers` / `vw_board_statuses` / `workday_calendars`), one work center's or a set of orders' ops, READ-ONLY, paged
 │   ├── shopFloorClaims.ts        SFB Claims (PMO) — open claims (CLAIM_STATE), recent finishes, Start (refusal → who has it) / Finish; demo store with the same unique keys
 │   ├── shopFloorLockTest.ts      Runs the claim lock test (two creates at once × N rounds) through graphFetch — dev page only
 │   ├── shopFloorSettings.ts      SFB Work Center Settings (PMO) — when the kiosks close a job left running + shifts a day: DEFAULT + per work center; read fresh before each write, DEFAULT can't be removed
@@ -647,6 +647,7 @@ src/
 │   ├── useOperationsAlertRecipients.ts Operations Who's notified CRUD (ARC admins) + readOperationsRecipients (fresh)
 │   ├── useShopFloor.ts           Shop Floor queries — status checked when a SAP load is due (30 min after the last), schedule keyed on the last SAP load + usePlantClock
 │   ├── useShopFloorClaims.ts     SFB Claims — open claims every 10 s, recent finishes, Start (closes the operator's other job as switched) / Finish
+│   ├── useShopFloorRisk.ts       At risk — the factory calendar, a kiosk's orders' ops, and the context jobTiming takes
 │   ├── useShopFloorSettings.ts   Shop Floor admin side — who opens it (pilot), the settings (5 min poll), admin-gated writes + Release (admin or the area's supervisor), the kiosk's stale-claim sweep
 │   ├── useShopFloorAreas.ts      SFB Areas query, useShopFloorPageAccess (pilot + supervisor), the awaited supervised areas, admin-gated area writes
 │   ├── useRequireArcAdmin.ts     "Only ARC admins can…" asked INSIDE a mutationFn, awaiting the Admins list (Harness + Crimp)
@@ -930,6 +931,7 @@ src/
 │   ├── shopFloorKiosk.ts         The kiosk board (pure) — sections, late pill, badge normalising (6 digits), what Start / Finish would say
 │   ├── shopFloorLockTest.ts      The claim lock test's pass rule (pure) — exactly one winner every round, one refusal signature, restart after Finish
 │   ├── shopFloorCleanup.ts       When a claim is left running (pure) — each work center's rule (own row → DEFAULT → on/16 h), over the limit, which to close
+│   ├── shopFloorRisk.ts          At risk (pure) — working minutes from the calendar + shifts (overlap once), the order's work left against them
 │   ├── shopFloorShifts.ts        Shifts a day per work center (own row → DEFAULT → 1) + the plant's shift times (DEFAULT row, else 6–3 / 2–11 / 10 PM–9 AM) (pure)
 │   ├── shopFloorAreas.ts         Shop floor areas (pure) — whose areas, ?area= selection + default, area totals, late & behind across an area, who may release
 │   ├── harnessPartRequest.ts     A harness part number request — new / retired / already listed, and its email (pure)
@@ -8905,9 +8907,7 @@ Six things that are load-bearing:
   → 3,097 of 3,908 queued late (2,436 4+ days); order due date → 2,040
   (pilot 44120001: 105 → 25). Op finish instead of start changed nothing, and
   tightening the 90-day "old" cutoff mostly hid real backlog — both rejected.
-  "At risk" is NOT built. It waits on the shift calendar (SFB Shifts) and
-  on Ops answering whether the 0-minute routing steps are meant to have no
-  time. Tim, 2026-11-18: **at risk is judged against the SAME date as late**
+  "At risk" is BUILT (2026-11-19, below). Tim, 2026-11-18: **at risk is judged against the SAME date as late**
   — the order's basic finish (`dueDate` in `jobTiming`), NOT the op's
   `SCHED_FINISH` as the handoff says. So: not late, and the standard minutes
   left exceed the working minutes from now to the end of the due date's plant
@@ -9195,6 +9195,48 @@ limit is per work center. Rules in `lib/shopFloorCleanup.ts`, settings in
     where it is blank** (and seeds them on a new list).
   - Still to come for at risk: what to do when several people work a work
     center at once (assumed one job at a time).
+
+#### At risk (built 2026-11-19)
+
+`lib/shopFloorRisk.ts` (pure), `hooks/useShopFloorRisk.ts`, and an optional
+last argument on `jobTiming` / `countOps` / `summarizeWorkCenters` /
+`jobsNeedingAttention` / `buildKioskBoard` / `timingPill`. Without the context
+those behave exactly as before — at risk is only ever shown where a screen has
+the calendar, the settings and whole orders.
+
+- **The rule**: a QUEUED job, not late, whose order's work from this op on
+  (`orderWorkLeft`) is MORE than the working minutes on THIS op's work center
+  from now to the end of the order's due date. Exactly enough is not at risk.
+- **Working minutes**: SAP's factory calendar (Fabric `workday_calendars`,
+  `listWorkdayCalendar`, re-read every 6 h) says which days; shifts a day
+  (`shiftsRuleFor`) and the plant's shift times say which hours. The windows
+  are UNIONED (overlap counts once). An overnight shift belongs to the day it
+  starts, so the scan begins the day before now. A day not in the calendar
+  means it can't be judged (null) — never flagged.
+- **Never flagged** without std time on THIS op, without a due date, past the
+  calendar, or when the calendar can't be read (the screens say so). Settings
+  that can't be read fall back to the built-ins (1 shift, the starting
+  times) — the cautious side.
+- **One flag per job: late, then at risk, then behind** (Claude's call when
+  building it, 2026-11-19 — at risk predicts late; flip it in `jobTiming` if
+  Tim wants behind to win). So the Behind count no longer includes at-risk
+  jobs. `JobTiming.risk` carries the figures; `atRiskDetail` is the chip's
+  hover ("Order needs 25 h of work · 18 h of working time left before it's due
+  Fri, Nov 20 (1 shift a day)").
+- **Wall-clock minutes, memoised.** The loop works in plant day index × 1440 +
+  minutes, with ONE time-zone conversion for `now`; `have` is memoised per due
+  date and shifts a day, so the overview's thousands of ops cost a few hundred
+  loops. A DST night is an hour off on an overnight shift; accepted.
+- **Where `need` comes from**: the overview and work center page use the
+  whole-table schedule (as Order work left does). The KIOSK reads only its own
+  orders' ops — `listShopFloorOrderOps`, `ORDER_NO` `in` filter, 100 a request
+  (Fabric's limit), sent together, lean columns; ~5 s cold for 3 orders live.
+- **Looks**: red OUTLINE with a hollow dot (`TimingChip`), a tile and a column
+  between Late and Behind; on the kiosk a red-outlined pill, a red "AT RISK"
+  pill on the yellow Next up card, and a legend entry (the legend is one line,
+  20px, `nowrap` — nine items only just fit 1920).
+- **Demo**: SMT 1009100107 has 500 pcs × 3 min = 25 h due ~30 h from now on
+  a one-shift line — always at risk. The mock calendar is Mon–Fri, no holidays.
 
 **Every polling query a kiosk depends on sets `refetchIntervalInBackground:
 true`.** React Query stops a `refetchInterval` while the tab is hidden, and the

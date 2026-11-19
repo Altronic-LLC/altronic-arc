@@ -25,7 +25,9 @@ import {
   getShopFloorBoardStatus,
   listShopFloorSchedule,
   listShopFloorWorkCenterOps,
+  listShopFloorOrderOps,
   listShopFloorWorkCenters,
+  listWorkdayCalendar,
 } from "./shopFloor";
 
 beforeEach(() => {
@@ -142,6 +144,54 @@ describe("listShopFloorWorkCenterOps", () => {
     expect(query).not.toContain("90'100001");
     expect(vars).toEqual({ wc: "90'100001", after: null });
     expect(query).toContain("MATERIAL_DESC");
+  });
+});
+
+describe("listShopFloorOrderOps (the kiosk's orders, for at risk)", () => {
+  it("filters ORDER_NO with `in` through a variable, 100 orders a request, de-duplicated", async () => {
+    fabricQuery.mockImplementation(async (_q: string, vars: { o: string[] }) => ({
+      schedules: { items: vars.o.map((o) => ({ ...row(`k${o}`), ORDER_NO: o })), endCursor: null, hasNextPage: false },
+    }));
+    const orders = Array.from({ length: 150 }, (_, i) => String(1000 + i));
+
+    const ops = await listShopFloorOrderOps([...orders, "1000", "1001", ""]);
+
+    expect(fabricQuery).toHaveBeenCalledTimes(2);
+    const [query, vars] = fabricQuery.mock.calls[0];
+    expect(query).toContain("$o: [String!]");
+    expect(query).toContain("filter: { ORDER_NO: { in: $o } }");
+    expect(query).not.toContain("1000");
+    expect(query).toContain("STD_MIN_REMAINING");
+    expect(vars.o).toHaveLength(100);
+    expect(fabricQuery.mock.calls[1][1].o).toHaveLength(50);
+    expect(ops).toHaveLength(150);
+  });
+
+  it("asks nothing for no orders", async () => {
+    expect(await listShopFloorOrderOps([])).toEqual([]);
+    expect(fabricQuery).not.toHaveBeenCalled();
+  });
+});
+
+describe("listWorkdayCalendar", () => {
+  it("reads `workday_calendars` as plant days, with no time-zone shift", async () => {
+    fabricQuery.mockResolvedValue({
+      workday_calendars: {
+        items: [
+          { CAL_DATE: "2026-11-26T00:00:00Z", IS_WORKDAY: 0 },
+          { CAL_DATE: "2026-11-27T00:00:00Z", IS_WORKDAY: 1 },
+          { CAL_DATE: null, IS_WORKDAY: 1 },
+        ],
+        endCursor: null,
+        hasNextPage: false,
+      },
+    });
+    const cal = await listWorkdayCalendar();
+    expect(fabricQuery.mock.calls[0][0]).toContain("workday_calendars(first: 5000");
+    expect([...cal]).toEqual([
+      ["2026-11-26", false],
+      ["2026-11-27", true],
+    ]);
   });
 });
 

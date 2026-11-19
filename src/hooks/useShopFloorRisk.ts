@@ -1,0 +1,74 @@
+import { useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { isRetryableFabricFailure } from "@/api/fabric";
+import { SFB_SETTINGS_AVAILABLE } from "@/api/shopFloorSettings";
+import { listShopFloorOrderOps, listWorkdayCalendar } from "@/api/shopFloor";
+import type { OrderWorkLeft } from "@/lib/shopFloor";
+import { buildAtRiskContext, type AtRiskContext } from "@/lib/shopFloorRisk";
+import { SHOP_FLOOR_KEY, useShopFloorLoadKey } from "./useShopFloor";
+import { useSfbSettings } from "./useShopFloorSettings";
+
+// =============================================================================
+// "At risk" for the shop floor screens (lib/shopFloorRisk). Three inputs:
+// SAP's factory calendar (Fabric, refreshed with the 30-minute load but it
+// changes a few times a year, so re-read every six hours), the shift settings
+// (SFB Work Center Settings, already polled for the kiosks), and the ops that
+// make up each order — the overview's whole schedule, or for a kiosk just its
+// orders (useShopFloorOrderOps).
+// =============================================================================
+
+const SIX_HOURS = 6 * 60 * 60_000;
+
+export function useWorkdayCalendar() {
+  return useQuery({
+    queryKey: [...SHOP_FLOOR_KEY, "workdayCalendar"],
+    queryFn: listWorkdayCalendar,
+    staleTime: SIX_HOURS,
+    refetchInterval: SIX_HOURS,
+    refetchIntervalInBackground: true,
+    retry: (count, err) => isRetryableFabricFailure(err) && count < 1,
+  });
+}
+
+/**
+ * Every open op on the given orders, wherever it's done — so a kiosk knows an
+ * order's later steps. Keyed on the SAP load and the orders, so it re-reads
+ * when either changes; the last copy stays while the next is read.
+ */
+export function useShopFloorOrderOps(orderNos: readonly string[]) {
+  const loadKey = useShopFloorLoadKey();
+  const orders = useMemo(() => [...new Set(orderNos)].sort(), [orderNos]);
+  return useQuery({
+    queryKey: [...SHOP_FLOOR_KEY, "orderOps", loadKey, orders.join(",")],
+    queryFn: () => listShopFloorOrderOps(orders),
+    enabled: loadKey !== null && orders.length > 0,
+    staleTime: Infinity,
+    placeholderData: (prev) => prev,
+    retry: (count, err) => isRetryableFabricFailure(err) && count < 1,
+  });
+}
+
+export interface AtRiskState {
+  /** Pass to jobTiming / countOps; null while loading or when it can't be judged. */
+  ctx: AtRiskContext | null;
+  /** Why at risk isn't shown, when that's a fault worth saying; null otherwise. */
+  problem: string | null;
+}
+
+/**
+ * The context, from work left computed over WHOLE orders (orderWorkLeft). Settings that can't be
+ * read fall back to the built-in shifts (one a day, the starting times) —
+ * the cautious side. A calendar that can't be read means nothing is flagged,
+ * and `problem` says so.
+ */
+export function useAtRiskContext(workLeft: ReadonlyMap<string, OrderWorkLeft> | null, now: Date): AtRiskState {
+  const calendar = useWorkdayCalendar();
+  const settings = useSfbSettings();
+  const settingsReady = !SFB_SETTINGS_AVAILABLE || !settings.isPending;
+  const ctx = useMemo(() => {
+    if (!calendar.data || !workLeft || !settingsReady) return null;
+    return buildAtRiskContext({ calendar: calendar.data, settings: settings.data ?? [], workLeft, now });
+  }, [calendar.data, workLeft, settingsReady, settings.data, now]);
+  const problem = calendar.isError ? "At risk isn't shown — SAP's factory calendar couldn't be read." : null;
+  return { ctx, problem };
+}

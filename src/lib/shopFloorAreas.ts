@@ -1,5 +1,6 @@
 import type { Person } from "@/types/task";
 import { matchesAnyEmail } from "./emailIdentity";
+import type { AtRiskContext } from "./shopFloorRisk";
 import {
   addCounts,
   isBoardOp,
@@ -217,26 +218,28 @@ export interface AttentionJob {
 }
 
 /**
- * Every queued job that is late (order past due) or behind (past its op start)
- * on the work centers given — `scope` null means all of them. The same rules
- * as the counts (lib/shopFloor.ts): old orders and non-work steps are left
- * out. Late first, most days first; then behind, most days first; then the
- * queue's own order (scheduled start).
+ * Every queued job that is late (order past due), at risk (more work than
+ * time before due — only with `risk`) or behind (past its op start) on the
+ * work centers given — `scope` null means all of them. The same rules as the
+ * counts (lib/shopFloor.ts): old orders and non-work steps are left out. Late
+ * first, most days first; then at risk; then behind, most days first; then
+ * the queue's own order (scheduled start).
  */
 export function jobsNeedingAttention(
   ops: ShopFloorOp[],
   scope: Set<string> | null,
   now: Date,
   claimed?: ReadonlySet<string>,
+  risk?: AtRiskContext | null,
 ): AttentionJob[] {
   const out: AttentionJob[] = [];
   for (const op of ops) {
     if (scope && !scope.has(op.workCenter)) continue;
     if (!isBoardOp(op) || op.stale) continue;
-    const timing = jobTiming(op, now, claimed);
+    const timing = jobTiming(op, now, claimed, risk);
     if (timing) out.push({ op, timing });
   }
-  const rank = (j: AttentionJob) => (j.timing.kind === "late" ? 0 : 1);
+  const rank = (j: AttentionJob) => (j.timing.kind === "late" ? 0 : j.timing.kind === "atRisk" ? 1 : 2);
   return out.sort(
     (a, b) =>
       rank(a) - rank(b) ||

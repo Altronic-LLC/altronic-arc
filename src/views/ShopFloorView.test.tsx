@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "@/test/render";
 import { ShopFloorView } from "./ShopFloorView";
@@ -24,11 +24,15 @@ describe("ShopFloorView — the plant-wide overview", () => {
 
     const smt = (await screen.findByText("SMT LINE 1")).closest("tr")!;
     const table = smt.closest("table")!;
-    // SMT: 1 running (M. Lopez's claim), 4 queued, 1 late (order past due), 2 behind,
-    // 2 started in SAP (the SAP partials), 1 missing parts, 1 waiting. (Column 3 is its area.)
-    const cells = within(smt).getAllByRole("cell").map((c) => c.textContent);
-    expect(cells[2]).toBe("Electronics");
-    expect(cells.slice(3, 10)).toEqual(["1", "4", "1", "2", "2", "1", "1"]);
+    // SMT: 1 running (M. Lopez's claim), 4 queued, 1 late (order past due), 1 at
+    // risk (25 h of work due tomorrow on one shift), 2 behind, 2 started in SAP
+    // (the SAP partials), 1 missing parts, 1 waiting. (Column 3 is its area.)
+    // At risk waits on SAP's factory calendar, so the row settles a moment later.
+    await waitFor(() =>
+      expect(within(smt).getAllByRole("cell").map((c) => c.textContent).slice(2, 11)).toEqual([
+        "Electronics", "1", "4", "1", "1", "2", "2", "1", "1",
+      ]),
+    );
     expect(within(smt).getByText("1009100103 · 0020")).toBeInTheDocument();
     expect(within(smt).getByText("2 days late")).toBeInTheDocument();
     expect(within(smt).getByRole("link", { name: "90100001" })).toHaveAttribute(
@@ -46,12 +50,17 @@ describe("ShopFloorView — the plant-wide overview", () => {
     // The demo user supervises Electronics: SMT LINE 1, WAVE SOLDER, TEST & INSPECTION.
     renderWithProviders(<ShopFloorView />, { route: "/operations/shop-floor" });
 
-    const late = await screen.findByRole("region", { name: "Late and behind" });
-    expect(within(late).getByRole("heading", { name: "Late and behind · Electronics" })).toBeInTheDocument();
+    const late = await screen.findByRole("region", { name: "Late, at risk and behind" });
+    expect(within(late).getByRole("heading", { name: "Late, at risk and behind · Electronics" })).toBeInTheDocument();
     // Late first (SMT's 2-days-late order), whatever work center it's on.
     const firstRow = within(late).getAllByRole("row")[1];
     expect(within(firstRow).getByText("1009100103 · 0020")).toBeInTheDocument();
     expect(within(firstRow).getByText("2 days late")).toBeInTheDocument();
+
+    // Then at risk: SMT's comms module has 25 h of work, due tomorrow, on one shift.
+    const atRisk = await within(late).findByText("At risk");
+    expect(within(atRisk.closest("tr")!).getByText("1009100107 · 0020")).toBeInTheDocument();
+    expect(atRisk.closest("[title]")?.getAttribute("title")).toMatch(/^Order needs 25 h of work · .* left before it's due/);
 
     // Only Electronics' work centers, in the table above it and the late list.
     expect(screen.getAllByText("SMT LINE 1").length).toBeGreaterThan(0);
@@ -68,7 +77,7 @@ describe("ShopFloorView — the plant-wide overview", () => {
     expect(within(areas).getByRole("button", { name: "Electronics" })).toBeInTheDocument();
     await userEvent.click(assembly);
 
-    expect(await screen.findByRole("heading", { name: "Late and behind · Assembly" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Late, at risk and behind · Assembly" })).toBeInTheDocument();
     expect(screen.queryAllByText("SMT LINE 1")).toHaveLength(0);
     expect(screen.getAllByText("FINAL ASSEMBLY").length).toBeGreaterThan(0);
   });
@@ -118,6 +127,21 @@ describe("ShopFloorWorkCenterView — one work center's queue", () => {
     expect(screen.queryByText("MATERIAL CONSUMPTION")).toBeNull();
     await userEvent.click(screen.getByLabelText(/1 operation on old orders/));
     expect(screen.getByText("Old order")).toBeInTheDocument();
+  });
+
+  it("marks a queued job At risk, explains it, and counts it", async () => {
+    renderWithProviders(<ShopFloorWorkCenterView />, {
+      route: "/operations/shop-floor/90100001",
+      routePattern: "/operations/shop-floor/:workCenter",
+    });
+    const row = (await screen.findByText("1009100107 · 0020")).closest("tr")!;
+    const chip = await within(row).findByText("At risk");
+    // The hover says why: 500 pcs × 3 min against one shift a day.
+    expect(chip.closest("[title]")?.getAttribute("title")).toMatch(
+      /^Order needs 25 h of work · .* left before it's due .* \(1 shift a day\)$/,
+    );
+    const tile = screen.getByText("At risk", { selector: "span.uppercase" }).closest("div")!;
+    expect(within(tile).getByText("1")).toBeInTheDocument();
   });
 
   it("shows each op's standard time left, the order's work left, and 'No std time' for none", async () => {

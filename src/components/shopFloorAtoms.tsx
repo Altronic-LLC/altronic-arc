@@ -5,6 +5,7 @@ import { LoadingTasks } from "./LoadingTasks";
 import { cn } from "@/lib/cn";
 import { formatPlantDate, formatPlantTime } from "@/lib/plantTime";
 import {
+  atRiskDetail,
   isLoadStale,
   minutesSinceLoad,
   timingText,
@@ -40,19 +41,32 @@ export function ShopFloorStatusChip({ status }: { status: ShopFloorStatus }) {
 }
 
 /**
- * "3 days late" (red — the ORDER is past due) or "Behind 2 d" (amber — the op
- * is past its start, the order isn't due yet). See jobTiming.
+ * "3 days late" (red — the ORDER is past due), "At risk" (red outline, a
+ * hollow dot — it can't be finished by the due date; the title says why) or
+ * "Behind 2 d" (amber — the op is past its start, the order isn't due yet).
+ * See jobTiming.
  */
 export function TimingChip({ timing }: { timing: JobTiming }) {
   const late = timing.kind === "late";
+  const atRisk = timing.kind === "atRisk";
   return (
     <span
+      title={timing.risk ? atRiskDetail(timing.risk) : undefined}
       className={cn(
         "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium text-fg",
-        late ? "border-cooper-red/40 bg-cooper-red/10" : "border-ajax-yellow/50 bg-ajax-yellow/10",
+        late
+          ? "border-cooper-red/40 bg-cooper-red/10"
+          : atRisk
+            ? "border-cooper-red/70 bg-surface"
+            : "border-ajax-yellow/50 bg-ajax-yellow/10",
       )}
     >
-      <span className={cn("h-2 w-2 shrink-0 rounded-full", late ? "bg-cooper-red" : "bg-ajax-yellow")} />
+      <span
+        className={cn(
+          "h-2 w-2 shrink-0 rounded-full",
+          late ? "bg-cooper-red" : atRisk ? "border-2 border-cooper-red" : "bg-ajax-yellow",
+        )}
+      />
       {timingText(timing)}
     </span>
   );
@@ -134,13 +148,14 @@ export function ShopFloorCountTiles({ counts }: { counts: ShopFloorCounts }) {
           : undefined,
       dot: "bg-cooper-red",
     },
+    { label: "At risk", value: counts.atRisk, sub: "more work than time before due", dot: "border-2 border-cooper-red" },
     { label: "Behind", value: counts.behind, sub: "past op start, order not due", dot: "bg-ajax-yellow" },
     { label: "Started in SAP", value: counts.sapStarted, sub: "nobody on it at a board", dot: "bg-cooper-green/40" },
     { label: "Missing parts", value: counts.missingParts, dot: "bg-cooper-gray" },
     { label: "Waiting", value: counts.waiting, sub: "on an earlier step", dot: "bg-superior-blue" },
   ];
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">
       {tiles.map((t) => (
         <div key={t.label} className="flex flex-col gap-0.5 rounded-lg border border-border bg-surface p-3">
           <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-fg-muted">

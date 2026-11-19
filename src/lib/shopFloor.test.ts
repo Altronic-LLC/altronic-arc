@@ -177,6 +177,7 @@ describe("countOps", () => {
       late: 2,
       late1to3: 1,
       late4plus: 1,
+      atRisk: 0,
       behind: 1,
       sapStarted: 1,
       missingParts: 1,

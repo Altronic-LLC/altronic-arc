@@ -10,6 +10,7 @@ import {
 } from "@/hooks/useShopFloor";
 import { useOpenSfbClaims, useRecentlyFinishedKeys } from "@/hooks/useShopFloorClaims";
 import { useShopFloorPageAccess } from "@/hooks/useShopFloorAreas";
+import { useAtRiskContext } from "@/hooks/useShopFloorRisk";
 import { useSortableTable } from "@/hooks/useSortableTable";
 import { useIsPhone } from "@/hooks/useIsPhone";
 import { LoadingTasks } from "@/components/LoadingTasks";
@@ -21,6 +22,7 @@ import {
   addCounts,
   hasOpenWork,
   orderOpLabel,
+  orderWorkLeft,
   summarizeWorkCenters,
   timingText,
   withoutRecentlyFinished,
@@ -74,6 +76,7 @@ const COLUMNS = (now: Date, areas: ShopFloorArea[]): SortColumn<WorkCenterSummar
   count<WorkCenterSummary>("running", "Running"),
   count<WorkCenterSummary>("queued", "In queue"),
   count<WorkCenterSummary>("late", "Late"),
+  count<WorkCenterSummary>("atRisk", "At risk"),
   count<WorkCenterSummary>("behind", "Behind"),
   count<WorkCenterSummary>("sapStarted", "Started in SAP"),
   count<WorkCenterSummary>("missingParts", "Missing parts"),
@@ -106,13 +109,15 @@ const AREA_COLUMNS: SortColumn<AreaSummary>[] = [
   count<AreaSummary>("running", "Running"),
   count<AreaSummary>("queued", "In queue"),
   count<AreaSummary>("late", "Late"),
+  count<AreaSummary>("atRisk", "At risk"),
   count<AreaSummary>("behind", "Behind"),
   count<AreaSummary>("missingParts", "Missing parts"),
   count<AreaSummary>("waiting", "Waiting"),
 ];
 
-/** Late first, most days first; then behind. One number for the sortable table. */
-const attentionRank = (j: AttentionJob) => (j.timing.kind === "late" ? 100_000 : 0) + j.timing.days;
+/** Late first, most days first; then at risk; then behind. One number for the sortable table. */
+const attentionRank = (j: AttentionJob) =>
+  (j.timing.kind === "late" ? 200_000 : j.timing.kind === "atRisk" ? 100_000 : 0) + j.timing.days;
 
 const ATTENTION_COLUMNS: SortColumn<AttentionJob>[] = [
   { key: "workCenter", label: "Work center", value: (j) => `${j.op.workCenter} · ${j.op.workCenterName}` },
@@ -128,7 +133,7 @@ const ATTENTION_COLUMNS: SortColumn<AttentionJob>[] = [
   },
   {
     key: "timing",
-    label: "Late / behind",
+    label: "Late / at risk / behind",
     kind: "number",
     value: (j) => timingText(j.timing),
     sortValue: attentionRank,
@@ -177,9 +182,12 @@ function ShopFloorOverview() {
     () => withoutRecentlyFinished(schedule.data ?? [], finishedKeys, claimed),
     [schedule.data, finishedKeys, claimed],
   );
+  // At risk needs each order's later ops — this whole-plant read has them all.
+  const workLeft = useMemo(() => (schedule.data ? orderWorkLeft(ops) : null), [schedule.data, ops]);
+  const risk = useAtRiskContext(workLeft, now);
   const summaries = useMemo(
-    () => summarizeWorkCenters(ops, workCenters.data ?? [], now, claimed),
-    [ops, workCenters.data, now, claimed],
+    () => summarizeWorkCenters(ops, workCenters.data ?? [], now, claimed, risk.ctx),
+    [ops, workCenters.data, now, claimed, risk.ctx],
   );
   const allCodes = useMemo(() => summaries.map((s) => s.code), [summaries]);
   const scope = useMemo(
@@ -205,8 +213,8 @@ function ShopFloorOverview() {
   // Late and behind across the selection — not on "All", where it would be
   // every late job at the plant (each work center's page has its own).
   const attention = useMemo(
-    () => (selection.kind === "all" ? [] : jobsNeedingAttention(ops, scope, now, claimed)),
-    [selection, ops, scope, now, claimed],
+    () => (selection.kind === "all" ? [] : jobsNeedingAttention(ops, scope, now, claimed, risk.ctx)),
+    [selection, ops, scope, now, claimed, risk.ctx],
   );
 
   const columns = useMemo(() => COLUMNS(now, areas), [now, areas]);
@@ -309,9 +317,12 @@ function ShopFloorOverview() {
           )}
 
           <ShopFloorCountTiles counts={totals} />
+          {risk.problem && <p className="text-xs text-fg-muted">{risk.problem}</p>}
           <p className="text-[11px] text-fg-muted">
             Running means somebody started the job at a work center board. Late means a queued job's order is past
-            its due date; Behind means it's past its scheduled start but the order isn't due yet. Started in SAP is
+            its due date; At risk means it isn't late yet, but its order has more standard work left than its work
+            center has working time before the due date; Behind means it's past its scheduled start but the order
+            isn't due yet. Started in SAP is
             work SAP shows as partly confirmed with nobody on it at a board. Jobs finished at a board are hidden
             until SAP confirms them.
             {totals.old > 0 &&
@@ -383,7 +394,7 @@ function ShopFloorOverview() {
             </div>
           ) : (
             <div className="scroll-elegant overflow-x-auto rounded-lg border border-border">
-              <table className="w-full min-w-[1000px] border-collapse text-sm">
+              <table className="w-full min-w-[1080px] border-collapse text-sm">
                 <thead>
                   <tr className="border-b border-border bg-surface-2 text-left">
                     {columns.map((c) => (
@@ -419,6 +430,7 @@ function ShopFloorOverview() {
                       <Num n={w.running} />
                       <Num n={w.queued} />
                       <Num n={w.late} />
+                      <Num n={w.atRisk} />
                       <Num n={w.behind} />
                       <Num n={w.sapStarted} />
                       <Num n={w.missingParts} />
@@ -504,6 +516,7 @@ function AreasTable({ rows, onPick }: { rows: AreaSummary[]; onPick: (a: ShopFlo
                 <Num n={r.running} />
                 <Num n={r.queued} />
                 <Num n={r.late} />
+                <Num n={r.atRisk} />
                 <Num n={r.behind} />
                 <Num n={r.missingParts} />
                 <Num n={r.waiting} />
@@ -516,7 +529,7 @@ function AreasTable({ rows, onPick }: { rows: AreaSummary[]; onPick: (a: ShopFlo
   );
 }
 
-/** The selection's late and behind jobs, across all its work centers. */
+/** The selection's late, at-risk and behind jobs, across all its work centers. */
 function AttentionList({ jobs, label }: { jobs: AttentionJob[]; label: string }) {
   const navigate = useNavigate();
   const isPhone = useIsPhone();
@@ -531,14 +544,15 @@ function AttentionList({ jobs, label }: { jobs: AttentionJob[]; label: string })
   useEffect(() => setShowAll(false), [jobs]);
   const rows = showAll ? table.rows : table.rows.slice(0, INITIAL_ATTENTION_ROWS);
   const late = jobs.filter((j) => j.timing.kind === "late").length;
+  const atRisk = jobs.filter((j) => j.timing.kind === "atRisk").length;
   return (
-    <section className="flex flex-col gap-2" aria-label="Late and behind">
+    <section className="flex flex-col gap-2" aria-label="Late, at risk and behind">
       <div>
-        <h2 className="text-sm font-semibold text-fg">Late and behind · {label}</h2>
+        <h2 className="text-sm font-semibold text-fg">Late, at risk and behind · {label}</h2>
         <p className="text-[11px] text-fg-muted">
           {jobs.length === 0
-            ? "Nothing queued here is late or behind."
-            : `${late.toLocaleString()} late, ${(jobs.length - late).toLocaleString()} behind — across every work center shown above, most overdue first.`}
+            ? "Nothing queued here is late, at risk or behind."
+            : `${late.toLocaleString()} late, ${atRisk.toLocaleString()} at risk, ${(jobs.length - late - atRisk).toLocaleString()} behind — across every work center shown above, most overdue first.`}
         </p>
       </div>
       {jobs.length > 0 && isPhone ? (

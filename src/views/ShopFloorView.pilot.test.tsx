@@ -106,7 +106,7 @@ describe("Shop Floor pilot gate", () => {
     renderWithProviders(<ShopFloorView />, { route: "/operations/shop-floor" });
     expect(await screen.findByRole("heading", { name: "Shop Floor Management" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /^Open jobs$/ })).toHaveAttribute("href", "/operations/shop-floor/settings");
-    expect(await screen.findByRole("heading", { name: /Late and behind · Assembly/ })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /Late, at risk and behind · Assembly/ })).toBeInTheDocument();
   });
 
   it("a supervisor's settings page is just their areas' open jobs — no settings, no areas", async () => {

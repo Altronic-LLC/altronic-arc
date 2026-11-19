@@ -10,7 +10,9 @@ import {
   type ShopFloorCounts,
   type ShopFloorOp,
   type ShopFloorStatus,
+  AT_RISK_LABEL,
 } from "./shopFloor";
+import type { AtRiskContext } from "./shopFloorRisk";
 
 // =============================================================================
 // The work center kiosk board (the handoff mockup's Schedule view) — what
@@ -70,6 +72,7 @@ export function buildKioskBoard(
   now: Date,
   claims: BoardClaim[] = [],
   finishedKeys: ReadonlySet<string> = new Set(),
+  risk: AtRiskContext | null = null,
 ): KioskBoard {
   const claimed = new Set(claims.map((c) => c.orderOpKey));
   const live = withoutRecentlyFinished(
@@ -105,7 +108,7 @@ export function buildKioskBoard(
       })),
   ].sort((a, b) => entryTime(a) - entryTime(b));
 
-  const counts = countOps(live, now, claimed);
+  const counts = countOps(live, now, claimed, risk);
   counts.running += running.filter((e) => e.op === null).length;
 
   return {
@@ -122,11 +125,17 @@ export function buildKioskBoard(
   };
 }
 
-/** A queue row's pill: "3 d late" (order past due, red) or "Behind 2 d" (amber). */
-export function timingPill(op: ShopFloorOp, now: Date, claimed?: ReadonlySet<string>): (JobTiming & { text: string }) | null {
-  const t = jobTiming(op, now, claimed);
+/** A queue row's pill: "3 d late" (order past due, red), "At risk" (red outline) or "Behind 2 d" (amber). */
+export function timingPill(
+  op: ShopFloorOp,
+  now: Date,
+  claimed?: ReadonlySet<string>,
+  risk?: AtRiskContext | null,
+): (JobTiming & { text: string }) | null {
+  const t = jobTiming(op, now, claimed, risk);
   if (!t) return null;
   if (t.kind === "late") return { ...t, text: `${t.days} d late` };
+  if (t.kind === "atRisk") return { ...t, text: AT_RISK_LABEL };
   return { ...t, text: t.days <= 0 ? "Behind" : `Behind ${t.days} d` };
 }
 

@@ -17,6 +17,8 @@ import {
   useShopFloorWorkCenters,
 } from "@/hooks/useShopFloor";
 import { useSfbSettings, useStaleClaimSweep } from "@/hooks/useShopFloorSettings";
+import { useAtRiskContext, useShopFloorOrderOps } from "@/hooks/useShopFloorRisk";
+import type { AtRiskContext } from "@/lib/shopFloorRisk";
 import { SFB_SETTINGS_AVAILABLE } from "@/api/shopFloorSettings";
 import { claimOpenHours, cleanupRuleFor, hoursText, type CleanupRule } from "@/lib/shopFloorCleanup";
 import { Wordmark } from "@/components/brand/Wordmark";
@@ -27,6 +29,7 @@ import {
   isLoadStale,
   jobTiming,
   NO_STD_TIME_LABEL,
+  orderWorkLeft,
   shopFloorStatus,
   uomLabel,
   type ShopFloorOp,
@@ -179,9 +182,15 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
     [claimsQ.data, workCenter],
   );
   const claimed = useMemo(() => new Set(wcClaims.map((c) => c.orderOpKey)), [wcClaims]);
+  // At risk needs each order's later ops, wherever they're done: read just
+  // this work center's orders, not the whole plant.
+  const orderNos = useMemo(() => (opsQ.data ?? []).map((o) => o.orderNo), [opsQ.data]);
+  const orderOpsQ = useShopFloorOrderOps(orderNos);
+  const workLeft = useMemo(() => (orderOpsQ.data ? orderWorkLeft(orderOpsQ.data) : null), [orderOpsQ.data]);
+  const risk = useAtRiskContext(workLeft, now).ctx;
   const board = useMemo(
-    () => buildKioskBoard(opsQ.data ?? [], now, wcClaims, finishedKeys),
-    [opsQ.data, now, wcClaims, finishedKeys],
+    () => buildKioskBoard(opsQ.data ?? [], now, wcClaims, finishedKeys, risk),
+    [opsQ.data, now, wcClaims, finishedKeys, risk],
   );
   // Jobs left running: close them past their work center's limit (only with
   // the settings list read — useStaleClaimSweep), and mark this work center's
@@ -465,6 +474,7 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
                       op={board.nextUp}
                       now={now}
                       claimed={claimed}
+                      risk={risk}
                       selected={selectedKey === board.nextUp.key}
                       onSelect={select}
                     />
@@ -480,6 +490,7 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
                         rank={board.queue.includes(op) ? String(i + 2) : "–"}
                         now={now}
                         claimed={claimed}
+                        risk={risk}
                         selected={selectedKey === op.key}
                         onSelect={select}
                       />
@@ -681,11 +692,15 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
           )}
 
           {/* Legend ----------------------------------------------------------- */}
-          <div style={{ flex: "none", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 22, color: "#C8C8CB" }}>
-            <div style={{ display: "flex", gap: 26, alignItems: "center" }}>
+          <div style={{ flex: "none", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 20, color: "#C8C8CB" }}>
+            {/* Each item on one line: nine of them only just fit the 1920 stage. */}
+            <div style={{ display: "flex", gap: 20, alignItems: "center", whiteSpace: "nowrap" }}>
               <LegendItem color={C.runningBtn}>Running</LegendItem>
               <LegendItem color={C.next}>Next up</LegendItem>
               <LegendItem color="#C62828">Late (order due)</LegendItem>
+              <LegendItem color="transparent" ring={C.late}>
+                At risk
+              </LegendItem>
               <LegendItem color="transparent" ring={C.next}>
                 Behind
               </LegendItem>
@@ -693,7 +708,7 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
               <LegendItem color={C.mspt}>Missing parts</LegendItem>
               <LegendItem color={C.waiting}>Waiting</LegendItem>
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 32 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 28, whiteSpace: "nowrap" }}>
               <span>Tap a job, scan badge, press Start</span>
               <Wordmark className="h-[26px] w-auto" />
             </div>
@@ -772,24 +787,27 @@ function NextUp({
   op,
   now,
   claimed,
+  risk,
   selected,
   onSelect,
 }: {
   op: ShopFloorOp;
   now: Date;
   claimed: ReadonlySet<string>;
+  risk: AtRiskContext | null;
   selected: boolean;
   onSelect: (op: ShopFloorOp) => void;
 }) {
-  const timing = jobTiming(op, now, claimed);
+  const timing = jobTiming(op, now, claimed, risk);
   const late = timing?.kind === "late";
+  const atRisk = timing?.kind === "atRisk";
   const days = timing?.days ?? 0;
   return (
     <button
       type="button"
       onClick={() => onSelect(op)}
       aria-pressed={selected}
-      aria-label={`Next up: order ${op.orderNo} op ${op.operation}${late ? ", late" : timing ? ", behind" : ""}`}
+      aria-label={`Next up: order ${op.orderNo} op ${op.operation}${late ? ", late" : atRisk ? ", at risk" : timing ? ", behind" : ""}`}
       style={{
         display: "flex",
         flexDirection: "column",
@@ -810,8 +828,9 @@ function NextUp({
         {timing && (
           <span
             style={{
-              background: late ? "#fff" : "#1A1300",
-              color: late ? C.late : C.next,
+              // At risk on the yellow card: a red pill, so it reads as a warning about the date.
+              background: late ? "#fff" : atRisk ? C.late : "#1A1300",
+              color: late ? C.late : atRisk ? "#fff" : C.next,
               borderRadius: 999,
               padding: "4px 18px",
               fontSize: 22,
@@ -821,7 +840,9 @@ function NextUp({
           >
             {late
               ? `LATE · ORDER DUE ${days} ${days === 1 ? "DAY" : "DAYS"} AGO`
-              : days <= 0
+              : atRisk
+                ? "AT RISK · NOT ENOUGH TIME BEFORE DUE"
+                : days <= 0
                 ? "BEHIND"
                 : `BEHIND · ${days} ${days === 1 ? "DAY" : "DAYS"}`}
           </span>
@@ -867,6 +888,7 @@ function QueueRow({
   rank,
   now,
   claimed,
+  risk,
   selected,
   onSelect,
 }: {
@@ -874,11 +896,12 @@ function QueueRow({
   rank: string;
   now: Date;
   claimed: ReadonlySet<string>;
+  risk: AtRiskContext | null;
   selected: boolean;
   onSelect: (op: ShopFloorOp) => void;
 }) {
   const status = shopFloorStatus(op, claimed);
-  const timing = timingPill(op, now, claimed);
+  const timing = timingPill(op, now, claimed, risk);
   const neutral: CSSProperties = { background: C.tile, color: "#E6E6E8", border: `1px solid ${C.lineStrong}` };
   const pill: { text: string; style: CSSProperties } =
     status === "missing-parts"
@@ -891,7 +914,9 @@ function QueueRow({
             ? { text: "No date", style: neutral }
             : timing?.kind === "late"
               ? { text: timing.text, style: { background: C.late, color: "#fff" } }
-              : timing
+              : timing?.kind === "atRisk"
+                ? { text: timing.text, style: { background: "transparent", color: "#FFB4AB", border: `2px solid ${C.late}` } }
+                : timing
                 ? { text: timing.text, style: { background: "transparent", color: "#F5DFA0", border: `2px solid ${C.next}` } }
                 : { text: "Queued", style: neutral };
   const dimmed = status === "missing-parts" || status === "waiting" || status === "other";

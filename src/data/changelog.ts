@@ -41,6 +41,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "Shop floor settings (ARC admins): turn the automatic close on or off and set its limit, for every work center or one at a time, and release any open job by hand",
       "Shop floor settings: set how many shifts a day each work center runs (1, 2 or 3), or leave it on the default. It will be used to flag jobs at risk of missing their order's due date",
       "Shop floor settings: the plant's three shift times, which ARC admins can change — starting at 6 AM–3 PM, 2 PM–11 PM and 10 PM–9 AM",
+      "Shop floor: a queued job that isn't late yet is marked At risk when its order has more standard work left than its work center has working time before the order is due, using SAP's factory calendar and the work center's shifts. It shows on the overview, each work center's page and the kiosk boards; hover the chip to see the work needed and the time left",
       "Admin: the Admin page is now a set of buttons grouped by department, with a search box, in place of the long list of links on the Admins page",
       "Areas: ARC admins group work centers into areas and name each area's supervisors; a work center can be in more than one area",
       "A supervisor's Shop Floor screen opens on their own areas, with a picker to look at another area, every work center, or the ones in no area; the choice is in the link, so it can be bookmarked",

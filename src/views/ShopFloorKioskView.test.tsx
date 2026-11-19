@@ -83,6 +83,14 @@ describe("ShopFloorKioskView", () => {
     expect(screen.getByText(/\+ 3 more: 1 started in SAP, 1 waiting, 1 missing parts/)).toBeInTheDocument();
   });
 
+  it("marks a job At risk when its order has more work left than the time before it's due", async () => {
+    // 1009100107: 500 pcs × 3 min = 25 h, due tomorrow, on a one-shift line.
+    board();
+    const row = (await screen.findByText("1009100107 · 0020")).closest("button")!;
+    expect(await within(row).findByText("At risk")).toBeInTheDocument();
+    expect(screen.getAllByText("At risk")).toHaveLength(2); // and the legend
+  });
+
   it("walks Start through its checks: a job, a badge, a recognised badge, a startable job", async () => {
     board();
     const start = await screen.findByRole("button", { name: "START" });
