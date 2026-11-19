@@ -1306,6 +1306,7 @@ src/
 │   ├── AdminOperationsProjectsView.tsx  Admin → Operations Projects
 │   ├── AdminPanelProjectsView.tsx  Admin → Panel Projects
 │   ├── AdminPanelRolesView.tsx   Admin → Panel User Roles
+│   ├── AdminHomeView.tsx         Admin (/admin) — a button per admin screen, grouped by department, with search; ADMIN_GROUPS is the list (a test checks every route exists)
 │   ├── AdminAdminsView.tsx       Admin → Admins
 │   ├── AdminEirRolesView.tsx     Admin → EIR Roles
 │   ├── AdminPartsRolesView.tsx   Admin → Parts Roles (editor / HCO editor / reviewing engineer / SAP admin)
@@ -11300,6 +11301,20 @@ and Ray. Hard-coded in `lib/eirWorkflowEditors.ts`, the
   whoever completes it; that's the workflow, not a hand edit.
 - **The New EIR form is untouched** — it has no status choice or engineer
   picker.
+
+## The Admin page (`/admin`)
+
+A grid of buttons, one per screen ARC admins look after, grouped by
+department, with a search box (Tim, 2026-11-19 — it replaced a column of 17
+links down the side of the Admins page). `ADMIN_GROUPS` in
+`views/AdminHomeView.tsx` is the list, as DATA. **A new admin screen gets an
+entry there in the same commit**, wherever its route lives: Harness specs,
+Operations "Who's notified" and shop floor settings are inside their
+departments and still listed. `AdminHomeView.test.tsx` checks every button's
+`to` is a `path=` in `App.tsx` and that nothing the old link list offered
+was dropped. The header's Admin tab goes to `/admin`; the Admins list is
+`/admin/admins`. Only ARC-admin screens belong there — one gated by another
+role (MCN Settings, Pricing Roles while in preview) would open to "no access".
 
 ## Admin → Quick Links
 
