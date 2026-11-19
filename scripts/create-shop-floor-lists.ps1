@@ -33,7 +33,10 @@
                    per shift "06:00-15:00", read from the DEFAULT row only -
                    added 2026-11-19, re-run as above): a re-run fills in
                    DEFAULT's with the starting shifts (6-3, 2-11, 10 PM-9 AM)
-                   only if it is blank. Managed by ARC admins on
+                   only if it is blank. JobsAtOnce (number 1-50, blank = the
+                   default's - added 2026-11-19, re-run as above): how many
+                   jobs a work center runs side by side; a re-run fills in
+                   DEFAULT's = 1 only if it is blank. Managed by ARC admins on
                    /operations/shop-floor/settings; give everyone READ and
                    only ARC admins EDIT in SharePoint - that permission is
                    the real boundary.
@@ -125,6 +128,8 @@ $settingsColumns = @(
        description = "1, 2 or 3 shifts a day - for the at-risk rule. Blank = the DEFAULT row's." },
     @{ name = "ShiftTimes"; displayName = "Shift times"; text = @{ allowMultipleLines = $true; textType = "plain" }
        description = "DEFAULT row only: one line per shift, 24-hour plant time, e.g. 06:00-15:00. An end before the start runs past midnight." },
+    @{ name = "JobsAtOnce"; displayName = "Jobs at once"; number = @{ decimalPlaces = "none"; minimum = 1; maximum = 50 }
+       description = "How many jobs the work center runs side by side (1 for a machine, the technicians for a bench area) - for the at-risk rule. Blank = the DEFAULT row's." },
     @{ name = "Note"; displayName = "Note"; text = @{ allowMultipleLines = $true; textType = "plain" } }
 )
 
@@ -248,13 +253,13 @@ if ($settingsId) {
         if ($rows.value.Count -eq 0) {
             Invoke-MgGraphRequest -Method POST -Uri "$graph/lists/$settingsId/items" -ContentType "application/json" `
                 -Body (@{ fields = @{ Title = "DEFAULT"; CleanupEnabled = $true; CloseAfterHours = 16; ShiftsPerDay = 1
-                                      ShiftTimes = $STARTING_SHIFT_TIMES
+                                      ShiftTimes = $STARTING_SHIFT_TIMES; JobsAtOnce = 1
                                       Note = "Every work center without a row of its own." } } | ConvertTo-Json -Depth 4) | Out-Null
-            Write-Host "    seeded     DEFAULT = on, 16 hours, 1 shift, the starting shift times" -ForegroundColor Green
+            Write-Host "    seeded     DEFAULT = on, 16 hours, 1 shift, the starting shift times, 1 job at a time" -ForegroundColor Green
         } else {
-            # A list made before ShiftsPerDay / ShiftTimes: fill DEFAULT's in,
+            # A list made before ShiftsPerDay / ShiftTimes / JobsAtOnce: fill DEFAULT's in,
             # but only where BLANK - never over a value an admin set.
-            $all = Invoke-MgGraphRequest -Method GET -Uri "$graph/lists/$settingsId/items?`$expand=fields(`$select=Title,ShiftsPerDay,ShiftTimes)&`$top=999"
+            $all = Invoke-MgGraphRequest -Method GET -Uri "$graph/lists/$settingsId/items?`$expand=fields(`$select=Title,ShiftsPerDay,ShiftTimes,JobsAtOnce)&`$top=999"
             $def = $all.value | Where-Object { "$($_.fields["Title"])".Trim().ToUpper() -eq "DEFAULT" } | Select-Object -First 1
             if ($def -and -not $def.fields["ShiftsPerDay"]) {
                 Invoke-MgGraphRequest -Method PATCH -Uri "$graph/lists/$settingsId/items/$($def.id)/fields" -ContentType "application/json" `
@@ -266,11 +271,16 @@ if ($settingsId) {
                     -Body (@{ ShiftTimes = $STARTING_SHIFT_TIMES } | ConvertTo-Json) | Out-Null
                 Write-Host "    set        DEFAULT ShiftTimes = the starting shifts (they were blank)" -ForegroundColor Green
             }
+            if ($def -and -not $def.fields["JobsAtOnce"]) {
+                Invoke-MgGraphRequest -Method PATCH -Uri "$graph/lists/$settingsId/items/$($def.id)/fields" -ContentType "application/json" `
+                    -Body (@{ JobsAtOnce = 1 } | ConvertTo-Json) | Out-Null
+                Write-Host "    set        DEFAULT JobsAtOnce = 1 (it was blank)" -ForegroundColor Green
+            }
         }
 
         # Write and read back each column with a throwaway row.
         $probe = @{ Title = "VERIFY"; CleanupEnabled = $false; CloseAfterHours = 48; ShiftsPerDay = 2
-                    ShiftTimes = "05:30-14:00`n22:00-06:30"; Note = "verify" }
+                    ShiftTimes = "05:30-14:00`n22:00-06:30"; JobsAtOnce = 6; Note = "verify" }
         $row = Invoke-MgGraphRequest -Method POST -Uri "$graph/lists/$settingsId/items" -ContentType "application/json" `
             -Body (@{ fields = $probe } | ConvertTo-Json -Depth 4)
         $back = Invoke-MgGraphRequest -Method GET -Uri "$graph/lists/$settingsId/items/$($row.id)?`$expand=fields"

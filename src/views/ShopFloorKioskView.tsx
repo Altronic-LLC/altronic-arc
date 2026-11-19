@@ -30,6 +30,7 @@ import {
   jobTiming,
   NO_STD_TIME_LABEL,
   orderWorkLeft,
+  withoutRecentlyFinished,
   shopFloorStatus,
   uomLabel,
   type ShopFloorOp,
@@ -187,7 +188,13 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
   const orderNos = useMemo(() => (opsQ.data ?? []).map((o) => o.orderNo), [opsQ.data]);
   const orderOpsQ = useShopFloorOrderOps(orderNos);
   const workLeft = useMemo(() => (orderOpsQ.data ? orderWorkLeft(orderOpsQ.data) : null), [orderOpsQ.data]);
-  const risk = useAtRiskContext(workLeft, now).ctx;
+  // The jobs ahead of each one: this work center's queue (less what was just
+  // finished here) and who's running now.
+  const queue = useMemo(
+    () => ({ ops: withoutRecentlyFinished(opsQ.data ?? [], finishedKeys, claimed), claims: wcClaims }),
+    [opsQ.data, finishedKeys, claimed, wcClaims],
+  );
+  const risk = useAtRiskContext(workLeft, now, queue).ctx;
   const board = useMemo(
     () => buildKioskBoard(opsQ.data ?? [], now, wcClaims, finishedKeys, risk),
     [opsQ.data, now, wcClaims, finishedKeys, risk],

@@ -5,6 +5,9 @@ import {
   BUILT_IN_SHIFTS_PER_DAY,
   formatClock,
   isShiftsPerDay,
+  jobsAtOnceProblem,
+  jobsAtOnceRuleFor,
+  jobsAtOnceText,
   parseClock,
   parseShiftTimes,
   plantShiftTimes,
@@ -27,6 +30,7 @@ const row = (workCenter: string, shiftsPerDay: number | null): WorkCenterCleanup
   closeAfterHours: null,
   shiftsPerDay,
   shiftTimes: "",
+  jobsAtOnce: null,
   note: "",
 });
 
@@ -104,5 +108,27 @@ describe("shift times", () => {
     expect(shiftTimeProblem("06:00", "")).toMatch(/start and an end/);
     expect(shiftTimeProblem("06:00", "06:00")).toMatch(/same time/);
     expect(shiftTimeProblem("22:00", "06:00")).toBeNull();
+  });
+});
+
+describe("jobs at once", () => {
+  it("own row, else the DEFAULT row, else one", () => {
+    const def = { ...row("DEFAULT", 1), jobsAtOnce: 2 };
+    const wc = { ...row("90300001", null), jobsAtOnce: 6 };
+    expect(jobsAtOnceRuleFor([def, wc], "90300001")).toEqual({ jobsAtOnce: 6, source: "workCenter" });
+    expect(jobsAtOnceRuleFor([def, wc], "90100001")).toEqual({ jobsAtOnce: 2, source: "default" });
+    expect(jobsAtOnceRuleFor([row("DEFAULT", 1)], "90100001")).toEqual({ jobsAtOnce: 1, source: "builtIn" });
+    // Out of range on the row = not said.
+    expect(jobsAtOnceRuleFor([def, { ...wc, jobsAtOnce: 0 }], "90300001").source).toBe("default");
+    expect(jobsAtOnceRuleFor([def, { ...wc, jobsAtOnce: 2.5 }], "90300001").source).toBe("default");
+  });
+
+  it("reads as people say it, and checks what's typed", () => {
+    expect(jobsAtOnceText(1)).toBe("1 job at a time");
+    expect(jobsAtOnceText(5)).toBe("5 jobs at once");
+    expect(jobsAtOnceProblem("", { allowBlank: true })).toBeNull();
+    expect(jobsAtOnceProblem("", { allowBlank: false })).toMatch(/1 to 50/);
+    expect(jobsAtOnceProblem(" 6 ", { allowBlank: false })).toBeNull();
+    for (const bad of ["0", "51", "2.5", "five", "-1"]) expect(jobsAtOnceProblem(bad, { allowBlank: true })).toMatch(/1 to 50/);
   });
 });

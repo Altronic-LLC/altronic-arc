@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { isRetryableFabricFailure } from "@/api/fabric";
 import { SFB_SETTINGS_AVAILABLE } from "@/api/shopFloorSettings";
 import { listShopFloorOrderOps, listWorkdayCalendar } from "@/api/shopFloor";
-import type { OrderWorkLeft } from "@/lib/shopFloor";
+import type { BoardClaim, OrderWorkLeft, ShopFloorOp } from "@/lib/shopFloor";
 import { buildAtRiskContext, type AtRiskContext } from "@/lib/shopFloorRisk";
 import { SHOP_FLOOR_KEY, useShopFloorLoadKey } from "./useShopFloor";
 import { useSfbSettings } from "./useShopFloorSettings";
@@ -56,19 +56,25 @@ export interface AtRiskState {
 }
 
 /**
- * The context, from work left computed over WHOLE orders (orderWorkLeft). Settings that can't be
- * read fall back to the built-in shifts (one a day, the starting times) —
- * the cautious side. A calendar that can't be read means nothing is flagged,
- * and `problem` says so.
+ * The context, from work left computed over WHOLE orders (orderWorkLeft) and
+ * each work center's whole queue with its open claims (`queue` — the jobs
+ * ahead of a job count against it; null = none counted). Settings that can't
+ * be read fall back to the built-ins (one shift a day, the starting times,
+ * one job at a time) — the cautious side. A calendar that can't be read means
+ * nothing is flagged, and `problem` says so.
  */
-export function useAtRiskContext(workLeft: ReadonlyMap<string, OrderWorkLeft> | null, now: Date): AtRiskState {
+export function useAtRiskContext(
+  workLeft: ReadonlyMap<string, OrderWorkLeft> | null,
+  now: Date,
+  queue: { ops: ShopFloorOp[]; claims: readonly BoardClaim[] } | null,
+): AtRiskState {
   const calendar = useWorkdayCalendar();
   const settings = useSfbSettings();
   const settingsReady = !SFB_SETTINGS_AVAILABLE || !settings.isPending;
   const ctx = useMemo(() => {
     if (!calendar.data || !workLeft || !settingsReady) return null;
-    return buildAtRiskContext({ calendar: calendar.data, settings: settings.data ?? [], workLeft, now });
-  }, [calendar.data, workLeft, settingsReady, settings.data, now]);
+    return buildAtRiskContext({ calendar: calendar.data, settings: settings.data ?? [], workLeft, now, queue });
+  }, [calendar.data, workLeft, settingsReady, settings.data, now, queue]);
   const problem = calendar.isError ? "At risk isn't shown — SAP's factory calendar couldn't be read." : null;
   return { ctx, problem };
 }

@@ -931,8 +931,8 @@ src/
 │   ├── shopFloorKiosk.ts         The kiosk board (pure) — sections, late pill, badge normalising (6 digits), what Start / Finish would say
 │   ├── shopFloorLockTest.ts      The claim lock test's pass rule (pure) — exactly one winner every round, one refusal signature, restart after Finish
 │   ├── shopFloorCleanup.ts       When a claim is left running (pure) — each work center's rule (own row → DEFAULT → on/16 h), over the limit, which to close
-│   ├── shopFloorRisk.ts          At risk (pure) — working minutes from the calendar + shifts (overlap once), the order's work left against them
-│   ├── shopFloorShifts.ts        Shifts a day per work center (own row → DEFAULT → 1) + the plant's shift times (DEFAULT row, else 6–3 / 2–11 / 10 PM–9 AM) (pure)
+│   ├── shopFloorRisk.ts          At risk (pure) — working minutes from the calendar + shifts (overlap once), the queue ahead cleared N at a time, the order's work left against them
+│   ├── shopFloorShifts.ts        Shifts a day + jobs at once per work center (own row → DEFAULT → 1) + the plant's shift times (DEFAULT row, else 6–3 / 2–11 / 10 PM–9 AM) (pure)
 │   ├── shopFloorAreas.ts         Shop floor areas (pure) — whose areas, ?area= selection + default, area totals, late & behind across an area, who may release
 │   ├── harnessPartRequest.ts     A harness part number request — new / retired / already listed, and its email (pure)
 │   ├── mcnFields.ts              MCN columns as DATA — the 10 Requires…/Incorporate lines, $select, scope JSON, people-as-lines
@@ -9193,8 +9193,16 @@ limit is per work center. Rules in `lib/shopFloorCleanup.ts`, settings in
     missing message and is left out of a write while missing.
   - **The script fills DEFAULT's ShiftTimes with the starting shifts only
     where it is blank** (and seeds them on a new list).
-  - Still to come for at risk: what to do when several people work a work
-    center at once (assumed one job at a time).
+- **Jobs at once is per work center, on the same list** (Tim, 2026-11-19)
+  — `JobsAtOnce`, a number 1–50, blank = the DEFAULT row's; own row →
+  DEFAULT → **1** (`jobsAtOnceRuleFor`, the slowest queue, so at risk errs
+  towards flagging). A machine shop work center is one machine, one job at a
+  time; Digital QC is one work center with 8–10 benches and 5–6 technicians,
+  each on their own job. **A whole order is one person** (Tim) — a job is
+  never split — so this never makes a job faster; it decides how fast the
+  QUEUE in front of it clears. It is the newest of the three tiered optional
+  columns (a 400 drops it first), the script adds it and fills DEFAULT's = 1
+  only where blank, and it is left out of a write while missing.
 
 #### At risk (built 2026-11-19)
 
@@ -9204,9 +9212,22 @@ last argument on `jobTiming` / `countOps` / `summarizeWorkCenters` /
 those behave exactly as before — at risk is only ever shown where a screen has
 the calendar, the settings and whole orders.
 
-- **The rule**: a QUEUED job, not late, whose order's work from this op on
-  (`orderWorkLeft`) is MORE than the working minutes on THIS op's work center
-  from now to the end of the order's due date. Exactly enough is not at risk.
+- **The rule**: a QUEUED job, not late, whose WAIT at its work center plus
+  its order's work from this op on (`orderWorkLeft`) is MORE than the working
+  minutes on THIS op's work center from now to the end of the order's due
+  date. Exactly enough is not at risk.
+- **The wait** (`queueWaits`, Tim, 2026-11-19): the work center's N places
+  (N = jobs at once) are filled first by the jobs RUNNING there (an open
+  claim) — each with its std time left less the working minutes since the
+  claim started, never below 0 — then the QUEUED jobs in SAP_QUEUE_SEQ order,
+  each taking the place that frees first. A job's wait is when its place
+  frees. Started in SAP, waiting, missing-parts, old and non-work jobs aren't
+  in the queue; a job with no std time takes no time. Queue time at the later
+  work centers isn't counted. So it stays the LEAST a job waits — optimistic,
+  never a false alarm. The `queue` (whole queue + claims) is passed by each
+  screen: the overview its whole schedule, the work center page its own ops,
+  the kiosk its own ops less what was just finished. Without `queue` no wait
+  is counted (the old rule).
 - **Working minutes**: SAP's factory calendar (Fabric `workday_calendars`,
   `listWorkdayCalendar`, re-read every 6 h) says which days; shifts a day
   (`shiftsRuleFor`) and the plant's shift times say which hours. The windows
@@ -9221,8 +9242,9 @@ the calendar, the settings and whole orders.
   building it, 2026-11-19 — at risk predicts late; flip it in `jobTiming` if
   Tim wants behind to win). So the Behind count no longer includes at-risk
   jobs. `JobTiming.risk` carries the figures; `atRiskDetail` is the chip's
-  hover ("Order needs 25 h of work · 18 h of working time left before it's due
-  Fri, Nov 20 (1 shift a day)").
+  hover ("Order needs 10 h of work · about 15 h of work ahead of it here (2
+  jobs, one at a time) · 23 h of working time left before it's due Fri, Nov 20
+  (1 shift a day)" — the middle part only when something is ahead).
 - **Wall-clock minutes, memoised.** The loop works in plant day index × 1440 +
   minutes, with ONE time-zone conversion for `now`; `have` is memoised per due
   date and shifts a day, so the overview's thousands of ops cost a few hundred
@@ -9237,6 +9259,7 @@ the calendar, the settings and whole orders.
   20px, `nowrap` — nine items only just fit 1920).
 - **Demo**: SMT 1009100107 has 500 pcs × 3 min = 25 h due ~30 h from now on
   a one-shift line — always at risk. The mock calendar is Mon–Fri, no holidays.
+  TEST & INSPECTION (90300001) runs 5 jobs at once in the demo settings.
 
 **Every polling query a kiosk depends on sets `refetchIntervalInBackground:
 true`.** React Query stops a `refetchInterval` while the tab is hidden, and the

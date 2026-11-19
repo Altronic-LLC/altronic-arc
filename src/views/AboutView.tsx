@@ -1334,6 +1334,7 @@ export const SCHEMA_TABLES: SchemaTable[] = [
       { name: "CloseAfterHours (blank = default)", type: "number", kind: "field" },
       { name: "ShiftsPerDay (1–3, blank = default)", type: "number", kind: "field" },
       { name: "ShiftTimes (DEFAULT row: a line per shift)", type: "text", kind: "field" },
+      { name: "JobsAtOnce (1–50, blank = default)", type: "number", kind: "field" },
       { name: "Note", type: "text", kind: "field" },
     ],
   },

@@ -7,7 +7,7 @@ import {
   isDefaultSetting,
   type WorkCenterCleanupSetting,
 } from "@/lib/shopFloorCleanup";
-import { BUILT_IN_SHIFT_TIMES, isShiftsPerDay, serializeShiftTimes } from "@/lib/shopFloorShifts";
+import { BUILT_IN_SHIFT_TIMES, isJobsAtOnce, isShiftsPerDay, MAX_JOBS_AT_ONCE, serializeShiftTimes } from "@/lib/shopFloorShifts";
 
 // =============================================================================
 // SFB Work Center Settings (Altronic_PMO) — when the kiosks close a job left
@@ -40,10 +40,12 @@ const BASE_FIELDS = "Title,CleanupEnabled,CloseAfterHours,Note";
  */
 export const SHIFTS_COLUMN = "ShiftsPerDay";
 export const SHIFT_TIMES_COLUMN = "ShiftTimes";
+/** JobsAtOnce (2026-11-19): how many jobs a work center runs at once. */
+export const JOBS_AT_ONCE_COLUMN = "JobsAtOnce";
 /** Oldest first: a 400 drops from the end. */
-const OPTIONAL_COLUMNS = [SHIFTS_COLUMN, SHIFT_TIMES_COLUMN] as const;
+const OPTIONAL_COLUMNS = [SHIFTS_COLUMN, SHIFT_TIMES_COLUMN, JOBS_AT_ONCE_COLUMN] as const;
 type OptionalColumn = (typeof OPTIONAL_COLUMNS)[number];
-const columnAvailable: Record<OptionalColumn, boolean | null> = { ShiftsPerDay: null, ShiftTimes: null };
+const columnAvailable: Record<OptionalColumn, boolean | null> = { ShiftsPerDay: null, ShiftTimes: null, JobsAtOnce: null };
 
 /** Whether the list has the ShiftsPerDay column — null until the first read. */
 export function sfbShiftsColumnAvailable(): boolean | null {
@@ -55,6 +57,13 @@ export function sfbShiftTimesColumnAvailable(): boolean | null {
   return USE_MOCK ? true : columnAvailable.ShiftTimes;
 }
 
+/** Whether the list has the JobsAtOnce column — null until the first read. */
+export function sfbJobsAtOnceColumnAvailable(): boolean | null {
+  return USE_MOCK ? true : columnAvailable.JobsAtOnce;
+}
+
+export const JOBS_AT_ONCE_COLUMN_MISSING =
+  "Jobs at once isn't on SFB Work Center Settings yet — run scripts/create-shop-floor-lists.ps1 to add it.";
 export const SHIFTS_COLUMN_MISSING =
   "Shifts per day isn't on SFB Work Center Settings yet — run scripts/create-shop-floor-lists.ps1 to add it.";
 export const SHIFT_TIMES_COLUMN_MISSING =
@@ -82,6 +91,8 @@ export function toWorkCenterSetting(item: SettingItem): WorkCenterCleanupSetting
     // Kept as stored; shiftsRuleFor decides what an out-of-range value means.
     shiftsPerDay: toHours(f.ShiftsPerDay),
     shiftTimes: typeof f.ShiftTimes === "string" ? f.ShiftTimes : "",
+    // Kept as stored; jobsAtOnceRuleFor decides what an out-of-range value means.
+    jobsAtOnce: toHours(f.JobsAtOnce),
     note: typeof f.Note === "string" ? f.Note : "",
   };
 }
@@ -109,6 +120,7 @@ function mockStore(): WorkCenterCleanupSetting[] {
         closeAfterHours: DEFAULT_CLOSE_AFTER_HOURS,
         shiftsPerDay: 1,
         shiftTimes: serializeShiftTimes(BUILT_IN_SHIFT_TIMES),
+        jobsAtOnce: 1,
         note: "Every work center without a row of its own.",
       },
       {
@@ -118,9 +130,20 @@ function mockStore(): WorkCenterCleanupSetting[] {
         closeAfterHours: 40,
         shiftsPerDay: 3,
         shiftTimes: "",
+        jobsAtOnce: null,
         note: "Overnight cures.",
       },
-      { id: mockNextId++, workCenter: "90200001", cleanupOn: true, closeAfterHours: 24, shiftsPerDay: null, shiftTimes: "", note: "" },
+      { id: mockNextId++, workCenter: "90200001", cleanupOn: true, closeAfterHours: 24, shiftsPerDay: null, shiftTimes: "", jobsAtOnce: null, note: "" },
+      {
+        id: mockNextId++,
+        workCenter: "90300001",
+        cleanupOn: true,
+        closeAfterHours: null,
+        shiftsPerDay: null,
+        shiftTimes: "",
+        jobsAtOnce: 5,
+        note: "Eight benches, five technicians.",
+      },
     ];
   }
   return mockRows;
@@ -170,6 +193,8 @@ export interface SaveSfbSettingInput {
   shiftsPerDay?: number | null;
   /** The DEFAULT row's shift times (serializeShiftTimes). Left out = keep what the row has. */
   shiftTimes?: string;
+  /** 1–50, or null for the default's. Left out = keep what the row has. */
+  jobsAtOnce?: number | null;
   note: string;
 }
 
@@ -194,6 +219,10 @@ export async function saveSfbSetting(input: SaveSfbSettingInput): Promise<WorkCe
   if (input.shiftsPerDay != null && !isShiftsPerDay(input.shiftsPerDay)) {
     throw new Error("Shifts per day is 1, 2 or 3.");
   }
+  if (input.jobsAtOnce != null && !isJobsAtOnce(input.jobsAtOnce)) {
+    throw new Error(`Jobs at once is a whole number from 1 to ${MAX_JOBS_AT_ONCE}.`);
+  }
+  const jobsAtOnce = input.jobsAtOnce === undefined ? (existing?.jobsAtOnce ?? null) : input.jobsAtOnce;
   const shiftsPerDay = input.shiftsPerDay === undefined ? (existing?.shiftsPerDay ?? null) : input.shiftsPerDay;
   const shiftTimes = input.shiftTimes === undefined ? (existing?.shiftTimes ?? "") : input.shiftTimes.trim();
   // Without a column (the script hasn't run), a change to it can't be saved —
@@ -202,6 +231,8 @@ export async function saveSfbSetting(input: SaveSfbSettingInput): Promise<WorkCe
   if (!shiftsWritable && shiftsPerDay !== (existing?.shiftsPerDay ?? null)) throw new Error(SHIFTS_COLUMN_MISSING);
   const timesWritable = USE_MOCK || columnAvailable.ShiftTimes !== false;
   if (!timesWritable && shiftTimes !== (existing?.shiftTimes ?? "")) throw new Error(SHIFT_TIMES_COLUMN_MISSING);
+  const jobsWritable = USE_MOCK || columnAvailable.JobsAtOnce !== false;
+  if (!jobsWritable && jobsAtOnce !== (existing?.jobsAtOnce ?? null)) throw new Error(JOBS_AT_ONCE_COLUMN_MISSING);
 
   const row: WorkCenterCleanupSetting = {
     id: input.id ?? 0,
@@ -210,6 +241,7 @@ export async function saveSfbSetting(input: SaveSfbSettingInput): Promise<WorkCe
     closeAfterHours: input.closeAfterHours,
     shiftsPerDay,
     shiftTimes,
+    jobsAtOnce,
     note: input.note.trim(),
   };
 
@@ -234,6 +266,7 @@ export async function saveSfbSetting(input: SaveSfbSettingInput): Promise<WorkCe
   // Never name a column the list hasn't got: that 400s the whole write.
   if (shiftsWritable) fields[SHIFTS_COLUMN] = row.shiftsPerDay;
   if (timesWritable) fields[SHIFT_TIMES_COLUMN] = row.shiftTimes;
+  if (jobsWritable) fields[JOBS_AT_ONCE_COLUMN] = row.jobsAtOnce;
   if (existing) {
     await graphFetch(`${listPath()}/${existing.id}/fields`, { method: "PATCH", body: JSON.stringify(fields) });
     return { ...row, id: existing.id };

@@ -1,8 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { orderWorkLeft, toShopFloorOp, jobTiming, countOps, type ShopFloorScheduleRow } from "./shopFloor";
+import {
+  atRiskDetail,
+  countOps,
+  jobTiming,
+  orderWorkLeft,
+  toShopFloorOp,
+  type BoardClaim,
+  type ShopFloorScheduleRow,
+} from "./shopFloor";
 import { BUILT_IN_SHIFT_TIMES, serializeShiftTimes } from "./shopFloorShifts";
 import type { WorkCenterCleanupSetting } from "./shopFloorCleanup";
-import { buildAtRiskContext, plantMinuteIndex, workingMinutesBetween, type WorkdayCalendar } from "./shopFloorRisk";
+import { buildAtRiskContext, plantMinuteIndex, queueWaits, workingMinutesBetween, type WorkdayCalendar } from "./shopFloorRisk";
 
 // At risk (Tim, 2026-11-19). Every value invented. The plant is Girard, Ohio
 // (America/New_York); the browser is put in Chicago so a test can't pass by
@@ -88,7 +96,7 @@ function row(over: Partial<ShopFloorScheduleRow>): ShopFloorScheduleRow {
   };
 }
 
-const settings = (shiftsPerDay: number | null): WorkCenterCleanupSetting[] => [
+const settings = (shiftsPerDay: number | null, jobsAtOnce: number | null = null): WorkCenterCleanupSetting[] => [
   {
     id: 1,
     workCenter: "DEFAULT",
@@ -96,13 +104,25 @@ const settings = (shiftsPerDay: number | null): WorkCenterCleanupSetting[] => [
     closeAfterHours: 16,
     shiftsPerDay,
     shiftTimes: serializeShiftTimes(BUILT_IN_SHIFT_TIMES),
+    jobsAtOnce,
     note: "",
   },
 ];
 
-function ctxFor(rows: ShopFloorScheduleRow[], now: Date, shiftsPerDay: number | null = 1) {
+function ctxFor(
+  rows: ShopFloorScheduleRow[],
+  now: Date,
+  shiftsPerDay: number | null = 1,
+  queue?: { jobsAtOnce?: number | null; claims?: BoardClaim[] },
+) {
   const ops = rows.map(toShopFloorOp);
-  const ctx = buildAtRiskContext({ calendar: calendar() as WorkdayCalendar, settings: settings(shiftsPerDay), workLeft: orderWorkLeft(ops), now });
+  const ctx = buildAtRiskContext({
+    calendar: calendar() as WorkdayCalendar,
+    settings: settings(shiftsPerDay, queue?.jobsAtOnce ?? null),
+    workLeft: orderWorkLeft(ops),
+    now,
+    queue: queue ? { ops, claims: queue.claims ?? [] } : null,
+  });
   return { ops, ctx };
 }
 
@@ -121,7 +141,15 @@ describe("at risk", () => {
     );
     const t = jobTiming(ops[0], NOW, undefined, ctx);
     expect(t).toMatchObject({ kind: "atRisk", days: 0 });
-    expect(t?.risk).toEqual({ needMinutes: 24 * H, haveMinutes: 23 * H, dueDate: "2026-11-20", shiftsPerDay: 1 });
+    expect(t?.risk).toEqual({
+      needMinutes: 24 * H,
+      waitMinutes: 0,
+      jobsAhead: 0,
+      jobsAtOnce: 1,
+      haveMinutes: 23 * H,
+      dueDate: "2026-11-20",
+      shiftsPerDay: 1,
+    });
     // The later op alone fits in its own time: not at risk.
     expect(jobTiming(ops[1], NOW, undefined, ctx)).toBeNull();
   });
@@ -175,5 +203,135 @@ describe("at risk", () => {
     );
     expect(countOps(ops, NOW, undefined, ctx)).toMatchObject({ queued: 3, late: 1, atRisk: 1, behind: 0 });
     expect(countOps(ops, NOW).atRisk).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The queue in front of a job (Tim, 2026-11-19): a whole order is one person,
+// so jobs at once doesn't make a job faster — it decides how fast the jobs
+// ahead of it clear.
+
+const claim = (key: string, startedAt: Date): BoardClaim => ({
+  orderOpKey: key,
+  orderNo: "",
+  operation: "",
+  workCenter: "WC1",
+  badgeId: "900101",
+  employeeName: "M. Example",
+  startedAt,
+});
+
+describe("queueWaits", () => {
+  const none = () => 0;
+
+  it("one at a time: each job waits for every job ahead of it", () => {
+    const ops = [
+      row({ ORDER_OP_KEY: "A", SAP_QUEUE_SEQ: 1, STD_MIN_REMAINING: 60 }),
+      row({ ORDER_OP_KEY: "B", SAP_QUEUE_SEQ: 2, STD_MIN_REMAINING: 30 }),
+      row({ ORDER_OP_KEY: "C", SAP_QUEUE_SEQ: 3, STD_MIN_REMAINING: 90 }),
+    ].map(toShopFloorOp);
+    const w = queueWaits(ops, [], settings(1), none);
+    expect(w.get("A")).toEqual({ minutes: 0, ahead: 0, jobsAtOnce: 1 });
+    expect(w.get("B")).toEqual({ minutes: 60, ahead: 1, jobsAtOnce: 1 });
+    expect(w.get("C")).toEqual({ minutes: 90, ahead: 2, jobsAtOnce: 1 });
+  });
+
+  it("several at once: a job takes the first place free; fewer jobs than places means no wait", () => {
+    const ops = [
+      row({ ORDER_OP_KEY: "A", SAP_QUEUE_SEQ: 1, STD_MIN_REMAINING: 60 }),
+      row({ ORDER_OP_KEY: "B", SAP_QUEUE_SEQ: 2, STD_MIN_REMAINING: 30 }),
+      row({ ORDER_OP_KEY: "C", SAP_QUEUE_SEQ: 3, STD_MIN_REMAINING: 90 }),
+      row({ ORDER_OP_KEY: "D", SAP_QUEUE_SEQ: 4, STD_MIN_REMAINING: 10 }),
+    ].map(toShopFloorOp);
+    const w = queueWaits(ops, [], settings(1, 2), none);
+    expect([...w].map(([k, v]) => [k, v.minutes])).toEqual([
+      ["A", 0],
+      ["B", 0],
+      ["C", 30], // B's place frees first
+      ["D", 60], // then A's
+    ]);
+    expect(queueWaits(ops, [], settings(1, 5), none).get("D")?.minutes).toBe(0);
+  });
+
+  it("follows SAP's queue order, not the order the rows came in", () => {
+    const ops = [
+      row({ ORDER_OP_KEY: "LATER", SAP_QUEUE_SEQ: 2, STD_MIN_REMAINING: 30 }),
+      row({ ORDER_OP_KEY: "FIRST", SAP_QUEUE_SEQ: 1, STD_MIN_REMAINING: 45 }),
+    ].map(toShopFloorOp);
+    expect(queueWaits(ops, [], settings(1), none).get("LATER")?.minutes).toBe(45);
+  });
+
+  it("a running job takes a place for the standard time it has left, less the time worked since it started", () => {
+    const ops = [
+      row({ ORDER_OP_KEY: "RUN", SAP_QUEUE_SEQ: 1, STD_MIN_REMAINING: 120 }),
+      row({ ORDER_OP_KEY: "Q", SAP_QUEUE_SEQ: 2, STD_MIN_REMAINING: 30 }),
+    ].map(toShopFloorOp);
+    const started = new Date("2026-11-18T09:00:00-05:00");
+    const w = queueWaits(ops, [claim("RUN", started)], settings(1), (s) => (s === started ? 50 : 0));
+    expect(w.has("RUN")).toBe(false);
+    expect(w.get("Q")).toEqual({ minutes: 70, ahead: 1, jobsAtOnce: 1 });
+    // Over its standard time: it holds the place, but adds nothing.
+    expect(queueWaits(ops, [claim("RUN", started)], settings(1), () => 500).get("Q")?.minutes).toBe(0);
+  });
+
+  it("only running and queued jobs count — not Started in SAP, waiting, missing parts, old or other work centers", () => {
+    const ops = [
+      row({ ORDER_OP_KEY: "SAP", SAP_QUEUE_SEQ: 1, IS_PARTIALLY_CONFIRMED: 1, STD_MIN_REMAINING: 600 }),
+      row({ ORDER_OP_KEY: "WAIT", SAP_QUEUE_SEQ: 2, IS_WAITING_ON_PREV_OP: 1, STD_MIN_REMAINING: 600 }),
+      row({ ORDER_OP_KEY: "PARTS", SAP_QUEUE_SEQ: 3, IS_MISSING_PARTS: 1, STD_MIN_REMAINING: 600 }),
+      row({ ORDER_OP_KEY: "OLD", SAP_QUEUE_SEQ: 4, IS_STALE: 1, STD_MIN_REMAINING: 600 }),
+      row({ ORDER_OP_KEY: "ELSE", SAP_QUEUE_SEQ: 5, WORK_CENTER: "WC2", STD_MIN_REMAINING: 600 }),
+      row({ ORDER_OP_KEY: "NOSTD", SAP_QUEUE_SEQ: 6, IS_NO_STD_TIME: 1, STD_MIN_REMAINING: null }),
+      row({ ORDER_OP_KEY: "ME", SAP_QUEUE_SEQ: 7, STD_MIN_REMAINING: 10 }),
+    ].map(toShopFloorOp);
+    // NOSTD is ahead but takes no time — the least it waits.
+    expect(queueWaits(ops, [], settings(1), none).get("ME")).toEqual({ minutes: 0, ahead: 1, jobsAtOnce: 1 });
+  });
+
+  it("each work center's own jobs at once, else the DEFAULT row's", () => {
+    const own: WorkCenterCleanupSetting = { ...settings(1)[0], id: 2, workCenter: "WC2", jobsAtOnce: 3 };
+    const ops = [
+      row({ ORDER_OP_KEY: "X", WORK_CENTER: "WC2", SAP_QUEUE_SEQ: 1, STD_MIN_REMAINING: 60 }),
+      row({ ORDER_OP_KEY: "Y", WORK_CENTER: "WC1", SAP_QUEUE_SEQ: 1, STD_MIN_REMAINING: 60 }),
+    ].map(toShopFloorOp);
+    const w = queueWaits(ops, [], [...settings(1, 2), own], none);
+    expect(w.get("X")?.jobsAtOnce).toBe(3);
+    expect(w.get("Y")?.jobsAtOnce).toBe(2);
+  });
+});
+
+describe("at risk, with the queue ahead", () => {
+  // Due Fri 20, one shift: 23 h left. This job needs 10 h; 15 h is queued ahead.
+  const rows = () => [
+    row({ ORDER_NO: "AHEAD1", ORDER_OP_KEY: "AHEAD1", SAP_QUEUE_SEQ: 1, STD_MIN_REMAINING: 8 * H }),
+    row({ ORDER_NO: "AHEAD2", ORDER_OP_KEY: "AHEAD2", SAP_QUEUE_SEQ: 2, STD_MIN_REMAINING: 7 * H }),
+    row({ ORDER_NO: "ME", ORDER_OP_KEY: "ME", SAP_QUEUE_SEQ: 3, STD_MIN_REMAINING: 10 * H }),
+  ];
+  const me = (ops: ReturnType<typeof ctxFor>["ops"]) => ops.find((o) => o.key === "ME")!;
+
+  it("fits on its own, but not behind the jobs ahead of it one at a time", () => {
+    const alone = ctxFor(rows(), NOW);
+    expect(jobTiming(me(alone.ops), NOW, undefined, alone.ctx)).toBeNull();
+
+    const queued = ctxFor(rows(), NOW, 1, {});
+    const t = jobTiming(me(queued.ops), NOW, undefined, queued.ctx);
+    expect(t?.kind).toBe("atRisk");
+    expect(t?.risk).toMatchObject({ needMinutes: 10 * H, waitMinutes: 15 * H, jobsAhead: 2, jobsAtOnce: 1, haveMinutes: 23 * H });
+    expect(atRiskDetail(t!.risk!)).toBe(
+      "Order needs 10 h of work · about 15 h of work ahead of it here (2 jobs, one at a time) · 23 h of working time left before it's due Fri, Nov 20 (1 shift a day)",
+    );
+  });
+
+  it("two at once clears the queue in time", () => {
+    const two = ctxFor(rows(), NOW, 1, { jobsAtOnce: 2 });
+    expect(jobTiming(me(two.ops), NOW, undefined, two.ctx)).toBeNull(); // starts after 7 h, needs 10: 17 ≤ 23
+  });
+
+  it("a job running here counts against the queue", () => {
+    const started = new Date("2026-11-18T09:00:00-05:00"); // an hour of today's shift worked
+    const ops = [row({ ORDER_NO: "RUN", ORDER_OP_KEY: "RUN", SAP_QUEUE_SEQ: 0, STD_MIN_REMAINING: 15 * H }), ...rows().slice(2)];
+    const { ops: built, ctx } = ctxFor(ops, NOW, 1, { claims: [claim("RUN", started)] });
+    const t = jobTiming(me(built), NOW, new Set(["RUN"]), ctx);
+    expect(t?.risk).toMatchObject({ waitMinutes: 14 * H, jobsAhead: 1 }); // 14 + 10 > 23
   });
 });

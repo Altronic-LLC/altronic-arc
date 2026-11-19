@@ -152,7 +152,7 @@ describe("settings writes", () => {
     );
     const coil = (await listSfbSettings()).find((s) => s.workCenter === "90400001")!;
     await act(() => expect(result.current.remove.mutateAsync(coil.id)).rejects.toThrow(/Only ARC admins/));
-    expect((await listSfbSettings()).map((s) => s.workCenter)).toEqual(["DEFAULT", "90400001", "90200001"]);
+    expect((await listSfbSettings()).map((s) => s.workCenter)).toEqual(["DEFAULT", "90400001", "90200001", "90300001"]);
   });
 
   it("an admin adds a work center and puts another back on the default", async () => {
@@ -163,7 +163,7 @@ describe("settings writes", () => {
     );
     const coil = (await listSfbSettings()).find((s) => s.workCenter === "90400001")!;
     await act(() => result.current.remove.mutateAsync(coil.id));
-    expect((await listSfbSettings()).map((s) => s.workCenter)).toEqual(["DEFAULT", "90200001", "44120001"]);
+    expect((await listSfbSettings()).map((s) => s.workCenter)).toEqual(["DEFAULT", "90200001", "90300001", "44120001"]);
   });
 });
 

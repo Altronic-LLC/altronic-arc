@@ -171,7 +171,9 @@ function WorkCenterScreen() {
     }
     return scheduleQ.isError ? { state: "failed" } : { state: "loading" };
   }, [scheduleQ.data, scheduleQ.isError, finishedKeys, allClaimed]);
-  const risk = useAtRiskContext(workLeft.state === "ready" ? workLeft.byKey : null, now);
+  // The jobs ahead of each one: this work center's whole queue and its claims.
+  const queue = useMemo(() => ({ ops: all, claims: [...claimByKey.values()] }), [all, claimByKey]);
+  const risk = useAtRiskContext(workLeft.state === "ready" ? workLeft.byKey : null, now, queue);
   const oldCount = all.filter((o) => o.stale).length;
   const rows = useMemo(() => (showOld ? all : all.filter((o) => !o.stale)), [all, showOld]);
   const counts = useMemo(() => countOps(all, now, claimed, risk.ctx), [all, now, claimed, risk.ctx]);

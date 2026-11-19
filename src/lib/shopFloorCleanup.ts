@@ -38,6 +38,12 @@ export interface WorkCenterCleanupSetting {
    * only — plant-wide for now (lib/shopFloorShifts). "" = the built-in times.
    */
   shiftTimes: string;
+  /**
+   * How many jobs the work center runs at once — 1 for a machine, 5 for a
+   * bench area with five technicians (lib/shopFloorShifts). null = the
+   * DEFAULT row's / one.
+   */
+  jobsAtOnce: number | null;
   note: string;
 }
 

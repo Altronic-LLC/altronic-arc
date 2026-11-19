@@ -423,7 +423,11 @@ export function timingText(t: JobTiming): string {
   return behindText(t.days);
 }
 
-/** "Needs 25 h of work · 18 h left before due Fri, Nov 20" — the at-risk explanation. */
+/**
+ * "Order needs 25 h of work · about 12 h of work ahead of it here (6 jobs, 2
+ * at once) · 30 h of working time left before it's due Fri, Nov 20 (2 shifts
+ * a day)" — the at-risk explanation.
+ */
 export function atRiskDetail(r: AtRisk): string {
   const [y, m, d] = r.dueDate.split("-").map(Number);
   const due = new Date(Date.UTC(y, m - 1, d, 12)).toLocaleDateString("en-US", {
@@ -433,7 +437,11 @@ export function atRiskDetail(r: AtRisk): string {
     day: "numeric",
   });
   const have = r.haveMinutes <= 0 ? "no working time" : `${formatWorkMinutes(r.haveMinutes)} of working time`;
-  return `Order needs ${formatWorkMinutes(r.needMinutes)} of work · ${have} left before it's due ${due} (${r.shiftsPerDay} shift${r.shiftsPerDay === 1 ? "" : "s"} a day)`;
+  const ahead =
+    r.waitMinutes > 0
+      ? ` · about ${formatWorkMinutes(r.waitMinutes)} of work ahead of it here (${r.jobsAhead} job${r.jobsAhead === 1 ? "" : "s"}, ${r.jobsAtOnce === 1 ? "one at a time" : `${r.jobsAtOnce} at once`})`
+      : "";
+  return `Order needs ${formatWorkMinutes(r.needMinutes)} of work${ahead} · ${have} left before it's due ${due} (${r.shiftsPerDay} shift${r.shiftsPerDay === 1 ? "" : "s"} a day)`;
 }
 
 // ---------------------------------------------------------------------------

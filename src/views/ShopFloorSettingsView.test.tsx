@@ -95,6 +95,33 @@ describe("ShopFloorSettingsView", () => {
     expect(cell("90200001").textContent).toBe("1 (default)");
   });
 
+  it("shows and sets each work center's jobs at once", async () => {
+    // Demo: DEFAULT 1, TEST & INSPECTION 5 (benches), COIL WINDING follows the default.
+    const user = userEvent.setup();
+    open();
+    const defaultCard = (await screen.findByText("Every other work center")).parentElement!;
+    expect(within(defaultCard).getByText("1 job at a time")).toBeInTheDocument();
+    const table = (await screen.findAllByRole("table"))[0];
+    const headers = within(table).getAllByRole("columnheader").map((h) => h.textContent ?? "");
+    const at = headers.findIndex((h) => h.includes("Jobs at once"));
+    const cell = (wc: string) => within(within(table).getByText(wc).closest("tr")!).getAllByRole("cell")[at];
+    expect(cell("90300001").textContent).toBe("5");
+    expect(cell("90400001").textContent).toBe("1 (default)");
+
+    await user.click(screen.getByRole("button", { name: "Edit 90400001" }));
+    const dialog = screen.getByRole("dialog", { name: "Edit 90400001" });
+    const box = within(dialog).getByRole("textbox", { name: /Jobs at once/ });
+    await user.type(box, "60");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(/whole number from 1 to 50/);
+    await user.clear(box);
+    await user.type(box, "2");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(async () =>
+      expect((await listSfbSettings()).find((s) => s.workCenter === "90400001")?.jobsAtOnce).toBe(2),
+    );
+  });
+
   it("sets a work center's shifts a day, and back to the default", async () => {
     const user = userEvent.setup();
     open();
@@ -151,6 +178,7 @@ describe("ShopFloorSettingsView", () => {
     await waitFor(async () =>
       expect((await listSfbSettings()).find((s) => s.workCenter === "DEFAULT")).toMatchObject({
         shiftTimes: "05:30-15:00\n14:00-23:00\n22:00-09:00",
+        jobsAtOnce: 1,
         cleanupOn: true,
         closeAfterHours: 16,
         shiftsPerDay: 1,

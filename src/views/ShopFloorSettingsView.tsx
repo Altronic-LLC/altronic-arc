@@ -4,6 +4,7 @@ import { ArrowLeft, Clock, MapPinned, Pencil, Plus, Settings, Trash2 } from "luc
 import { SFB_CLAIMS_AVAILABLE, type SfbClaim } from "@/api/shopFloorClaims";
 import {
   SFB_SETTINGS_AVAILABLE,
+  sfbJobsAtOnceColumnAvailable,
   sfbShiftsColumnAvailable,
   sfbShiftTimesColumnAvailable,
 } from "@/api/shopFloorSettings";
@@ -43,8 +44,13 @@ import {
   type WorkCenterCleanupSetting,
 } from "@/lib/shopFloorCleanup";
 import {
+  BUILT_IN_JOBS_AT_ONCE,
   BUILT_IN_SHIFTS_PER_DAY,
   clockValue,
+  jobsAtOnceProblem,
+  jobsAtOnceRuleFor,
+  jobsAtOnceText,
+  MAX_JOBS_AT_ONCE,
   parseClock,
   plantShiftTimes,
   serializeShiftTimes,
@@ -174,8 +180,10 @@ function CleanupSettingsSection() {
   const def = defaultSettingRow(settings);
   const defaultRule = cleanupRuleFor(settings, "");
   const defaultShifts = shiftsRuleFor(settings, "");
+  const defaultJobs = jobsAtOnceRuleFor(settings, "");
   // Before scripts/create-shop-floor-lists.ps1 adds the columns (real mode only).
   const shiftsMissing = sfbShiftsColumnAvailable() === false;
+  const jobsMissing = sfbJobsAtOnceColumnAvailable() === false;
   const timesMissing = sfbShiftTimesColumnAvailable() === false;
   const plantTimes = plantShiftTimes(settings);
   const nameOf = useMemo(() => {
@@ -203,6 +211,13 @@ function CleanupSettingsSection() {
         kind: "number",
         value: (s) => String(shiftsRuleFor(settings, s.workCenter).shiftsPerDay),
         sortValue: (s) => shiftsRuleFor(settings, s.workCenter).shiftsPerDay,
+      },
+      {
+        key: "jobs",
+        label: "Jobs at once",
+        kind: "number",
+        value: (s) => String(jobsAtOnceRuleFor(settings, s.workCenter).jobsAtOnce),
+        sortValue: (s) => jobsAtOnceRuleFor(settings, s.workCenter).jobsAtOnce,
       },
       { key: "note", label: "Note", value: (s) => s.note, noFilter: true },
     ],
@@ -236,10 +251,21 @@ function CleanupSettingsSection() {
           Shifts a day: how many shifts each work center runs, 1 to 3, at the plant's shift times. With SAP's factory
           calendar they give the working time left before an order is due, which the boards use to flag jobs at risk.
         </p>
+        <p className="mt-1 text-xs text-fg-muted">
+          Jobs at once: how many jobs the work center works on side by side — 1 for a machine, 5 for a bench area with
+          five technicians. One job is always one person, so this doesn't make a job faster; it sets how quickly the
+          queue in front of a job clears, which also counts towards at risk.
+        </p>
         {shiftsMissing && (
           <p role="status" className="mt-1 text-xs font-medium text-fg">
             Shifts per day isn't on the SharePoint list yet, so every work center counts as running{" "}
             {shiftsText(BUILT_IN_SHIFTS_PER_DAY)}. Run scripts/create-shop-floor-lists.ps1 to add it.
+          </p>
+        )}
+        {jobsMissing && (
+          <p role="status" className="mt-1 text-xs font-medium text-fg">
+            Jobs at once isn't on the SharePoint list yet, so every work center counts as running{" "}
+            {jobsAtOnceText(BUILT_IN_JOBS_AT_ONCE)}. Run scripts/create-shop-floor-lists.ps1 to add it.
           </p>
         )}
       </div>
@@ -265,6 +291,10 @@ function CleanupSettingsSection() {
               <div className="text-xs text-fg-muted">
                 {shiftsText(defaultShifts.shiftsPerDay)}
                 {defaultShifts.source === "builtIn" && " (not set yet — assumed)"}
+              </div>
+              <div className="text-xs text-fg-muted">
+                {jobsAtOnceText(defaultJobs.jobsAtOnce)}
+                {defaultJobs.source === "builtIn" && " (not set yet — assumed)"}
               </div>
             </div>
             <button
@@ -329,7 +359,7 @@ function CleanupSettingsSection() {
             </div>
           ) : (
             <div className="scroll-elegant overflow-x-auto rounded-lg border border-border">
-              <table className="w-full min-w-[820px] border-collapse text-sm">
+              <table className="w-full min-w-[900px] border-collapse text-sm">
                 <thead>
                   <tr className="border-b border-border bg-surface-2 text-left">
                     {columns.map((c) => (
@@ -342,6 +372,7 @@ function CleanupSettingsSection() {
                   {table.rows.map((s) => {
                     const rule = cleanupRuleFor(settings, s.workCenter);
                     const shifts = shiftsRuleFor(settings, s.workCenter);
+                    const jobs = jobsAtOnceRuleFor(settings, s.workCenter);
                     return (
                       <tr key={s.id} className="border-b border-border last:border-0">
                         <td className="whitespace-nowrap px-3 py-2 font-mono text-[12px] font-semibold">{s.workCenter}</td>
@@ -354,6 +385,10 @@ function CleanupSettingsSection() {
                         <td className="whitespace-nowrap px-3 py-2 tabular-nums">
                           {shifts.shiftsPerDay}
                           {shifts.source !== "workCenter" && <span className="text-fg-muted"> (default)</span>}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2 tabular-nums">
+                          {jobs.jobsAtOnce}
+                          {jobs.source !== "workCenter" && <span className="text-fg-muted"> (default)</span>}
                         </td>
                         <td className="px-3 py-2 text-fg-muted">{s.note}</td>
                         <td className="whitespace-nowrap px-3 py-2 text-right">
@@ -399,6 +434,7 @@ function CleanupSettingsSection() {
           isDefault={editor.isDefault}
           settings={settings}
           shiftsMissing={shiftsMissing}
+          jobsMissing={jobsMissing}
           workCenterOptions={(workCenters.data ?? []).map((w) => ({ value: w.code, label: `${w.code} · ${w.name}` }))}
           onClose={() => setEditor(null)}
         />
@@ -542,6 +578,7 @@ function SettingEditor({
   isDefault: editingDefault,
   settings,
   shiftsMissing,
+  jobsMissing,
   workCenterOptions,
   onClose,
 }: {
@@ -549,6 +586,7 @@ function SettingEditor({
   isDefault: boolean;
   settings: WorkCenterCleanupSetting[];
   shiftsMissing: boolean;
+  jobsMissing: boolean;
   workCenterOptions: { value: string; label: string }[];
   onClose: () => void;
 }) {
@@ -567,13 +605,19 @@ function SettingEditor({
         ? String(defaultShifts)
         : "",
   );
+  const defaultJobs = jobsAtOnceRuleFor(settings, "").jobsAtOnce;
+  // "" = follow the default (work center rows only). The default row always says.
+  const [jobs, setJobs] = useState(
+    row?.jobsAtOnce != null ? String(row.jobsAtOnce) : editingDefault ? String(defaultJobs) : "",
+  );
   const [tried, setTried] = useState(false);
 
   const taken = new Set(settings.filter((s) => s.id !== row?.id).map((s) => s.workCenter));
   const options = workCenterOptions.filter((o) => !taken.has(o.value));
   const hoursProblem = closeAfterHoursProblem(hours, { allowBlank: !editingDefault });
   const wcProblem = !editingDefault && !workCenter ? "Pick a work center" : null;
-  const problem = hoursProblem ?? wcProblem;
+  const jobsProblem = jobsMissing ? null : jobsAtOnceProblem(jobs, { allowBlank: !editingDefault });
+  const problem = hoursProblem ?? jobsProblem ?? wcProblem;
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -587,6 +631,7 @@ function SettingEditor({
         closeAfterHours: hours.trim() ? Number(hours.trim()) : null,
         // Left out when the list hasn't the column: the rest of the row still saves.
         ...(shiftsMissing ? {} : { shiftsPerDay: shifts ? Number(shifts) : null }),
+        ...(jobsMissing ? {} : { jobsAtOnce: jobs.trim() ? Number(jobs.trim()) : null }),
         note,
       },
       {
@@ -674,6 +719,27 @@ function SettingEditor({
               unsetLabel={`Default (${defaultShifts})`}
             />
           </div>
+        )}
+        {jobsMissing ? (
+          <p className="text-[11px] text-fg-muted">
+            Jobs at once can be set once scripts/create-shop-floor-lists.ps1 has added it to the list.
+          </p>
+        ) : (
+          <label className="flex flex-col gap-1">
+            <span className="text-xs font-medium text-fg-muted">Jobs at once</span>
+            <input
+              className="input w-32!"
+              inputMode="numeric"
+              value={jobs}
+              onChange={(e) => setJobs(e.target.value)}
+              placeholder={editingDefault ? "" : `${defaultJobs} (default)`}
+            />
+            <span className="text-[11px] text-fg-muted">
+              How many jobs run side by side: 1 for a machine, the number of technicians for a bench area. Whole
+              number, 1 to {MAX_JOBS_AT_ONCE}
+              {editingDefault ? "." : `; leave blank to use the default (${defaultJobs}).`}
+            </span>
+          </label>
         )}
         <label className="flex flex-col gap-1">
           <span className="text-xs font-medium text-fg-muted">Note (optional)</span>

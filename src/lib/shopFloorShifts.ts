@@ -164,3 +164,46 @@ export function plantShiftTimes(settings: WorkCenterCleanupSetting[]): PlantShif
   });
   return { times, source };
 }
+
+// =============================================================================
+// Jobs at once (Tim, 2026-11-19). A machine shop work center is one machine,
+// one job at a time; Digital QC is one work center with 8–10 benches and 5–6
+// technicians, each on their own job. A whole order is always one person —
+// a job is never split — so this doesn't make one job faster. It decides how
+// fast the QUEUE in front of a job clears (lib/shopFloorRisk). Own row →
+// DEFAULT row → one, the cautious guess: the slowest queue.
+// =============================================================================
+
+export const BUILT_IN_JOBS_AT_ONCE = 1;
+export const MAX_JOBS_AT_ONCE = 50;
+
+export function isJobsAtOnce(n: unknown): n is number {
+  return typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= MAX_JOBS_AT_ONCE;
+}
+
+export interface JobsAtOnceRule {
+  jobsAtOnce: number;
+  source: "workCenter" | "default" | "builtIn";
+}
+
+/** A work center's own row, else the DEFAULT row, else one. Out of range = not said. */
+export function jobsAtOnceRuleFor(settings: WorkCenterCleanupSetting[], workCenter: string): JobsAtOnceRule {
+  const own = settingForWorkCenter(settings, workCenter);
+  if (own && isJobsAtOnce(own.jobsAtOnce)) return { jobsAtOnce: own.jobsAtOnce, source: "workCenter" };
+  const def = defaultSettingRow(settings);
+  if (def && isJobsAtOnce(def.jobsAtOnce)) return { jobsAtOnce: def.jobsAtOnce, source: "default" };
+  return { jobsAtOnce: BUILT_IN_JOBS_AT_ONCE, source: "builtIn" };
+}
+
+/** "1 job at a time", "5 jobs at once". */
+export function jobsAtOnceText(n: number): string {
+  return n === 1 ? "1 job at a time" : `${n} jobs at once`;
+}
+
+/** Why a typed value can't be saved, or null. Blank is fine where `allowBlank` (follow the default). */
+export function jobsAtOnceProblem(raw: string, { allowBlank }: { allowBlank: boolean }): string | null {
+  const t = raw.trim();
+  const msg = `Jobs at once is a whole number from 1 to ${MAX_JOBS_AT_ONCE}.`;
+  if (!t) return allowBlank ? null : msg;
+  return /^\d+$/.test(t) && isJobsAtOnce(Number(t)) ? null : msg;
+}

@@ -184,7 +184,9 @@ function ShopFloorOverview() {
   );
   // At risk needs each order's later ops — this whole-plant read has them all.
   const workLeft = useMemo(() => (schedule.data ? orderWorkLeft(ops) : null), [schedule.data, ops]);
-  const risk = useAtRiskContext(workLeft, now);
+  // …and every work center's whole queue, for the jobs ahead of each one.
+  const queue = useMemo(() => ({ ops, claims: claims.data ?? [] }), [ops, claims.data]);
+  const risk = useAtRiskContext(workLeft, now, queue);
   const summaries = useMemo(
     () => summarizeWorkCenters(ops, workCenters.data ?? [], now, claimed, risk.ctx),
     [ops, workCenters.data, now, claimed, risk.ctx],
