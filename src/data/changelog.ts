@@ -20,8 +20,8 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    version: "0.224.0",
-    date: "2026-11-18",
+    version: "0.226.0",
+    date: "2026-11-20",
     changes: [
       "New under Operations: Shop Floor Management, every work center's open operations from SAP in one place",
       "See at a glance what's running, what's in the queue, what's late, what's behind, what was started in SAP, what's missing parts and what's waiting on an earlier step, plant-wide and per work center",
@@ -51,6 +51,31 @@ export const CHANGELOG: ChangelogEntry[] = [
       "All work centers shows a row of totals for each area, and each work center's area; pick an area to narrow to it",
       "Supervisors can release a job left running on a work center in their areas, from Open jobs",
       "Shop Floor Management is in a pilot with ARC admins and area supervisors; everyone else sees it as coming soon until it goes live. The kiosk boards work for everyone",
+    ],
+  },
+  {
+    version: "0.225.0",
+    date: "2026-11-19",
+    changes: [
+      "EIRs: the stock and cost entered when an EIR is raised are now Initial Stock and Initial Cost, and new Current Stock and Current Cost fields beside them can be updated at any time by anyone with the Supply Chain role",
+      "EIRs: the EIR number now leads the EIR page in large type",
+      "FAITs: new status, Pending EIR Review & Response, for a FAIT waiting on an EIR to be answered",
+      "FAITs: an engineer can approve their sign-off and tick Notify Initiator in the same save — it used to be refused as not fully signed off",
+      "An arrow at the left of the footer slides it out of the way, so it no longer covers the bottom of the page; the tab at the bottom left brings it back, and it returns when you reload",
+    ],
+  },
+  {
+    version: "0.224.0",
+    date: "2026-11-19",
+    changes: [
+      "Panels: Panel Orders, Panel Tasks, Panel Engineering Capacity and the new Panel Project Dashboard are in live testing with the panel Super Users; everyone else sees them as Coming soon until they open",
+      "Panels: new Panel Project Dashboard — every panel project with its orders, open work and latest activity; open one to see all its orders, tasks, BOMs and comments in one place, read-only, each linking to its own page",
+      "Panel Project Dashboard: a project built for several customers shows a pill per customer with its order count — click one to see just that customer's orders, tasks, BOMs and comments; the project list counts each project's customers",
+      "Panel Project Dashboard: the project list fits the page without scrolling sideways, and every list on these pages is cards on a phone, with a Sort by picker",
+      "Panel Orders: an order's page now opens read-only — press Edit on the title, Order, Customer or Order Notes section to change it, then Save changes",
+      "Panel Orders: an order's Project Reference is now a link to that project's Panel Project Dashboard",
+      "Panel Orders: new Drawing Number field on each order — on the New Panel Order form, the order page and the order list, and searchable. Orders moved from the old Panel Job Dashboard get the drawing number they had there",
+      "Panel Orders: orders moved from the old Panel Job Dashboard are linked to their Panel Project Reference where the drawing number names exactly one project",
     ],
   },
   {

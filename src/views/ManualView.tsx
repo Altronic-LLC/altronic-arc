@@ -3688,9 +3688,16 @@ const SECTIONS: ManualSection[] = [
       "panel team",
     ],
     searchText:
-      "Panel Orders is the Panels department's first ARC feature, backed by the Panel Order Headers, Panel Project Reference, and Panel User Roles lists on the ALTRONICPANELTEAM SharePoint site. Each order tracks a panel sales order: title, status (Submitted, In Engineering, In Production, Testing, Shipped, On Hold), a project reference picked from the admin-managed Panel Project Reference list, sales order and purchase order numbers, customer, customer reference, customer contact email, an assigned engineer, watchers, attachments, comments with @-mentions, and Order Notes that support checklists. Reach it from the Dashboard's Panel Orders card or the Departments dropdown's Panels group. Create orders with the New Panel Order button; new orders start as Submitted and you're auto-added as a watcher. Create standard tasks, ticked by default, also creates the order's standard tasks — Drawing Creation, BOM Creation, SOO Creation and Programming — on its project with their usual hours, assigned to the order's engineer or to nobody if none is picked; they wait in the Panel Engineering Capacity backlog to be scheduled, and the engineer gets one email listing them. The standard tasks run in order: the first starts as New and the rest wait as Awaiting Pre-Req, and when one is Completed (or Canceled) the next becomes Ready and the people assigned to it get an email. Putting the order On Hold puts its open tasks On Hold - Internal, and taking it off hold puts each back where it was. Orders and their tasks have a SAP # field, separate from the Sales Order; the tasks start with the order's. Changing the order's engineer later doesn't move the tasks. An order's page lists its tasks, and Create standard tasks there adds any it's missing. A panel Manager, Admin or Super User, or an ARC admin, changes the standard tasks on the Standard tasks screen. The Open pill counts everything not Shipped. The list opens on active orders; finished orders moved from the old Panel Job Dashboard list are Archived, and the Active / Archived / All switch shows them. An archived order's page says it was moved and shows the date it was created on the old list. Admins manage the project reference list at /admin/panel-projects and the Panel User Roles list at /admin/panel-roles; roles don't lock any fields yet.",
+      "Panel Orders, Panel Tasks, Panel Engineering Capacity and the Panel Project Dashboard are in live testing with the panel Super Users; until they open, everyone else sees them as Coming soon. Panel Orders is the Panels department's first ARC feature, backed by the Panel Order Headers, Panel Project Reference, and Panel User Roles lists on the ALTRONICPANELTEAM SharePoint site. Each order tracks a panel sales order: title, status (Submitted, In Engineering, In Production, Testing, Shipped, On Hold), a project reference picked from the admin-managed Panel Project Reference list, sales order and purchase order numbers, customer, customer reference, customer contact email, an assigned engineer, watchers, attachments, comments with @-mentions, and Order Notes that support checklists. Reach it from the Dashboard's Panel Orders card or the Departments dropdown's Panels group. Create orders with the New Panel Order button; new orders start as Submitted and you're auto-added as a watcher. An order's page opens read-only: the Edit button on each section — the title, Order, Customer and Order Notes — opens its fields, and Save changes saves them; Cancel leaves the order as it was. Watch, watchers, comments, attachments and ticking an Order Notes checklist still work straight away. The Project Reference on an order is a link to that project's Panel Project Dashboard. Create standard tasks, ticked by default, also creates the order's standard tasks — Drawing Creation, BOM Creation, SOO Creation and Programming — on its project with their usual hours, assigned to the order's engineer or to nobody if none is picked; they wait in the Panel Engineering Capacity backlog to be scheduled, and the engineer gets one email listing them. The standard tasks run in order: the first starts as New and the rest wait as Awaiting Pre-Req, and when one is Completed (or Canceled) the next becomes Ready and the people assigned to it get an email. Putting the order On Hold puts its open tasks On Hold - Internal, and taking it off hold puts each back where it was. Orders and their tasks have a SAP # field, separate from the Sales Order; the tasks start with the order's. An order also has a Drawing Number, the panel's drawing (for example 5900-FLX36-V2-007), which the search covers. Orders moved from the old Panel Job Dashboard carry the drawing number they had there, and are linked to the Panel Project Reference whose DWG NO matches it when exactly one does. Changing the order's engineer later doesn't move the tasks. An order's page lists its tasks, and Create standard tasks there adds any it's missing. A panel Manager, Admin or Super User, or an ARC admin, changes the standard tasks on the Standard tasks screen. The Open pill counts everything not Shipped. The list opens on active orders; finished orders moved from the old Panel Job Dashboard list are Archived, and the Active / Archived / All switch shows them. An archived order's page says it was moved and shows the date it was created on the old list. Admins manage the project reference list at /admin/panel-projects and the Panel User Roles list at /admin/panel-roles; roles don't lock any fields yet.",
     render: () => (
       <>
+        <P>
+          <strong>Live testing:</strong> Panel Orders, Panel Tasks, Panel
+          Engineering Capacity and the Panel Project Dashboard are being tested
+          by the panel Super Users. Until they open, everyone else sees them as{" "}
+          <strong>Coming soon</strong> on the Dashboard and in the Departments
+          menu.
+        </P>
         <P>
           <strong>Panel Orders</strong> is the Panels department's first ARC
           feature — the panel production team's view of panel sales orders,
@@ -3717,7 +3724,11 @@ const SECTIONS: ManualSection[] = [
           <strong>Archived</strong> and stay out of the way until you pick{" "}
           <strong>Archived</strong> or <strong>All</strong> above the status
           pills. An archived order's page says it came from the old list and
-          shows the date it was created there. Archived orders don't count
+          shows the date it was created there. Moved orders keep the{" "}
+          <strong>Drawing Number</strong> they had on the old list, and are
+          linked to their <strong>Project Reference</strong> when the drawing
+          number names exactly one panel project; the rest are left without a
+          project for you to set. Archived orders don't count
           on the Dashboard card, aren't offered when linking a BOM to an
           order, and don't offer to create standard tasks. The list shows
           the first 150 orders; <strong>Show all</strong> brings in the rest.
@@ -3777,15 +3788,31 @@ const SECTIONS: ManualSection[] = [
         </P>
         <H3>The detail page</H3>
         <P>
-          Everything is edited in place: the title inline, the sidebar's
-          Status / Project Reference / Engineer / order-number / SAP # / customer
-          fields directly, and <strong>Order Notes</strong> as an editable
-          card that supports the same <code>- [ ]</code> checklists as a
-          task Description — checked boxes record who and when, unchecking
-          asks "Are you sure?", and toggles email the watchers and engineer.
-          Comments (with @-mentions and auto-watch), Watchers, and file
-          attachments work exactly like tasks and EIRs. Status changes and
-          engineer changes send the same email alerts other departments get.
+          An order's page opens <strong>read-only</strong>, so reading an
+          order can't change it by accident. Each section has its own{" "}
+          <strong>Edit</strong> button: the title, <strong>Order</strong>{" "}
+          (Status, Project Reference, Engineer Assigned, Sales Order, SAP #,
+          Drawing Number, Purchase Order), <strong>Customer</strong> (Customer, Customer
+          Reference, Customer Contact Email) and <strong>Order Notes</strong>.
+          Edit opens that section's fields; <strong>Save changes</strong>{" "}
+          saves only what you changed, and <strong>Cancel</strong> leaves the
+          order as it was.
+        </P>
+        <P>
+          The <strong>Project Reference</strong> — in the sidebar and on the
+          chip above the title — is a link to that project's{" "}
+          <strong>Panel Project Dashboard</strong>, with every order, task
+          and comment on the project.
+        </P>
+        <P>
+          <strong>Order Notes</strong> support the same <code>- [ ]</code>{" "}
+          checklists as a task Description — ticking a box works without
+          pressing Edit, records who and when, unchecking asks "Are you
+          sure?", and toggles email the watchers and engineer. Watch,
+          Watchers, comments (with @-mentions and auto-watch) and file
+          attachments work straight away, exactly like tasks and EIRs. Status
+          changes and engineer changes send the same email alerts other
+          departments get.
         </P>
         <H3>Admin lists</H3>
         <P>
@@ -3799,6 +3826,76 @@ const SECTIONS: ManualSection[] = [
           Engineer, Admin, Viewer) — one row per user per role. Roles don't
           lock any panel order fields yet; they're recorded now so
           field-level permissions can be switched on later.
+        </P>
+      </>
+    ),
+  },
+  {
+    id: "panel-project-dashboard",
+    title: "Panel Project Dashboard",
+    group: "Panels",
+    keywords: [
+      "panel project dashboard",
+      "panel project",
+      "project dashboard",
+      "project reference",
+      "panel project reference",
+      "panel overview",
+    ],
+    searchText:
+      "The Panel Project Dashboard is the level above Panel Orders and Panel Tasks: everything on one Panel Project Reference in one place. Reach it from the Dashboard's Panel Project Dashboard card, the Departments menu's Panels group, or the Project Reference link on any Panel Order. The first screen lists every project with its customer, type, how many orders it has, how many orders and tasks are still open, and when anything on it last changed; it opens on the most recent activity, sorts and filters by column, searches, and can show only projects with open orders or tasks. The list also counts each project's customers, and on a phone it's cards with a Sort by picker. Open a project to see its details, its orders, its tasks, the BOMs on its orders (for the panel team), and every comment posted on any of its orders or tasks, newest first, each saying where it was posted. A task counts when its project is this one or it was raised for one of the project's orders. A project whose orders are for several customers shows a pill per customer with its order count; clicking one narrows the page to that customer's orders, the tasks raised for them, their BOMs and their comments, and the choice is kept in the link. Tasks tied to no order are hidden while a customer is picked, and the page says how many. The dashboard is read-only: every order, task, BOM and comment links to its own page, where it's changed, and Open in Panel Orders and Open in Panel Tasks open those lists filtered to the project.",
+    render: () => (
+      <>
+        <P>
+          The <strong>Panel Project Dashboard</strong> is the level above
+          Panel Orders and Panel Tasks: everything on one{" "}
+          <strong>Panel Project Reference</strong> in one place. Reach it from
+          its card on the Dashboard, the <strong>Departments</strong>{" "}
+          menu's Panels group, or the <strong>Project Reference</strong> link
+          on any Panel Order.
+        </P>
+        <H3>The project list</H3>
+        <P>
+          One row per project: its customer and type, how many orders it
+          has, how many orders and tasks are still open, and when anything
+          on it last changed. It opens on the most recent activity; click a
+          column heading to sort or filter, search across the project
+          number, description, customer and DWG number, and tick{" "}
+          <strong>Only projects with open orders or tasks</strong> to hide
+          finished ones.
+        </P>
+        <H3>One project</H3>
+        <P>
+          A project's page shows its details, then its{" "}
+          <strong>Orders</strong>, its <strong>Tasks</strong>, the{" "}
+          <strong>BOMs</strong> on its orders (for the panel team, like the
+          BOM Builder), and the <strong>Discussion</strong> — every comment
+          on any of its orders or tasks, newest first, each saying which
+          order or task it was posted on. A task belongs to the project when
+          its Project Reference is this project, or when it was raised for
+          one of the project's orders.
+        </P>
+        <P>
+          A repeat panel is often built for several customers. When a
+          project's orders are for more than one, a{" "}
+          <strong>Customers</strong> row shows a pill per customer with its
+          number of orders. Click one to narrow the whole page — orders, the
+          tasks raised for them, BOMs and discussion — to that customer;
+          click it again, or <strong>All customers</strong>, to see
+          everything. The choice is in the link, so it can be shared. Tasks
+          tied to no order have no customer, so they're hidden while a
+          customer is picked, and the Tasks card says how many.
+        </P>
+        <P>
+          On a phone the lists are cards, with a <strong>Sort by</strong>{" "}
+          picker in place of the column headings.
+        </P>
+        <P>
+          The dashboard is <strong>read-only</strong>. Every order, task, BOM
+          and comment links to its own page, and that's where it's changed or
+          replied to. <strong>Open in Panel Orders</strong> and{" "}
+          <strong>Open in Panel Tasks</strong> open those lists filtered to
+          the project.
         </P>
       </>
     ),
@@ -5544,7 +5641,7 @@ const SECTIONS: ManualSection[] = [
       "oem impact",
     ],
     searchText:
-      "FAITs at /supply-chain/faits, under Supply Chain in the Departments menu, backed by the FAIT list on the Altronic Engineering SharePoint site. A First Article Inspection Test tracks a new or changed part from a supplier through inspection and three sign-offs: SQE, Engineering and KAM. A workflow diagram shows the whole process: the initiator raises the FAIT (Open); Supply Chain receives the part and assigns the engineer and KAM, then sends it to SQE; SQE signs off (This is with ENG), or fails it back to the initiator; the engineer signs off (This is with KAM, only when OEM Impact is Yes and a KAM is assigned); the KAM signs off; and ticking Notify Initiator closes the FAIT once every sign-off it owes is Approved. With OEM Impact set to No, no KAM sign-off is owed and the KAM fields are hidden. The list opens on Open FAITs with pills for Open / Closed / All, filters for project, supplier and the stage it is sitting at, and an all-fields search. FAITs are identified by SAP Part Number rather than title. New FAIT asks for the part, supplier, project and what is being requested; inspection results and sign-offs are filled in on the FAIT itself, in five cards - Part, Request, Inspection, Results, Sign-off - each with one Edit button. Yes/No questions are answered by picking Yes or No. The sidebar steers the FAIT in two groups: Workflow (Status picker, sign-off chips, Project picker) and People (initiator, Assigned Engineer, KAM, watchers). Every sidebar control saves the moment it changes - no Save button, no modal. Status moves a FAIT along its workflow: Open, FAIT Part Received, with SQE, with Engineering, with the KAM, Closed. The Assigned Engineer and KAM are pickers - pick a person and they are saved immediately and added as a watcher; clearing one back to Not set does not remove them as a watcher. Initiator is filled in for you with whoever raised the FAIT and is not a picker. Failed First Pass Date and Waived Date are picked from a calendar. A change that cannot be saved says so and the old value comes back; a change that saved but could not be re-read says so and is left where you put it. A FAIT that does not need a KAM sign-off can simply have no KAM assigned - the KAM sign-off chip and fields hide themselves until a KAM is picked. FAITs carry comments with @-mentions, watchers and attachments. Whoever raises one watches it. Raising a FAIT emails Jerrod Waldron, Alexandra Russell and Katie Fleming with the part details; the raiser is left off their own alert. Changing a FAIT's Status emails its watchers and its initiator, engineer and KAM. Closing a FAIT emails everyone watching it plus that same intake list, de-duplicated so nobody gets two. The three sign-offs run as a chain: assigning an engineer or a KAM emails them a heads-up that says no action is required yet; moving a FAIT to This is with SQE emails the configured SQE reviewers (default Jerrod Waldron) asking for the SQE sign-off; approving the SQE sign-off emails the assigned engineer and moves the Status to This is with ENG; approving the Eng sign-off emails the KAM and moves the Status to This is with KAM, but only when a KAM sign-off is needed - with no KAM the chain finishes at the engineer and the FAIT is ready to close. An SQE sign-off set to Failed sends the FAIT back to whoever raised it and does not advance the status. The status moves itself as the sign-offs land; a Status you pick yourself in the same edit wins, re-saving a recorded sign-off asks nobody twice, and editing the sign-offs on a closed FAIT never reopens it. FAITs cannot be deleted from ARC.",
+      "FAITs at /supply-chain/faits, under Supply Chain in the Departments menu, backed by the FAIT list on the Altronic Engineering SharePoint site. A First Article Inspection Test tracks a new or changed part from a supplier through inspection and three sign-offs: SQE, Engineering and KAM. A workflow diagram shows the whole process: the initiator raises the FAIT (Open); Supply Chain receives the part and assigns the engineer and KAM, then sends it to SQE; SQE signs off (This is with ENG), or fails it back to the initiator; the engineer signs off (This is with KAM, only when OEM Impact is Yes and a KAM is assigned); the KAM signs off; and ticking Notify Initiator closes the FAIT once every sign-off it owes is Approved. With OEM Impact set to No, no KAM sign-off is owed and the KAM fields are hidden. The list opens on Open FAITs with pills for Open / Closed / All, filters for project, supplier and the stage it is sitting at, and an all-fields search. FAITs are identified by SAP Part Number rather than title. New FAIT asks for the part, supplier, project and what is being requested; inspection results and sign-offs are filled in on the FAIT itself, in five cards - Part, Request, Inspection, Results, Sign-off - each with one Edit button. Yes/No questions are answered by picking Yes or No. The sidebar steers the FAIT in two groups: Workflow (Status picker, sign-off chips, Project picker) and People (initiator, Assigned Engineer, KAM, watchers). Every sidebar control saves the moment it changes - no Save button, no modal. Status moves a FAIT along its workflow: Open, FAIT Part Received, with SQE, with Engineering, with the KAM, Pending EIR Review & Response, Closed. The Assigned Engineer and KAM are pickers - pick a person and they are saved immediately and added as a watcher; clearing one back to Not set does not remove them as a watcher. Initiator is filled in for you with whoever raised the FAIT and is not a picker. Failed First Pass Date and Waived Date are picked from a calendar. A change that cannot be saved says so and the old value comes back; a change that saved but could not be re-read says so and is left where you put it. A FAIT that does not need a KAM sign-off can simply have no KAM assigned - the KAM sign-off chip and fields hide themselves until a KAM is picked. FAITs carry comments with @-mentions, watchers and attachments. Whoever raises one watches it. Raising a FAIT emails Jerrod Waldron, Alexandra Russell and Katie Fleming with the part details; the raiser is left off their own alert. Changing a FAIT's Status emails its watchers and its initiator, engineer and KAM. Closing a FAIT emails everyone watching it plus that same intake list, de-duplicated so nobody gets two. The three sign-offs run as a chain: assigning an engineer or a KAM emails them a heads-up that says no action is required yet; moving a FAIT to This is with SQE emails the configured SQE reviewers (default Jerrod Waldron) asking for the SQE sign-off; approving the SQE sign-off emails the assigned engineer and moves the Status to This is with ENG; approving the Eng sign-off emails the KAM and moves the Status to This is with KAM, but only when a KAM sign-off is needed - with no KAM the chain finishes at the engineer and the FAIT is ready to close. An SQE sign-off set to Failed sends the FAIT back to whoever raised it and does not advance the status. The status moves itself as the sign-offs land; a Status you pick yourself in the same edit wins, re-saving a recorded sign-off asks nobody twice, and editing the sign-offs on a closed FAIT never reopens it. FAITs cannot be deleted from ARC.",
     render: () => (
       <>
         <P>
@@ -5598,8 +5695,9 @@ const SECTIONS: ManualSection[] = [
         </P>
         <P>
           <strong>Status</strong> moves a FAIT along its own workflow: Open,
-          FAIT Part Received, with SQE, with Engineering, with the KAM, Closed.
-          Pick the new one and it's written straight away, and everyone
+          FAIT Part Received, with SQE, with Engineering, with the KAM,
+          Pending EIR Review &amp; Response (waiting on an EIR to be answered),
+          Closed. Pick the new one and it's written straight away, and everyone
           watching plus the initiator, engineer and KAM are emailed that it
           changed.
         </P>
@@ -5692,7 +5790,9 @@ const SECTIONS: ManualSection[] = [
           <LI>
             Ticking <strong>Notify Initiator</strong> on the Sign-off card
             closes the FAIT and tells the initiator — but it won't save until
-            every sign-off the FAIT owes is Approved.
+            every sign-off the FAIT owes is Approved. The last sign-off can be
+            in the same save: an engineer can approve and tick Notify
+            Initiator together.
           </LI>
           <LI>
             <strong>Closing</strong> a FAIT emails everyone watching it, plus
@@ -7048,8 +7148,8 @@ const SECTIONS: ManualSection[] = [
           <strong>Subject</strong>, <strong>Description</strong>,{" "}
           <strong>Reporter</strong> (pre-filled to you),{" "}
           <strong>Requested Priority</strong>, and <strong>Request Type</strong>{" "}
-          (defaults to "EIR"). The Purchasing section also takes EAU, Current
-          Stock, Current Price, MFG, MFG P/N, LTB Date, Buyer Code, Risk Part,
+          (defaults to "EIR"). The Purchasing section also takes EAU, Initial
+          Stock, Initial Cost (the stock and cost when the EIR is raised), MFG, MFG P/N, LTB Date, Buyer Code, Risk Part,
           Risk Part Level, Technical Priority, Altronic Part Number, and Where
           Used. You can also add <strong>attachments</strong> — click Add file
           or drag files onto the Attachments card. They upload as soon as the
@@ -7085,11 +7185,15 @@ const SECTIONS: ManualSection[] = [
         </P>
         <H3>Detail page</H3>
         <P>
-          The main column shows the EIR No header, request-type chip,
-          Description, Engineering Response (with its own inline editor), Part
-          Details (Where Used, MFG, MFG P/N, Altronic Part Number, EAU, Current
-          Stock, Current Price, Buyer Code — all editable inline by clicking),
-          and the comments thread. Like a task's Description, the EIR's
+          The main column shows the EIR No in large type at the top, the
+          request-type chip, Description, Engineering Response (with its own
+          inline editor), Part Details (Where Used, MFG, MFG P/N, Altronic Part
+          Number, EAU, Initial Stock, Initial Cost, Current Stock, Current
+          Cost, Buyer Code — all editable inline by clicking), and the comments
+          thread. Initial Stock and Initial Cost are the figures from when the
+          EIR was raised; Current Stock and Current Cost are kept up to date by
+          Supply Chain, and only people with the Supply Chain role can change
+          them. Like a task's Description, the EIR's
           Description can hold a custom checklist — click{" "}
           <strong>Turn into checklist</strong> while editing it; see{" "}
           <em>Working with tasks → Custom checklists in the Description</em>{" "}
@@ -8664,8 +8768,9 @@ const SECTIONS: ManualSection[] = [
           EIR fields. Add a user, then tick <strong>Engineer</strong> (lets them
           edit an EIR's <strong>Engineering Response</strong> and{" "}
           <strong>Technical Priority</strong>) and/or <strong>Supply Chain</strong>{" "}
-          (lets them edit <strong>Buyer Code</strong>, <strong>Risk Part</strong>,
-          and <strong>Risk Part Level</strong>). A user can hold both. Everyone
+          (lets them edit <strong>Buyer Code</strong>, <strong>Risk Part</strong>,{" "}
+          <strong>Risk Part Level</strong>, <strong>LTB Date</strong>,{" "}
+          <strong>Current Stock</strong> and <strong>Current Cost</strong>). A user can hold both. Everyone
           signed in can still edit every other EIR field — only those are gated.
           The checkboxes save instantly; remove a user to drop all their EIR roles.
           The page lists what each role unlocks, so you can see what you're
