@@ -92,7 +92,7 @@ export function EcnDistributionCard({ ecn }: { ecn: Ecn }) {
         </div>
       ) : (
         <p className="mb-3 text-[11px] text-fg-muted">
-          Emailed to everyone below the first time Sign-off status is filled in.
+          Everyone below was told when the ECN was raised, and is emailed it the first time Sign-off status is filled in.
         </p>
       )}
 
