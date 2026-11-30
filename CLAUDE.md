@@ -2878,12 +2878,14 @@ Tim's decisions, 2026-09-28/29:
 - **The 722/723 lists get a CONTROL category first** (called "SIL category"
   until 2026-11-23) — SIL CAT 1 / SIL CAT 2 to begin with, on the same list
   (`Kind = SIL Category`, the stored name) so more can be added. Nearly all
-  122 existing 722 parts are written that way. **Other** is built in
+  122 existing 722 parts are written that way. **COO-CNTL** is built in
   (`CONTROL_CATEGORY_OTHER`, offered only while the list has a control
   category): a controlled part that isn't SIL, saved as
-  `CONTROLLED - CAPACITOR - CERAMIC` (`CONTROLLED_PREFIX`; Tim, 2026-11-23).
-  `componentRatings.ts` skips that prefix like SIL CAT n. Other can't be
-  added to the list as an option.
+  `COO-CNTL - CAPACITOR - CERAMIC` (`CONTROLLED_PREFIX`). It was "Other",
+  saved as `CONTROLLED - …`, from 2026-11-23 until Tim renamed both on
+  2026-11-30. `componentRatings.ts` skips either prefix like SIL CAT n, so
+  a part saved that week still reads its type. COO-CNTL can't be added to
+  the list as an option, and a restored draft holding "Other" drops it.
 - **Editing keeps the free text box.** About half of the 3,946 existing
   descriptions aren't a Description/Type pair; an edit must not force them
   into one.

@@ -20,6 +20,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.240.1",
+    date: "2026-11-30",
+    changes: [
+      "Parts List: on a new 722 or 723 controlled part, the control category for a part that isn't SIL is now COO-CNTL instead of Other, and it saves the description as COO-CNTL - CAPACITOR - CERAMIC",
+    ],
+  },
+  {
     version: "0.240.0",
     date: "2026-11-30",
     changes: [

@@ -8,7 +8,9 @@ import seed from "@/data/componentDescriptionSeed.json";
 // ("CAPACITOR - CERAMIC"). On the 722 Controlled Parts list a CONTROL
 // CATEGORY comes first (Tim, 2026-09-29; renamed from "SIL category"
 // 2026-11-23): "SIL CAT 1 - CAPACITOR - CERAMIC", or Other for a controlled
-// part that isn't SIL, which saves "CONTROLLED - CAPACITOR - CERAMIC". The
+// part that isn't SIL — shown as COO-CNTL — which saves
+// "COO-CNTL - CAPACITOR - CERAMIC" (Tim, 2026-11-30; it was "Other" /
+// "CONTROLLED" for a week). The
 // same picker is on 723, 722's linked list.
 // The options keep their stored Kind, "SIL Category", in SharePoint.
 //
@@ -100,20 +102,21 @@ export function typeNameProblem(type: string, existing: readonly string[]): stri
 /**
  * The control category for a controlled (722/723) part that has no SIL
  * category. Always offered after the list's own options, and saved as
- * `CONTROLLED_PREFIX` in front of the description (Tim, 2026-11-23). Not
+ * `CONTROLLED_PREFIX` in front of the description (Tim, 2026-11-23; named
+ * COO-CNTL rather than Other, 2026-11-30). Not
  * stored on the options list.
  */
-export const CONTROL_CATEGORY_OTHER = "Other";
+export const CONTROL_CATEGORY_OTHER = "COO-CNTL";
 
-/** What Other puts in front of a description: "CONTROLLED - CAPACITOR - CERAMIC". */
-export const CONTROLLED_PREFIX = "Controlled";
+/** What COO-CNTL puts in front of a description: "COO-CNTL - CAPACITOR - CERAMIC". */
+export const CONTROLLED_PREFIX = "COO-CNTL";
 
-/** Is this pick the built-in Other? */
+/** Is this pick the built-in COO-CNTL? */
 export function isOtherControlCategory(pick: string): boolean {
   return pick.trim().toLowerCase() === CONTROL_CATEGORY_OTHER.toLowerCase();
 }
 
-/** The control categories offered on the 722/723 form: the list's, then Other. */
+/** The control categories offered on the 722/723 form: the list's, then COO-CNTL. */
 export function controlCategoryChoices(options: readonly ComponentDescriptionOption[]): string[] {
   const listed = optionsOfKind(options, "SIL Category")
     .map((o) => o.name)
@@ -132,7 +135,7 @@ export const EMPTY_PICKS: DescriptionPicks = { silCategory: "", name: "", type: 
 
 /**
  * The text the picks save as — "SIL CAT 1 - CAPACITOR - CERAMIC". Blank picks
- * are left out. The control category Other saves as CONTROLLED.
+ * are left out. The control category COO-CNTL saves as COO-CNTL.
  */
 export function composeDescription(picks: DescriptionPicks): string {
   const control = isOtherControlCategory(picks.silCategory) ? CONTROLLED_PREFIX : picks.silCategory;
@@ -149,7 +152,7 @@ export function composeDescription(picks: DescriptionPicks): string {
  * `needSil` is true on the Controlled Parts lists (722/723), but only while
  * the list offers a control category: an empty list must not make every
  * controlled part impossible to add.
- * Other counts as a pick — the person said the part isn't SIL.
+ * COO-CNTL counts as a pick — the person said the part isn't SIL.
  */
 export function picksProblem(
   picks: DescriptionPicks,
