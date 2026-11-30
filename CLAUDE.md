@@ -3552,6 +3552,12 @@ Pieces: `lib/ecnDistribution.ts` (pure — the rules), `api/ecnDistributionGroup
   or deletes a group; the script seeds the ten only into an EMPTY list.
 - **The form's RCVD (received) column is NOT tracked** (Tim). Comments are
   unchanged: still submitter + mentions only.
+- **A NEW ECN also tells its ticked roles it exists** (Ray, 2026-11-30) —
+  `announceNewEcn` from `useCreateEcn`'s onSuccess, `buildNewEcnNoticeEmails`
+  for the wording: information only, a link to review it, the raiser left off
+  strictly. It records NOTHING (`DistributedTo` / `DistributedAt` belong to
+  the sign-off send, which still goes as before), and is quiet when the groups
+  aren't set up or nothing is ticked. Best-effort, never throws.
 
 ### ECN Checklist — the Cross-Functional ECN Checklist (Form# MFGFRM-038)
 
