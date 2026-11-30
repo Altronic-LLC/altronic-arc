@@ -325,19 +325,19 @@ describe("PartFormModal — a component's description is picked", () => {
     expect((await listAltronicComponents()).some((c) => c.description === "SIL CAT 2 - CAPACITOR - CERAMIC")).toBe(true);
   });
 
-  it("offers Other for a controlled part that isn't SIL — saved as CONTROLLED - …", async () => {
+  it("offers COO-CNTL for a controlled part that isn't SIL — saved as COO-CNTL - …", async () => {
     const { onClose } = renderForm("722");
     await screen.findByRole("radiogroup", { name: "Control category" });
     await pick("Description", "Capacitor");
     await pick("Type", "Ceramic");
     await fillComponentExceptDescription();
     await attachDatasheet();
-    await userEvent.click(screen.getByRole("radio", { name: "Other" }));
-    expect(screen.getByText("CONTROLLED - CAPACITOR - CERAMIC")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: "COO-CNTL" }));
+    expect(screen.getByText("COO-CNTL - CAPACITOR - CERAMIC")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Add part" }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     const added = (await listAltronicComponents()).filter((c) => c.partNumber.startsWith("722"));
-    expect(added.some((c) => c.description === "CONTROLLED - CAPACITOR - CERAMIC" && c.category === "Controlled Parts")).toBe(true);
+    expect(added.some((c) => c.description === "COO-CNTL - CAPACITOR - CERAMIC" && c.category === "Controlled Parts")).toBe(true);
   });
 
   it("offers no control category off the 722 list", async () => {
