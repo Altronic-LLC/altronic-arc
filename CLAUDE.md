@@ -4489,6 +4489,32 @@ Add contact form, a chip on the collapsed row. Four rules:
 - Pinned in `api/supplierContacts.category.real.test.ts` (fallback verified
   by breaking it).
 
+**Primary point of contact from the contact** (BusinessIT#83, Teresa
+Yurcich-Shannon, 2026-11-30). A contact card has a **Primary point of
+contact** switch and Add contact has a Yes/No for it. Neither is a column on
+the contact: both write the SUPPLIER's `PointofContact` lookup through
+`useUpdateSupplierPointOfContact`, the side panel picker's hook, so the
+switch, the picker and the **Primary contact** badge can't disagree and only
+one contact can be primary. Rules:
+- **The hook is optimistic** (patches `pointOfContactId`, rolls back and
+  toasts on a refusal), so the switch and the picker move together at once.
+- **Off clears it** (`null`); on replaces whoever it was, and the hint under
+  the switch names them.
+- **Add contact sets it in a SECOND write, after the create** — the contact
+  needs an id first. A refused second write is the hook's toast; the contact
+  still exists and the form still closes.
+- **The primary contact is listed first** on the supplier page.
+
+**A refused contact delete says why** (Teresa, 2026-11-30). She set a contact
+Not Active, then Remove was refused — SharePoint lets her edit but not delete.
+`useDeleteSupplierContact` now toasts `describeListWriteFailure` with "set its
+Status to Not Active instead", and carries `NO_EDIT_FAILURE_EMAIL`: the Save
+failed email had nothing to give back, and without Send-As it failed too, so
+its error was all her Report issue could carry. Pinned in
+`hooks/useSupplierContacts.delete.test.tsx`.
+- Pinned in `views/SupplierDetailView.primaryContact.test.tsx` (verified by
+  making "off" stop clearing) and `SupplierContactFormModal.test.tsx`.
+
 **Comments follow the full house rules** — `commentNotifyRecipients` (not
 ECN's narrower mention-only rule), `autoWatchFromMentions` against
 `resolvePmoSiteUserLookupId` (PMO site, same resolver Gray Market Requests

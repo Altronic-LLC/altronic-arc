@@ -144,8 +144,19 @@ export function useUpdateSupplierPointOfContact() {
   return useMutation({
     mutationFn: ({ id, contactId }: { id: number; contactId: number | null }) =>
       updateSupplierPointOfContact(id, contactId),
+    // Optimistic, so the side panel's picker and a contact card's "Primary
+    // point of contact" switch (BusinessIT#83) move together at once.
+    onMutate: async ({ id, contactId }) => {
+      await qc.cancelQueries({ queryKey: SUPPLIERS_KEY });
+      const previous = qc.getQueryData<Supplier[]>(SUPPLIERS_KEY);
+      patchSupplier(qc, id, (s) => ({ ...s, pointOfContactId: contactId }));
+      return { previous };
+    },
     onSuccess: (updated) => patchSupplier(qc, updated.id, () => updated),
-    onError: (err: Error) => errorToast(`Couldn't save that change. ${err.message}`),
+    onError: (err: Error, _vars, ctx) => {
+      if (ctx?.previous) qc.setQueryData(SUPPLIERS_KEY, ctx.previous);
+      errorToast(`Couldn't set the point of contact — reverted. ${err.message}`);
+    },
     onSettled: () => qc.invalidateQueries({ queryKey: SUPPLIERS_KEY }),
   });
 }
