@@ -161,6 +161,12 @@ export function SupplierDetailView() {
   // The contact picker isn't scoped to just this supplier's contacts by the
   // API, but a point of contact should be — offer only this supplier's own.
   const supplierContacts = contacts.filter((c) => c.supplierId === supplier.id);
+  // The primary point of contact leads the Contacts list (BusinessIT#83);
+  // the rest keep their order.
+  const orderedContacts = [...supplierContacts].sort(
+    (a, b) =>
+      Number(b.id === supplier.pointOfContactId) - Number(a.id === supplier.pointOfContactId),
+  );
   const performance = supplierPerformanceFor(supplier, sapPerformance.index);
 
   return (
@@ -212,12 +218,23 @@ export function SupplierDetailView() {
               <EmptyRow>No contacts yet.</EmptyRow>
             ) : (
               <div className="flex flex-col gap-2 p-2">
-                {supplierContacts.map((c) => (
+                {orderedContacts.map((c) => (
                   <SupplierContactCard
                     key={c.id}
                     contact={c}
                     mentionCandidates={allPeople}
                     defaultExpanded={focusContactId === c.id}
+                    isPrimary={supplier.pointOfContactId === c.id}
+                    // Writes the SAME lookup as the side panel's picker, so
+                    // the toggle and the picker can never disagree.
+                    onPrimaryChange={(primary) =>
+                      updatePointOfContact.mutate({
+                        id: supplier.id,
+                        contactId: primary ? c.id : null,
+                      })
+                    }
+                    primaryPending={updatePointOfContact.isPending}
+                    currentPrimaryLabel={pointOfContact ? supplierContactLabel(pointOfContact) : null}
                   />
                 ))}
               </div>

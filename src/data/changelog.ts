@@ -20,6 +20,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.241.0",
+    date: "2026-11-30",
+    changes: [
+      "Suppliers: a contact's card has a Primary point of contact switch that makes it the supplier's Point of Contact in the side panel, replacing whoever it was",
+      "Suppliers: Add contact asks whether the new contact is the primary point of contact",
+      "Suppliers: the primary contact is marked Primary contact and listed first",
+      "Suppliers: when SharePoint won't let you remove a contact, the message now says so in plain words and suggests setting it to Not Active instead",
+    ],
+  },
+  {
     version: "0.240.1",
     date: "2026-11-30",
     changes: [
