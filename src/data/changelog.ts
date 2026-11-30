@@ -20,6 +20,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.240.0",
+    date: "2026-11-30",
+    changes: [
+      "ECNs: raising a new ECN now emails everyone in its ticked distribution roles that it exists, with a link to review it — information only",
+      "The sign-off distribution email is unchanged: it still goes the first time Sign-off status is filled in",
+    ],
+  },
+  {
     version: "0.239.0",
     date: "2026-11-25",
     changes: [
