@@ -3166,7 +3166,11 @@ const SECTIONS: ManualSection[] = [
           <LI>
             It shows the counts, the <strong>next-up</strong> job (red when its order is
             late, with how many days), the queue behind it with Late, At risk and Behind marked,
-            the jobs Started in SAP, and what's running. Two running
+            the jobs Started in SAP, and what's running. The list below Next up holds
+            every job: <strong>swipe up</strong> to get past very late ones to the jobs
+            behind them. It says how many more are below, <strong>Back to top</strong>{" "}
+            returns to the start, and it goes back to the top by itself after a minute
+            untouched. Two running
             jobs always show; when more are running, tap <strong>+ more running</strong>{" "}
             to see them all, and tap one to select it.
           </LI>
