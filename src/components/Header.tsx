@@ -13,6 +13,7 @@ import {
   Ruler,
   Weight,
   Factory,
+  Warehouse,
   CircuitBoard,
   ClipboardCheck,
   ClipboardX,
@@ -63,6 +64,7 @@ import { useMyQuoteAccess } from "@/hooks/useQuoteRoles";
 import { useMyPricingAccess } from "@/hooks/usePricingRoles";
 import { useMyMcnAccess } from "@/hooks/useMcnRoles";
 import { useMyPlantMapAccess } from "@/hooks/usePlantMapRoles";
+import { useShopFloorAccess } from "@/hooks/useShopFloorSettings";
 import { usePanelTeamAccess } from "@/hooks/usePanelRoles";
 import { useTheme } from "@/hooks/useTheme";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
@@ -124,6 +126,12 @@ interface DepartmentItem {
    * the "Coming soon" row — to everyone else.
    */
   plantMapAccess?: "with";
+  /**
+   * Shop Floor Management: `"with"` shown to whoever can open the overview
+   * (ARC admins during the pilot, everyone once SHOP_FLOOR_LIVE); `"without"`
+   * — the "Coming soon" row — to everyone else.
+   */
+  shopFloorAccess?: "with" | "without";
   /**
    * Panel SAP BOM Builder (BusinessIT#59): `"with"` shown to whoever can open
    * it (panel Super Users during the limited demo, the panel team once live);
@@ -300,6 +308,14 @@ const DEPARTMENTS: DepartmentGroup[] = [
         icon: <Cog className="h-4 w-4" />,
         matchesPath: (p) => p.startsWith("/operations/task"),
       },
+      {
+        to: "/operations/shop-floor",
+        label: "Shop Floor Management",
+        icon: <Warehouse className="h-4 w-4" />,
+        matchesPath: (p) => p.startsWith("/operations/shop-floor"),
+        shopFloorAccess: "with",
+      },
+      { ...soon("Shop Floor Management", <Warehouse className="h-4 w-4" />), shopFloorAccess: "without" },
       {
         to: "/operations/teradyne",
         label: "Teradyne Log",
@@ -909,6 +925,7 @@ function DepartmentsMenu({
   const canSeeMcns = MCNS_CONFIGURED && mcnAccess.rights.canOpen;
   const plantMapAccess = useMyPlantMapAccess();
   const canSeePlantMap = PLANT_MAP_CONFIGURED && plantMapAccess.rights.canOpen;
+  const shopFloor = useShopFloorAccess();
   const panelTeam = usePanelTeamAccess();
 
   useEffect(() => {
@@ -985,6 +1002,13 @@ function DepartmentsMenu({
                       !item.plantMapAccess ||
                       // Hidden while the roles list answers, and for anyone not on it.
                       (!plantMapAccess.resolving && canSeePlantMap),
+                  )
+                  .filter(
+                    (item) =>
+                      !item.shopFloorAccess ||
+                      // Neither row while the Admins list answers — no flash of "Coming soon".
+                      (!shopFloor.resolving &&
+                        (item.shopFloorAccess === "with" ? shopFloor.canOpen : !shopFloor.canOpen)),
                   )
                   .filter(
                     (item) =>

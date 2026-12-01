@@ -512,6 +512,11 @@ src/
 │   ├── coatingSpecs.ts           Coating Specs (Operations, PMO site) — min / max stored in mm + the unit entered in + coated sides; admin writes, delete only when unused
 │   ├── coatingChecks.ts          Conformal Coating Checks CRUD, year-scoped on the indexed MeasuredAt — spec figures copied on, admin-gated delete
 │   ├── operationsAlertRecipients.ts Operations Alert Recipients — who each Operations email goes to; admin-managed list, read fresh at send
+│   ├── shopFloor.ts              Shop Floor — SAP open operations, work centers, last load + factory calendar from Fabric (`schedules` / `work_centers` / `vw_board_statuses` / `workday_calendars`), one work center's or a set of orders' ops, READ-ONLY, paged
+│   ├── shopFloorClaims.ts        SFB Claims (PMO) — open claims (CLAIM_STATE), recent finishes, Start (refusal → who has it) / Finish; demo store with the same unique keys
+│   ├── shopFloorLockTest.ts      Runs the claim lock test (two creates at once × N rounds) through graphFetch — dev page only
+│   ├── shopFloorSettings.ts      SFB Work Center Settings (PMO) — when the kiosks close a job left running + shifts a day: DEFAULT + per work center; read fresh before each write, DEFAULT can't be removed
+│   ├── shopFloorAreas.ts         SFB Areas (PMO) — groups of work centers + their supervisors (text lines); read fresh before each write, unique names, delete OK
 │   ├── mcns.ts                   MCNs CRUD + the workflow (fresh read, one PATCH per step) + comments (Operations, PMO site) — no delete
 │   ├── mcnRoles.ts               MCN Roles (member / approver / admin) + MCN Distribution Groups (Name <email> lines)
 │   ├── plantLayouts.ts           Plant Layouts — one row per VERSION, the layout as JSON; never writes a Published row or over JSON it can't read
@@ -597,6 +602,7 @@ src/
 │   ├── crimpMockData.ts          Sample crimp specs + checks — INVENTED terminals/applicators, one out of spec, one spec with no height
 │   ├── pullTestMockData.ts       Sample pull test specs + tests — INVENTED, an any-terminal spec, one in N, one failed, one with no minimum
 │   ├── coatingMockData.ts        Sample coating specs + checks — INVENTED machines, mm and inch checks, one out of spec, one retired spec
+│   ├── shopFloorMockData.ts      Sample shop floor schedule — INVENTED work centers/orders, built relative to now (every late band, waiting, missing parts, an old order)
 │   ├── mcnMockData.ts            Sample MCNs (one per status), team roles + distribution groups — all invented
 │   ├── plantMockData.ts          Plant Map demo — three INVENTED buildings, the seeded symbols, layouts built from the two sample layouts
 │   ├── plantComponentSeed.json   The 12 starter symbols — seeds the Layout Components list (script) and the mock
@@ -649,6 +655,11 @@ src/
 │   ├── useMark10Tester.ts        The pull tester for an open form — connect, reconnect to the one granted port, baud (remembered), each line parsed
 │   ├── useCoatingChecks.ts       Coating checks + specs queries/mutations; the out-of-spec email + its toast; admin-only delete and spec writes
 │   ├── useOperationsAlertRecipients.ts Operations Who's notified CRUD (ARC admins) + readOperationsRecipients (fresh)
+│   ├── useShopFloor.ts           Shop Floor queries — status checked when a SAP load is due (30 min after the last), schedule keyed on the last SAP load + usePlantClock
+│   ├── useShopFloorClaims.ts     SFB Claims — open claims every 10 s, recent finishes, Start (closes the operator's other job as switched) / Finish
+│   ├── useShopFloorRisk.ts       At risk — the factory calendar, a kiosk's orders' ops, and the context jobTiming takes
+│   ├── useShopFloorSettings.ts   Shop Floor admin side — who opens it (pilot), the settings (5 min poll), admin-gated writes + Release (admin or the area's supervisor), the kiosk's stale-claim sweep
+│   ├── useShopFloorAreas.ts      SFB Areas query, useShopFloorPageAccess (pilot + supervisor), the awaited supervised areas, admin-gated area writes
 │   ├── useRequireArcAdmin.ts     "Only ARC admins can…" asked INSIDE a mutationFn, awaiting the Admins list (Harness + Crimp)
 │   ├── useRememberedView.tsx     List or Kanban remembered per browser (#51) — saved in the switcher, applied by a list route wrapper
 │   ├── useMcns.ts                MCN queries, card edits, the workflow + its emails, comments — every write gated in its mutationFn
@@ -940,6 +951,16 @@ src/
 │   ├── coatingCheck.ts           Conformal coating rules (pure) — averages, thickness ÷ coated sides, judged in the SPEC'S unit (mm or in), limits inclusive, labels
 │   ├── coatingMapper.ts          Graph item ⇄ Coating Spec / Coating Check; averages, both thicknesses, OutOfSpec and Title derived on write
 │   ├── coatingAlerts.ts          The out-of-spec conformal coating email (pure)
+│   ├── shopFloor.ts              THE shop floor board rules (pure) — status first-match, late days + bands, next up, board order, counts per work center
+│   ├── plantTime.ts              Plant time (America/New_York) — Fabric's plant-local times with a stray Z → real instants, plant days, formatting
+│   ├── shopFloorKiosk.ts         The kiosk board (pure) — sections, late pill, badge normalising (6 digits), what Start / Finish would say
+│   ├── shopFloorLockTest.ts      The claim lock test's pass rule (pure) — exactly one winner every round, one refusal signature, restart after Finish
+│   ├── shopFloorCleanup.ts       When a claim is left running (pure) — each work center's rule (own row → DEFAULT → on/16 h), over the limit, which to close
+│   ├── shopFloorRisk.ts          At risk (pure) — working minutes from the calendar + shifts (overlap once), the queue ahead cleared N at a time, the order's work left against them
+│   ├── shopFloorShifts.ts        Shifts a day + jobs at once per work center (own row → SAP's shift / people → DEFAULT → 1), SAP's wc_capacity rows, the plant's shift times (DEFAULT row, else 6–3 / 2–11 / 10 PM–9 AM) (pure)
+│   ├── shopFloorPerformance.ts   The kiosk's Performance tab (pure) — SAP confirmations → good, scrap, FPY, earned hours; today, Monday on, by working day; no PERNR
+│   ├── shopFloorSapActivity.ts   Started in SAP split by the last confirmation (pure) — active = today or the two working days before, attached to the op; labels
+│   ├── shopFloorAreas.ts         Shop floor areas (pure) — whose areas, ?area= selection + default, area totals, late & behind across an area, who may release
 │   ├── harnessPartRequest.ts     A harness part number request — new / retired / already listed, and its email (pure)
 │   ├── mcnFields.ts              MCN columns as DATA — the 10 Requires…/Incorporate lines, $select, scope JSON, people-as-lines
 │   ├── mcnMapper.ts              Graph item ⇄ Mcn; diffed update payload; refuses to write over an unreadable scope
@@ -1152,6 +1173,9 @@ src/
 │   ├── CoatingSpecFormModal.tsx  Add/edit a coating spec in mm or inches, with coated sides (ARC admins)
 │   ├── HarnessPartRequestDialog.tsx  Request a new or retired harness part number — portalled, emails the part-request recipients
 │   ├── mcnAtoms.tsx              MCN status / priority chips, the Register / Settings nav, McnAccessGate (configured? pilot?)
+│   ├── shopFloorAtoms.tsx        Shop Floor status / late chips, the count tiles, the plant clock + "Schedule from SAP at …" stamp, the pilot + admin gates
+│   ├── shopFloorKioskStyle.ts    The kiosk's palette, font and label style — shared by its Schedule and Performance views
+│   ├── ShopFloorKioskPerformance.tsx The kiosk's Performance tab — confirmed output cards, earned hours by day, late + at risk here, what waits on FOB data
 │   ├── McnFields.tsx             MCN dialog shell, scope-line editor, single-person picker, distribution ticks
 │   ├── McnFormModal.tsx          New MCN — saved as a Draft, number previewed; staged attachments upload after the create
 │   ├── McnDialogs.tsx            MCN card editors (description, scope, items, distribution) + approve / reject-reopen / implement
@@ -1245,6 +1269,10 @@ src/
 │   ├── CoatingChecksView.tsx     Conformal Coating Checks (/operations/coating-checks, /:id opens one) — year picker, machine + out-of-spec filters, cards on a phone
 │   ├── CoatingSpecsView.tsx      Coating Specs — readable by all, ARC admins add/edit/retire, delete only when unused; cards on a phone
 │   ├── OperationsAlertRecipientsView.tsx  Operations → Who's notified (/operations/alert-recipients) — people per alert, ARC admins edit
+│   ├── ShopFloorView.tsx         Shop Floor Management (/operations/shop-floor) — plant totals + every work center's counts and next up; sortable, cards on a phone
+│   ├── ShopFloorWorkCenterView.tsx One work center's queue (/operations/shop-floor/:workCenter) — Next up, every op in board order, old orders behind a box
+│   ├── ShopFloorKioskView.tsx    The work center kiosk board (/operations/shop-floor/kiosk?wc=) — chrome-less 1920×1080 stage, badge check, Start/Finish, amber past the limit + the stale sweep
+│   ├── ShopFloorSettingsView.tsx Shop floor settings (/operations/shop-floor/settings) — ARC admins: the close and shifts a day per work center, the shift times, areas, every open job + Release; a supervisor: their areas' open jobs + Release
 │   ├── McnsView.tsx              MCN register (/operations/mcns) — opens on open MCNs, sortable, cards on a phone
 │   ├── McnDetailView.tsx         One MCN (/operations/mcns/:id) — form-order cards, the workflow button, locks after submit
 │   ├── McnSettingsView.tsx       MCN Settings — the Manufacturing Team's roles and the eight distribution groups
@@ -1342,7 +1370,8 @@ src/
 │   ├── ManualView.tsx            In-app user manual
 │   ├── DevQzPrintTestView.tsx    Dev-only QZ Tray connection/print test harness — never renders in production
 │   ├── DevEmailGroupingTestView.tsx  Dev-only: sends test emails to yourself to check Outlook conversation grouping — never renders in production
-│   └── DevFabricTestView.tsx     Dev-only Fabric GraphQL harness (CORS probe, token claims, run a query) — never renders in production
+│   ├── DevFabricTestView.tsx     Dev-only Fabric GraphQL harness (CORS probe, token claims, run a query) — never renders in production
+│   └── DevShopFloorLockTestView.tsx Dev-only SFB Claims lock test (/dev/shop-floor-lock-test) — can two people start one job? Never in production
 │
 └── styles/
     └── globals.css               Tailwind + CSS variable theme tokens + @page (letter)
@@ -9406,6 +9435,596 @@ be RE-RUN before this deploys. It adds only what's missing, and ARC selects
 those columns, so a missing one fails the whole read. Not built: a reminder when a shift's check
 is missed, which needs Power Automate, since ARC has no scheduler.
 
+### Shop Floor Management (Operations, SAP via Fabric)
+
+Started 2026-11-12 (Tim), from the "Shop Floor Management Board" handoff
+(outside the repo: `C:\Working_Dir\ProcessImprovement\Arc\shopfloor managment
+dash\…\Shop_Floor_Management_Board_Handoff` — `APP_CONTRACT.md` is the
+contract, `Shop_Floor_Fabric_Plan.md` the Fabric side, `mockup/` the kiosk
+design). Built: the plant-wide overview (`/operations/shop-floor`), a read-only work
+center page (`/operations/shop-floor/:workCenter`), and the **kiosk board**
+(`/operations/shop-floor/kiosk?wc=44120001`). Next: claims (Start / Finish
+actually recording) and the Performance tab (no data yet).
+
+Where the data is — all on ARC's existing `FABRIC_GRAPHQL_ENDPOINT`, read-only,
+the person's own delegated token (Fabric decides who may read):
+
+| Warehouse object (`Altronic_Business_IT`) | GraphQL name | Grain |
+|---|---|---|
+| `shopfloor.schedule` | `schedules` | one row per open operation, plant 4222 (~11,400) |
+| `shopfloor.work_center` | `work_centers` | one per work center (67) |
+| `shopfloor.vw_board_status` | `vw_board_statuses` | one row: the last good load |
+| `tbl_arc_employee` | `tbl_arc_employees` | for the kiosk badge check (below) |
+
+Names proven with live queries 2026-11-12 (introspection is off): the table
+name plus `s`, **no schema prefix** — `shopfloor_schedules` doesn't exist.
+
+Six things that are load-bearing:
+
+- **Fabric stamps a `Z` on plant-local times.** `SCHED_START` comes back as
+  `"2026-10-02T14:36:10Z"` but is Girard wall-clock time. `plantLocalToInstant`
+  (`lib/plantTime.ts`) ignores the offset; reading it as UTC puts every job 4–5
+  hours out. Only `LAST_LOAD_UTC` / `LOADED_AT_UTC` are real UTC
+  (`LAST_LOAD_LOCAL` is the same instant with a misleading Z — not read). Date
+  columns (`ORDER_DUE_DATE`) go through `fabricDateOnly`. Days are PLANT days
+  (`plantDaysBetween`) whatever zone the viewer is in. Pinned in
+  `plantTime.test.ts` with the browser in Chicago; verified by breaking it.
+- **The rules are the contract's §4, in `lib/shopFloor.ts` and nowhere else**
+  — the kiosk must reuse them, not copy them. Hidden: `IS_NON_WORK`,
+  `IS_QTY_COMPLETE`. Old (`IS_STALE`) ops are left out of every count and
+  shown only behind a checkbox. Status, first match wins: Running (an open
+  board claim — ONLY) → Missing parts → Waiting (`IS_WAITING_ON_PREV_OP`) →
+  **Started in SAP** (`IS_PARTIALLY_CONFIRMED`, no claim) → Queued
+  (`SAP_QUEUE_SEQ` set) → other. Next up = lowest `SAP_QUEUE_SEQ` with no
+  claim. ARC never re-derives the milestone (ZP03) logic — Fabric already did.
+- **Running is a badge scan only** (Tim, 2026-11-12). PCNF says somebody
+  confirmed SOME quantity at some point: live, 392 PCNF ops were counted as
+  running, 390 of them weeks past their start, 47 on one work center. They're
+  "Started in SAP" now — their own count, listed AFTER the queue on the kiosk
+  (86 at one work center would bury Next up), never late, and Start is allowed
+  on one (scanning in takes it over).
+- **Started in SAP is split into ACTIVE and IDLE** (Tim, 2026-12-01) by the
+  op's LAST confirmation — `lib/shopFloorSapActivity.ts`,
+  `listLastConfirmations` (Fabric `confirmations`, `ORDER_OP_KEY in` 100 at a
+  time, latest `ENTERED_AT`, plant-local with a stray Z), `useWithSapActivity`
+  (keyed on the SAP load + the keys; ops come back unchanged until it lands, or
+  if it fails, and read plain "Started in SAP"). Live that day: 457 on the
+  boards, all with a confirmation — 78 within two days, 33 in 3–7 days, 88 in
+  1–2 weeks, 255 from two weeks to three months.
+  - **Active = last confirmed today or on the two previous working days**
+    (`activeInSapSince`, SAP's factory calendar, else Mon–Fri) — three, not
+    one, because some work centers confirm 1–3 days late. Older, or none on
+    record, is idle.
+  - **The reading is ATTACHED TO THE OP** (`lastConfirmedAt`, `sapActivity`,
+    optional on `ShopFloorOp`) by `withSapActivity` before the screens build
+    anything, so `countOps` (`sapActive` / `sapIdle`), `boardRank` (idle after
+    unscheduled, before old) and the kiosk (`sapIdle`, listed LAST, longest
+    idle at the bottom) read it with no new parameter. Status stays
+    `sap-started`; only the label changes (`startedInSapLabel`).
+  - Screens: kiosk pill "Active in SAP" / "Idle in SAP · 12 d" (dimmed);
+    overview tile "N active · M idle 3+ working days" (only once every one is
+    known) and table "2 · 1 idle"; work center page chip + "Last confirmed …"
+    (hover for the exact time).
+- **Late is the ORDER's due date** (Tim, 2026-11-12), red; **Behind** is the
+  op's scheduled start passed but the order not due yet, amber (`jobTiming`).
+  Queued jobs only, live from the clock (never `DAYS_PAST_SCHED_START`). Late
+  days count from the due date (1–3 / 4+ bands — "due today" isn't late).
+  The op start still sets the queue ORDER. Measured live that day: op start
+  → 3,097 of 3,908 queued late (2,436 4+ days); order due date → 2,040
+  (pilot 44120001: 105 → 25). Op finish instead of start changed nothing, and
+  tightening the 90-day "old" cutoff mostly hid real backlog — both rejected.
+  "At risk" is BUILT (2026-11-19, below). Tim, 2026-11-18: **at risk is judged against the SAME date as late**
+  — the order's basic finish (`dueDate` in `jobTiming`), NOT the op's
+  `SCHED_FINISH` as the handoff says. So: not late, and the standard minutes
+  left exceed the working minutes from now to the end of the due date's plant
+  day (due today isn't late, so today's shifts count). **"Minutes left" is the
+  WHOLE ORDER's** (Tim, 2026-11-18): this op's `STD_MIN_REMAINING` plus every
+  later open op on the same order (by `OPERATION`), since all of them must
+  finish by the order's date — one op judged alone looks fine while the order
+  is already in trouble. Queue time at other work centers is ignored, so it is
+  optimistic, never a false alarm. Read from the overview's whole-table
+  schedule, so no extra request. A later op with no std time adds nothing and
+  doesn't stop the order being judged; it is the op itself that must have one.
+- **Standard time is live in Fabric** (2026-11-18): engineering confirmed
+  labor = slot VGW03 (key ZH01), setup = VGW01; key SAP0 has none.
+  `STD_MIN_REMAINING` is NULL — never 0 — with no standard time, and
+  `IS_NO_STD_TIME` / `IS_REPAIR_ORDER` (ZPR2) are on `schedules`. A NULL must
+  read as "No std time", never "no work", and is never judged at risk.
+  Measured that day: of 7,107 live ops, 5,038 have a std time, **2,067 normal
+  ops have 0 labor minutes in the routing** (pick parts ~1,100, single-piece
+  packing 605, packaging, coil pour), and only 2 are repair — the handoff's
+  "~560, nearly all repair" counts the table, not the board. Repair orders
+  are 713 orders across many work centers (37100007, REPAIR, STRM, …), not
+  just REPAIR, and 1,532 of their ops DO carry a std time.
+- **Std time left and order work left are SHOWN** (built 2026-11-18, before
+  the at-risk flag). `noStdTime` is `IS_NO_STD_TIME = 1` OR a NULL
+  `STD_MIN_REMAINING` — the flags sat NULL on every row for a load after the
+  column was added, and the NULL minutes still said it. A real 0 (nothing left
+  to make) is minutes, not "No std time". `orderWorkLeft` (lib/shopFloor) is
+  the one rule: per order, ops sorted by op number (numeric), suffix sums from
+  the last op back, leaving out non-work, qty-complete and old ops; a later op
+  with no std time adds nothing and is counted in `unknownOps`. It needs the
+  WHOLE schedule (an order's later ops are at other work centers), so
+  `STD_MIN_REMAINING` and `IS_NO_STD_TIME` moved into the overview's lean
+  fields and the work center page also reads `useShopFloorSchedule` (the
+  overview's cached query); until it lands the column says "…". The kiosk
+  shows only the op's OWN time on Next up — it doesn't read the whole table.
+  Minutes are rounded UP (`formatWorkMinutes`), never less than there is.
+  The kiosk's Next up line is `nowrap` and says "Start", not "Scheduled
+  start": with the work figure, an old date wrapped it to two lines and
+  pushed the queue's summary row off the 1080 stage.
+- **Which due date: basic finish (GLTRP) when Fabric has it.** The warehouse's
+  `ORDER_DUE_DATE` is **GLTRS**, the scheduled finish SAP calculates (line 154
+  of `02_rpt_vw_shopfloor_schedule.sql`), not the planners' basic finish. The
+  schedule reads ask for `ORDER_BASIC_FINISH` and, on Fabric's "field does
+  not exist", read without it and remember for the session
+  (`api/shopFloor.ts`, the MRB Watchers arrangement); `toShopFloorOp` prefers
+  it. So adding the column in Fabric switches "late" over with no ARC change.
+  **It landed 2026-11-12** (Tim): both dates are on `schedules`, and ARC now
+  uses basic finish. Measured that day: basic finish is usually ~2 days AFTER
+  the scheduled finish (1,569 of 1,914 open orders later, 309 earlier, p10
+  −7 d); plant late 2,040 → 1,803, but pilot 44120001 25 → 39. **Ops
+  confirmed basic finish is "due"** (Tim, 2026-11-12) — don't switch back to
+  GLTRS. The fallback stays — it costs nothing and covers a rollback.
+- **The schedule is re-read only when SAP reloads**: the status view is asked
+  when a load is due (`nextLoadCheckMs`: 30 min after the last load + 30 s,
+  then every minute until it lands; never asleep more than 5 min), and the
+  schedule's query KEY carries `lastLoad`
+  (`useShopFloorLoadKey`) with `staleTime: Infinity`. The overview reads the
+  whole table with LEAN columns (`SHOP_FLOOR_OVERVIEW_FIELDS`, 2.8 s live); a
+  work center page reads its own ops with every column, the work center as a
+  GraphQL VARIABLE. Paged 5,000 at a time; a cursor that never ends throws
+  rather than returning a partial table. The Dashboard card carries no count,
+  so the Dashboard never reads the schedule.
+- **No server, so no service principal.** The contract assumes an "ARC server"
+  fanning out to kiosks; ARC has none, so every browser (kiosks included) reads
+  Fabric itself, and "now" is the browser's clock. A kiosk needs a signed-in
+  account with Fabric read access — settle that before the kiosk pilot.
+- **In a pilot with ARC admins** (Tim, 2026-11-12): `SHOP_FLOOR_LIVE`
+  (`VITE_SHOP_FLOOR_LIVE`, the MCN switch). Until it's "true", the overview and
+  work center pages open to ARC admins and area supervisors only
+  (`ShopFloorPilotGate`, inside the lazy views so App.tsx imports nothing of
+  Operations), and everyone else gets "Shop Floor Management — coming soon"
+  on the page, the Dashboard and the menu. **The kiosk is never gated** — a
+  kiosk PC's account isn't an admin. The settings screen opens to ARC admins
+  and area supervisors (`ShopFloorSettingsGate`), live or not; a supervisor
+  sees only their areas' open jobs.
+
+#### The kiosk board (`ShopFloorKioskView`)
+
+- **Its OWN route, not under `/reports`** (Tim, 2026-11-12):
+  `/operations/shop-floor/kiosk?wc=<work center>`. No `wc` = a picker. The
+  static `kiosk` segment outranks `:workCenter`. `App.tsx`'s `isKioskRoute`
+  hides the header, footer and toasts for it, as for `/reports/kiosk`. The
+  work center page links to it ("Open kiosk board").
+- **The work center's name is on its own line under the number** (Tim,
+  2026-11-12), so a long name shows far more of itself; the h1's aria-label
+  keeps it read as "<number> · <name>".
+- **A fixed 1920×1080 stage, scaled to the window** (`useStageScale`) — the
+  mockup's canvas exactly, so any screen shows the same board. Always dark,
+  the mockup's own hex palette (not ARC's theme), in **Manrope**, which ships
+  with ARC (`src/assets/fonts`, OFL, `@font-face` in `globals.css`) — that
+  settles the handoff's "how does Manrope reach the kiosk PCs". The global h1
+  rule sets ARC's display font, so the board's h1 sets `fontFamily` itself.
+  The wordmark is the official `brand/Wordmark`.
+- **Room for 5 rows, or 4 + a summary row** ("+ 6 more: 3 queued, 1 started
+  in SAP, 1 waiting, 2 missing parts"), in order: the queue, Started in SAP,
+  waiting, missing parts, unscheduled. Late pills are red, Behind ones an
+  amber OUTLINE (yellow is Next up's colour) and **always 2 running cards** (Tim, 2026-11-12 — a
+  work center can have 10 running). Past two, "+ N more running · tap to see
+  all" opens a list of every running job, drawn on the stage; picking one
+  selects it for Finish, and `visibleRunning` puts a picked hidden job in the
+  second card slot so the selected job is always the outlined one. The cards
+  are a little tighter than the mockup's so the button fits under them. Order: queue by SAP sequence, then
+  waiting, missing parts, unscheduled. Late pills say the days ("2 d late");
+  a late Next up is red with "LATE · 9 DAYS".
+- **The previous SAP copy stays on screen while the next load is read**
+  (`placeholderData` in `useShopFloorWorkCenterOps` — same work center only),
+  so the board never flashes "loading" every 30 minutes.
+- **Badge = `tbl_arc_employees.EMPLOYEE_NUMBER`** (Tim, 2026-11-12). Six-digit
+  string, unique, 210 rows (checked live — no values read). The kiosk looks up
+  ONE employee by number (a GraphQL variable; `findShopFloorEmployee`), never
+  the whole table — it's personal data, and the whole read took 9 s. The
+  scanned text is trimmed and a short run of digits padded back to six
+  (`normalizeBadge`). Mock badges are invented (900101, 900102, 000103).
+- **FOB = the same input** (Tim, 2026-11-12): most fobs carry the badge
+  number and the reader types it like a barcode scanner, so nothing is built
+  for it. To check on a kiosk: a reader sending MORE than six digits is
+  refused by `normalizeBadge`. People whose fob differs will get a fob column
+  on the Fabric employee table; the lookup then tries badge, then fob.
+- **Start / Finish record to SFB Claims** (below). `boardActionProblem` asks
+  first: a job, a badge, a recognised badge, a startable job — and for Finish,
+  a BOARD claim (a SAP partial is finished in SAP) held by THIS badge ("Only
+  M. Lopez can finish this job"; anyone else's job is released from the
+  settings screen). After either, the badge and selection clear for the next
+  person.
+- **Idle reset**: badge, selection and message clear after a minute untouched
+  (`KIOSK_IDLE_RESET_MS`), so nobody acts under the previous badge — and the
+  board goes back to the Schedule tab.
+- **Schedule / Performance tabs sit in the BOTTOM bar**, right, beside the
+  wordmark (where the "Tap a job…" hint was), not in the header as in the
+  mockup: the queue column is exactly full (777 of 777 px measured), so the
+  section gap went from 28 to 20 to pay for the taller bottom row. Re-measure
+  before adding anything to the stage. The palette moved to
+  `components/shopFloorKioskStyle.ts` so both views share it.
+
+#### The Performance tab — SAP confirmations (2026-12-01)
+
+Handoff §3.4 / mockup page 3, wired ONLY to what exists:
+`components/ShopFloorKioskPerformance.tsx`, rules in
+`lib/shopFloorPerformance.ts`, read by `listShopFloorConfirmations` /
+`useShopFloorConfirmations` (only while the tab is open; keyed on the SAP load
+and the start day). Fabric `shopfloor.confirmation`, GraphQL `confirmations`
+(proven live 2026-12-01).
+
+- **Work center level only — `PERNR` is never selected** (HR review pending),
+  and the test pins that.
+- **`POSTING_DATE` is a DateTime in the GraphQL schema** — a `Date` variable
+  is refused ("not compatible"), so the day goes as `yyyy-mm-ddT00:00:00Z`.
+  It is the day a confirmation counts for; `ENTERED_AT` is plant-local with a
+  stray Z (the schedule's rule). `ACTUAL_START`/`FINISH` (= entry time on
+  most work centers) and `ACTUAL_LABOR_MIN` (SAP proposing the standard back)
+  are never read.
+- **FPY = good ÷ (good + scrap + rework)**, null when nothing was confirmed.
+  Live, a week plant-wide: 1,924 confirmations, scrap on 26, rework on none —
+  so it usually reads 100%.
+- **Earned hours = Σ `EARNED_MIN`** (good × labor standard) over ops WITH a
+  standard. When EVERY confirmation lacks one (`earnedUnknown`) it reads "—"
+  and the chart says it can't be counted — never "0 h", which reads as no
+  work.
+- Today = posting date today, "confirmed so far"; week = Monday to today; the
+  chart = the last 5 working days (SAP's factory calendar, else Mon–Fri) +
+  today (dashed). Read 14 days back.
+- **Late and at risk here** is `jobsNeedingAttention` over the board's own
+  queue — no new data.
+- **Efficiency, utilization, job performance, on-time %, on FOB now** need
+  time on the job (FOB / claims) and are shown as "after FOB data", never
+  estimated. Process checks and Raise task (mockup) aren't built.
+
+#### Operator claims — SFB Claims on PMO, and the lock test
+
+Tim, 2026-11-12: the claims list lives on **Altronic_PMO** (handoff D4).
+`scripts/create-shop-floor-lists.ps1` creates **SFB Claims** with the
+contract's columns (§6; the names are also the Fabric pipeline's, so keep them
+stable), `OPEN_JOB_KEY` and `OPEN_BADGE_KEY` **indexed + Enforce unique values
+at creation**, then writes and reads back every column and tries ONE duplicate.
+`VITE_SP_SFB_CLAIMS_LIST_ID` (no default; in `deploy.yml`, `.env.example`).
+
+**The lock test** (handoff Phase 0) is `/dev/shop-floor-lock-test`
+(`DevShopFloorLockTestView`, `npm run dev`, real mode). It goes through ARC's
+OWN path — the browser, `graphFetch`, the signed-in person — because that's
+the path Start will take; a PowerShell race would prove PowerShell. Two tests:
+
+1. **Two people, one job** — each round fires two creates with the SAME
+   `OPEN_JOB_KEY` at once, then frees the winner the way Finish will
+   (`key#id`) and starts the job again.
+2. **One badge, two jobs** — the same `OPEN_BADGE_KEY` on two jobs.
+
+PASS (`summarizeLockRounds`): exactly one winner in every round, ONE distinct
+refusal signature (what the kiosk will recognise as "already started"), every
+restart after Finish succeeds, and no key held twice when the list is read
+back. Rows are tagged `WORK_CENTER = LOCKTEST-<run>` (indexed, so findable —
+Graph refuses a filter on an unindexed column) and deleted at the end.
+FAIL = the plan's fallback, a SQL database.
+
+**The list exists** (2026-11-12): `30b60fbe-e550-40d9-9e37-a8a1c31e7719`,
+both lock columns confirmed indexed + unique, every column read back. A single
+duplicate create is refused with **400 `invalidRequest`** (not 409):
+*"One or more fields with unique constraints already has the provided
+value."* — `isClaimLockRefusal` recognises it by that message, since
+`invalidRequest` covers any bad field. It doesn't name the clashing key, so
+Start must read the open claims to say WHO has the job (or that the operator
+already has one). **The race test PASSED** (Tim, 2026-11-12, through ARC in the browser):
+two people / one job — 50 of 50 rounds exactly one winner, 50 of 50 freed and
+started again; one badge / two jobs — 50 of 50. The loser got the same 400
+every time, and no key was left held twice. So the claims stay in SharePoint;
+no SQL fallback.
+
+`deleteSfbClaimItem` exists for the test's cleanup only: a real claim is the
+record of who worked a job — closed, never deleted.
+
+**Start / Finish are wired** (2026-11-12, after the test passed):
+
+- **Open claims are read by `CLAIM_STATE = 'open'`** — an indexed text column
+  added for this (re-run the script on a list made before it). Graph filters
+  reliably on an indexed text match, and closed rows grow ~35k a year per work
+  center, so reading a work center's history to find its open claims was out.
+  Plant-wide, every 10 s (one row per operator working — small); each screen
+  filters to its work center. No server to fan out, so each screen polls.
+  A list made before CLAIM_STATE refuses every one of those reads, and the
+  kiosk shows "Can't read who's working right now" (beside RUNNING NOW, not
+  in the header — a header line pushed the whole board down). Re-run the
+  script; an EMPTY list reads fine.
+- **Start** = create with `OPEN_JOB_KEY = ORDER_OP_KEY`, `OPEN_BADGE_KEY =
+  badge`, `CLAIM_STATE = open`. One job per operator (contract §3): the hook
+  first closes the badge's other open claim as `switched` (the job goes back
+  to the queue), then creates. A refusal is read back into WHO has it
+  (`SfbClaimTakenError`: job lock first, then badge) — SharePoint's 400
+  doesn't say which key clashed.
+- **Finish** = PATCH `FINISHED_UTC`, `FINISH_REASON`, both keys → `#<id>`,
+  `CLAIM_STATE = closed`. FINISHED_UTC is the browser's clock (no server);
+  Created is SharePoint's.
+- **A job finished in the last day is hidden** everywhere until SAP confirms
+  it (`withoutRecentlyFinished`; only reason `finished` — switched / released /
+  stale left the job undone). Read by FINISHED_UTC (indexed), bare datetime
+  literal first, quoted on a 400 (the Teradyne lesson).
+- **A claim whose op SAP has already dropped still shows as Running** on the
+  kiosk (a `RunningEntry` with `op: null`), so it can still be finished.
+- The overview and the work center page use the same claims and rules.
+- **Demo mode has a claims store** enforcing the same unique keys and
+  answering with SharePoint's exact 400, seeded with M. Lopez on an SMT job;
+  tests call `__resetSfbClaimsMock()`.
+- Not built: SFB Devices (DEVICE_ID is a per-browser id for now).
+- `VITE_SP_SFB_CLAIMS_LIST_ID` is a repo variable (set 2026-11-12).
+
+#### Jobs left running — SFB Work Center Settings, the sweep, release
+
+Tim, 2026-11-12: an operator who goes home without pressing Finish keeps the
+job and their badge locked. A Power Automate flow was considered; it's done in
+ARC because the kiosks are on all the time and already read the open claims
+every 10 s. A couple of work centers run jobs longer than 16 hours, so the
+limit is per work center. Rules in `lib/shopFloorCleanup.ts`, settings in
+`api/shopFloorSettings.ts`, the rest in `hooks/useShopFloorSettings.ts`.
+
+- **SFB Work Center Settings** (PMO, `VITE_SP_SFB_SETTINGS_LIST_ID`, **no
+  default**), made by the same script: Title = a work center or `DEFAULT`,
+  `CleanupEnabled`, `CloseAfterHours` (blank = the default's), `Note`. The
+  DEFAULT row is seeded on / 16 h only while the list is empty. In SharePoint
+  give everyone Read and ARC admins Edit — that's the real boundary.
+- **A work center's rule**: its own row, else DEFAULT, else the built-in on /
+  16 h (`cleanupRuleFor`). A blank or out-of-range limit borrows the default's,
+  never "close at once". Limits are whole hours, 1 to 720.
+- **The sweep runs on every kiosk, plant-wide** (`useStaleClaimSweep`): when
+  the open claims arrive, each claim past its limit where the close is on is
+  read FRESH and closed only if still open — two kiosks close it once — as
+  `stale`, `CLOSED_BY = kiosk <device id>`. It goes back to the queue (stale
+  isn't hidden like finished). A failed close is retried after 5 minutes, not
+  every poll. **No settings, no sweep**: an unset list, or one not yet read,
+  closes nothing — a rule nobody can change must not close jobs.
+- **Amber**: a running card past its work center's limit has an amber border
+  and "Open 44 h · limit 40 h", whether or not the close is on (the built-in
+  16 h when there's no list). Where the close is off, that's all that happens.
+- **Release** (the supervisor release) is on `/operations/shop-floor/settings`,
+  the "Settings & open jobs" link on the overview, ARC admins only: every
+  open claim with how long it's been open against its rule, and a Release
+  button (confirm first). It reads the claim fresh, refuses one already closed
+  (`ClaimAlreadyClosedError`), and closes it as `released` with the admin's
+  name in `CLOSED_BY`.
+- **Every settings write and Release ask `useRequireArcAdmin` inside the
+  mutationFn.** Each guard was verified by removing it.
+- Kiosks re-read the settings every 5 minutes, in the background.
+- Demo: COIL WINDING (90400001) off / 40 h with S. Chen open 44 h (amber, not
+  closed); FINAL ASSEMBLY 24 h. Tests call `__resetSfbSettingsMock()`.
+- **Shifts a day live on the same list** (Tim, 2026-11-18) — `ShiftsPerDay`,
+  a number 1–3, blank = the DEFAULT row's. The at-risk rule needs working
+  minutes left before an order is due: WHICH days the plant works is SAP's
+  factory calendar (Fabric `shopfloor.workday_calendar`, CAL_DATE /
+  IS_WORKDAY / WORKDAY_SEQ, a year back and two ahead, refreshed with the
+  30-minute load); HOW MANY hours a day is this. `shiftsRuleFor`
+  (lib/shopFloorShifts) is the one rule: own row (1–3) → DEFAULT row → **1**,
+  the cautious guess (fewest hours, so at risk errs towards flagging). Since
+  2026-12-01 SAP's own shift per work center sits BETWEEN the own row and the
+  DEFAULT row — see "SAP's shift per work center" below.
+  - **The column is added by re-running `create-shop-floor-lists.ps1`**,
+    separately from a deploy, so the read asks for it and on a 400 reads
+    without it and remembers (`sfbShiftsColumnAvailable`, the MRB Watchers
+    arrangement) — a 400 here would otherwise stop every kiosk closing jobs.
+    Missing is only concluded once the slim read succeeds. While it's missing,
+    a save leaves the column out of the write (naming it 400s the whole
+    write) and REFUSES only a change to shifts, naming the script; the screen
+    says so and hides the picker. The script seeds DEFAULT = 1 on a new list,
+    and on a re-run fills DEFAULT's ShiftsPerDay = 1 only where it is blank.
+  - A save that doesn't name `shiftsPerDay` keeps the row's value.
+  - Demo: DEFAULT 1, COIL WINDING 3, FINAL ASSEMBLY follows the default.
+- **Shift times are PLANT-WIDE, on the DEFAULT row's `ShiftTimes`** (Tim,
+  2026-11-19: "shifts are flexible but … arc admin can adjust shifts"):
+  multi-line plain text, one line per shift, `06:00-15:00`, 24-hour plant
+  time. `plantShiftTimes` reads them line by line; a blank or unreadable line
+  uses that shift's built-in time — Tim's starting shifts, day 6 AM–3 PM, 2nd
+  2 PM–11 PM, overnight 10 PM–9 AM — and the screen says "(not set yet —
+  assumed)". A work center running N shifts works shifts 1..N.
+  - **The shifts OVERLAP** (2–3 PM, 10–11 PM, 6–9 AM). At risk counts the
+    time COVERED, never an hour twice — one job at a time per work center.
+  - **An end at or before the start runs past midnight** and belongs to the
+    day it STARTS (an overnight shift starting on a workday counts, whatever
+    the next day is).
+  - **No breaks**: a shift counts as fully worked. Tim gave none; adding them
+    is a column.
+  - Per work center times aren't built: only the DEFAULT row's are read.
+  - **The read is TIERED now**: it asks for ShiftsPerDay and ShiftTimes, and
+    on a 400 drops the NEWEST column not yet seen and tries again, so a list
+    with ShiftsPerDay but not ShiftTimes keeps its shifts. A column is only
+    concluded missing once a read without it succeeds; with every column
+    asked for known to be there, a 400 propagates. Each column has its own
+    missing message and is left out of a write while missing.
+  - **The script fills DEFAULT's ShiftTimes with the starting shifts only
+    where it is blank** (and seeds them on a new list).
+- **Jobs at once is per work center, on the same list** (Tim, 2026-11-19)
+  — `JobsAtOnce`, a number 1–50, blank = the DEFAULT row's; own row →
+  DEFAULT → **1** (`jobsAtOnceRuleFor`, the slowest queue, so at risk errs
+  towards flagging). A machine shop work center is one machine, one job at a
+  time; Digital QC is one work center with 8–10 benches and 5–6 technicians,
+  each on their own job. **A whole order is one person** (Tim) — a job is
+  never split — so this never makes a job faster; it decides how fast the
+  QUEUE in front of it clears. It is the newest of the three tiered optional
+  columns (a 400 drops it first), the script adds it and fills DEFAULT's = 1
+  only where blank, and it is left out of a write while missing. Since
+  2026-12-01 SAP's people count sits between the own row and the DEFAULT
+  (below).
+- **SAP's shift per work center** (Tim, 2026-12-01) — Fabric
+  `shopfloor.wc_capacity`, GraphQL `wc_capacities` (proven live that day:
+  100 rows, 59 LABOR, one read ~2.5 s), from SAP's work center capacity
+  header (CR02). `listWorkCenterCapacity` → `sapCapacityByWorkCenter`
+  (lib/shopFloorShifts), re-read every 6 h like the calendar. Rules:
+  - **LABOR rows only** (`IS_LABOR_CAPACITY = 1`; machine rows ignored).
+    `SHIFT_START_MIN` / `SHIFT_END_MIN` are minutes after midnight of the
+    start day, end > start; an end past 1440 is overnight (07:00–03:30 =
+    420–1650) and is wrapped into a `ShiftTime`. Never the `SHIFT_START` /
+    `SHIFT_FINISH` time columns (midnight reads 00:00).
+  - **Unusable = no shift**: `HAS_SHIFT_TIMES = 0`, nonsense bounds, or
+    under `MIN_SAP_WORK_MINUTES` (60) of work a day (live: 43230006 is
+    06:00–07:00, 10 min). `unusableShift` says SAP HAD times, so the
+    settings screen says "Under an hour's work — not used", not "No shift".
+  - **Order (`workCenterHoursFor`): own row's shifts a day → SAP's shift →
+    DEFAULT row → 1.** A blank own row now follows SAP, not the DEFAULT. Live,
+    46 of 59 labor rows have times; ALTGIR, COILS, COILHARN, FADG/FADI/FAOEM,
+    MACHSHOP, PCB, PCBOTHER, QCDIG, RA-DI, REWORK and 47320002 have none and
+    use the DEFAULT.
+  - **Breaks pro rata**: `workingMinutesBetween`'s `workRatio` =
+    `WORK_MIN_PER_DAY` ÷ window minutes, applied to the unioned total.
+    Utilization % is NOT applied, and **people are NOT multiplied in** — one
+    job is one person (the contract says the same).
+  - **People → jobs at once**: `jobsAtOnceRuleFor(settings, wc, capacity)` =
+    own row → SAP `NUM_CAPACITIES` (1–50; ALTGIR's 94 is ignored) →
+    DEFAULT → 1. Used only for how fast the queue ahead clears.
+  - **SAP that can't be read** falls back to the plant shift times and the
+    screens say so (`useAtRiskContext`'s `problem`); the at-risk context
+    waits for the read otherwise, so flags don't flip a second later.
+  - The hover names the hours (`AtRisk.hoursText`: "SAP shift 6:00 AM – 3:30
+    PM, 50 min breaks" or "2 shifts a day").
+  - Settings: the work center table's Shifts / Jobs at once columns say
+    "(SAP)" / "(default)"; the editor's "not set" option names what it
+    follows; **Shift hours from SAP** (`SapShiftHoursSection`) lists every
+    work center's SAP shift, breaks, working time, people and what at risk
+    uses, sortable, behind a `<details>`. Read-only — change SAP's hours in
+    SAP.
+  - Only ONE shift is mirrored: SAP's 2- and 3-shift sequences aren't. A
+    two-shift work center needs its shifts a day set in ARC.
+  - Demo: invented capacity in `MOCK_SHOP_FLOOR_CAPACITY` — SMT 06:00–15:30
+    (so the demo's at-risk hover reads the SAP shift), FINAL ASSEMBLY overnight,
+    TEST no times, HAND ASSEMBLY the odd 1-hour one.
+
+#### At risk (built 2026-11-19)
+
+`lib/shopFloorRisk.ts` (pure), `hooks/useShopFloorRisk.ts`, and an optional
+last argument on `jobTiming` / `countOps` / `summarizeWorkCenters` /
+`jobsNeedingAttention` / `buildKioskBoard` / `timingPill`. Without the context
+those behave exactly as before — at risk is only ever shown where a screen has
+the calendar, the settings and whole orders.
+
+- **The rule**: a QUEUED job, not late, whose WAIT at its work center plus
+  its order's work from this op on (`orderWorkLeft`) is MORE than the working
+  minutes on THIS op's work center from now to the end of the order's due
+  date. Exactly enough is not at risk.
+- **The wait** (`queueWaits`, Tim, 2026-11-19): the work center's N places
+  (N = jobs at once) are filled first by the jobs RUNNING there (an open
+  claim) — each with its std time left less the working minutes since the
+  claim started, never below 0 — then the QUEUED jobs in SAP_QUEUE_SEQ order,
+  each taking the place that frees first. A job's wait is when its place
+  frees. Started in SAP, waiting, missing-parts, old and non-work jobs aren't
+  in the queue; a job with no std time takes no time. Queue time at the later
+  work centers isn't counted. So it stays the LEAST a job waits — optimistic,
+  never a false alarm. The `queue` (whole queue + claims) is passed by each
+  screen: the overview its whole schedule, the work center page its own ops,
+  the kiosk its own ops less what was just finished. Without `queue` no wait
+  is counted (the old rule).
+- **Working minutes**: SAP's factory calendar (Fabric `workday_calendars`,
+  `listWorkdayCalendar`, re-read every 6 h) says which days;
+  `workCenterHoursFor` says which hours (own shifts a day → SAP's shift,
+  breaks pro rata → DEFAULT shifts a day). The windows
+  are UNIONED (overlap counts once). An overnight shift belongs to the day it
+  starts, so the scan begins the day before now. A day not in the calendar
+  means it can't be judged (null) — never flagged.
+- **Never flagged** without std time on THIS op, without a due date, past the
+  calendar, or when the calendar can't be read (the screens say so). Settings
+  that can't be read fall back to the built-ins (1 shift, the starting
+  times) — the cautious side.
+- **One flag per job: late, then at risk, then behind** (Claude's call when
+  building it, 2026-11-19 — at risk predicts late; flip it in `jobTiming` if
+  Tim wants behind to win). So the Behind count no longer includes at-risk
+  jobs. `JobTiming.risk` carries the figures; `atRiskDetail` is the chip's
+  hover ("Order needs 10 h of work · about 15 h of work ahead of it here (2
+  jobs, one at a time) · 23 h of working time left before it's due Fri, Nov 20
+  (SAP shift 6:00 AM – 3:30 PM, 50 min breaks)" — the middle part only when
+  something is ahead).
+- **Wall-clock minutes, memoised.** The loop works in plant day index × 1440 +
+  minutes, with ONE time-zone conversion for `now`; `have` is memoised per due
+  date and shifts a day, so the overview's thousands of ops cost a few hundred
+  loops. A DST night is an hour off on an overnight shift; accepted.
+- **Where `need` comes from**: the overview and work center page use the
+  whole-table schedule (as Order work left does). The KIOSK reads only its own
+  orders' ops — `listShopFloorOrderOps`, `ORDER_NO` `in` filter, 100 a request
+  (Fabric's limit), sent together, lean columns; ~5 s cold for 3 orders live.
+- **Looks**: red OUTLINE with a hollow dot (`TimingChip`), a tile and a column
+  between Late and Behind; on the kiosk a red-outlined pill, a red "AT RISK"
+  pill on the yellow Next up card, and a legend entry (the legend is one line,
+  20px, `nowrap` — nine items only just fit 1920).
+- **Demo**: SMT 1009100107 has 500 pcs × 3 min = 25 h due ~30 h from now on
+  a one-shift line — always at risk. The mock calendar is Mon–Fri, no holidays.
+  TEST & INSPECTION (90300001) runs 5 jobs at once in the demo settings.
+
+**Every polling query a kiosk depends on sets `refetchIntervalInBackground:
+true`.** React Query stops a `refetchInterval` while the tab is hidden, and the
+board then sat on the old SAP schedule until somebody reloaded the page
+(Tim, 2026-11-12). The status query also refetches on focus.
+`useShopFloor.refresh.test.tsx` pins both, and failed before the fix.
+
+**Permissions**: the plan's "lists editable only by ARC's service identity"
+doesn't fit ARC — it writes as each signed-in person, so operators (or the
+kiosk account) need Contribute on the list, and anyone with that can edit a
+claim in SharePoint. A tamper-proof claim needs a backend.
+**Accepted for now (Tim, 2026-11-13):** the SFB lists aren't linked from the
+PMO site's pages, and the claims only drive the boards. That is obscurity, not
+a permission (Site contents and the list URL still reach them), so revisit —
+narrower Edit, versioning, kiosk lockdown, or a backend that alone writes —
+if claim data ever feeds labor time, SAP confirmations or pay.
+
+- Check it by eye at the real size: `SHOT_WIDTH=1920 SHOT_HEIGHT=1080 node
+  scripts/screenshot-page.mjs … '[data-testid="shop-floor-kiosk"]' out.png`
+  (`SHOT_HEIGHT` was added for this).
+
+#### Areas — what a supervisor sees (SFB Areas)
+
+Tim, 2026-11-13: "think like a supervisor in an area". Fabric's
+`work_centers` has a code and a name only, so the grouping lives in ARC.
+Rules in `lib/shopFloorAreas.ts`, list in `api/shopFloorAreas.ts`, hooks in
+`hooks/useShopFloorAreas.ts`. Tim's decisions:
+
+- **SFB Areas** (PMO, `VITE_SP_SFB_AREAS_LIST_ID`, **no default** — unset =
+  no areas, everyone sees the whole plant, only ARC admins release), made by
+  `create-shop-floor-lists.ps1` (write/read-back check; no seed). Title = the
+  area, `WorkCenters` (plain text, one code per line), `Supervisors` ("Name
+  <email>" lines, `lib/peopleLines.ts` — picked from the directory, matched by
+  address with `matchesAnyEmail`, so no per-site lookupId), `SortOrder`. It
+  HAS a delete: nothing points at an area. Everyone Read, ARC admins Edit.
+- **A work center may be in SEVERAL areas.** So area totals overlap: the
+  plant (or selection) total is always `addCounts` over the work centers
+  once, never the sum of the areas, and the overview says so on All.
+- **ARC admins manage areas** (`useRequireArcAdmin` in each mutationFn); a
+  supervisor can't change their own.
+- **The overview opens on the supervisor's areas** (`parseAreaSelection`):
+  one area of your own IS that area (so the picker shows it), several is "My
+  areas", none is All. `?area=` = `mine` / `all` / `unassigned` / an area id;
+  an unknown id falls back rather than showing nothing. It waits for the
+  areas list before picking a default (`areasLoading`), so it never flashes
+  the whole plant first.
+- **With an area picked, "Late and behind"** (`jobsNeedingAttention`) lists
+  every queued late/behind job across its work centers — late first, most
+  days first — from the overview's LEAN schedule (no extra read). Not on All,
+  where it would be the whole plant. Cards on a phone.
+- **All shows an Areas table** (each area's totals, click to narrow) and an
+  Area column on the work centers. "Work centers in no area" is offered when
+  any are unassigned, so nothing is lost.
+- **A supervisor may RELEASE a job on a work center in their areas**
+  (`canReleaseClaim`); ARC admins any. `useReleaseSfbClaim` asks inside its
+  mutationFn: the Admins list awaited, else the areas list awaited
+  (`useResolveSupervisedAreas` — a list it can't read supervises nothing).
+  `ReleaseNotAllowedError` otherwise. Verified by breaking the rule.
+- **The header and the Dashboard DON'T read SFB Areas** — they keep
+  `useShopFloorAccess` (ARC admin / live), so ARC doesn't read a PMO list on
+  every page for everyone (a 403 there would also feed the access learner).
+  Cost: during the pilot a supervisor who isn't an admin has no menu entry or
+  card and opens the page by its address; the page's own gate
+  (`useShopFloorPageAccess`) lets them in. Goes away at go-live.
+- Demo: Electronics (SMT, wave, test) is the demo user's; Assembly (final
+  assembly, test, hand assembly) is Pat Example's — test is in both. Tests
+  call `__resetSfbAreasMock()`. Because the demo user supervises an area, a
+  mock-mode overview test opens on Electronics; use `?area=all` for the plant.
+- **Considered, not built**: SAP's own `PROD_SUPERVISOR` on each operation
+  (the order's production supervisor, FEVOR) — already in the detail read.
+  It groups by ORDER, not work center, so it answers a different question;
+  worth a look if planners keep it accurate.
+
 ### Manufacturing Change Notices (Operations, PMO site)
 
 BusinessIT#38 / Feature Request #24 (David Bulkley). MCNs record changes to how
@@ -11448,7 +12067,8 @@ links down the side of the Admins page; built on the shopfloor-management
 branch and brought forward on its own 2026-11-23). `ADMIN_GROUPS` in
 `views/AdminHomeView.tsx` is the list, as DATA. **A new admin screen gets an
 entry there in the same commit**, wherever its route lives: Harness specs,
-Operations "Who's notified" and Fixture Log Roles are inside their
+Operations "Who's notified", shop floor settings and Fixture Log Roles are
+inside their
 departments and still listed. `AdminHomeView.test.tsx` checks every button's
 `to` is a `path=` in `App.tsx` and that nothing the old link list offered
 was dropped. The header's Admin tab goes to `/admin`; the Admins list is
@@ -11457,8 +12077,6 @@ never `/admin/admins` (that was the hub before `/admin` existed); the same
 test reads every `Admin*View.tsx` and fails on a link back to the list. Only
 ARC-admin screens belong there — one gated by another
 role (MCN Settings, Pricing Roles while in preview) would open to "no access".
-**Shop floor settings is NOT on main's list yet** — its route ships with the
-shopfloor-management branch, which adds the button when it merges.
 
 ## Admin → Quick Links
 
@@ -12060,7 +12678,8 @@ looked at. Three things it had to learn:
 - **The theme is `localStorage["aets-theme"]`**, set before the app renders.
   Check light AND dark — native controls and tinted panels differ between them.
 - **`SHOT_HEIGHT=900`** sets the window height (default 1600, which hides a
-  dialog too tall for a laptop screen — the Pull Test form's was, 2026-11-17).
+  dialog too tall for a laptop screen — the Pull Test form's was, 2026-11-17;
+  the shop floor kiosk is a 1920×1080 stage, so use `SHOT_HEIGHT=1080`).
 - **`SHOT_WIDTH=768 node scripts/…`** checks another width — EMULATED through
   the DevTools protocol, because headless Chrome won't open a window narrower
   than ~500px, so phone widths (360, 390) are real. Every run reports when the

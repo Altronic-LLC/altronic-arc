@@ -20,6 +20,24 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.242.0",
+    date: "2026-12-01",
+    changes: [
+      "New under Operations: Shop Floor Management — every work center's open operations from SAP, plant-wide and per work center, in plant time, with when SAP's schedule was last loaded (amber if over an hour old)",
+      "Every job shows where it stands: Running, in the queue, Late (its order is past due, red), Behind (past its scheduled start, amber), At risk, Started in SAP, Missing parts, or Waiting on an earlier step",
+      "At risk marks a queued job whose order has more standard work left — plus the jobs ahead of it — than its work center has working time before the order is due, from SAP's factory calendar and each work center's own shift in SAP, breaks taken off; hover the chip for the figures",
+      "Each work center shows its next-up job and opens to its whole queue in SAP's order, with each job's standard time left and its whole order's work left (No std time where SAP has none); columns sort and filter",
+      "A full-screen kiosk board for each work center (Open kiosk board): tap a job, scan your badge and press Start or Finish. Two people can't start one job, starting another closes your first, and a finished job leaves the board until SAP confirms it",
+      "The kiosk updates itself when SAP reloads, shows two running jobs with + more for the rest, and turns a job amber once it's run past its work center's limit — closing it and putting it back in the queue where that's allowed",
+      "Areas: ARC admins group work centers into areas with supervisors. A supervisor's screen opens on their areas, with a Late and behind list across them; All work centers shows each area's totals, and the area is in the link",
+      "Shop floor settings (ARC admins): for each work center the automatic close and its limit, shifts a day and jobs at once where SAP's hours and people are wrong; the plant's shift times; the areas; and every open job, which an admin or the area's supervisor can release",
+      "Shop floor settings lists every work center's shift, breaks and people from SAP, and which hours At risk uses for it",
+      "Started in SAP is split into Active in SAP (confirmed in SAP today or on the two working days before) and Idle in SAP (how many days since); idle jobs go to the end of the board",
+      "A Performance tab on each kiosk board: good pieces, first-pass yield and earned hours confirmed in SAP, today and this week, earned hours by day, and the work center's late and at-risk jobs; efficiency and utilization follow once badge time is recorded",
+      "Shop Floor Management is in a pilot with ARC admins and area supervisors; everyone else sees it as coming soon. The kiosk boards work for everyone",
+    ],
+  },
+  {
     version: "0.241.0",
     date: "2026-11-30",
     changes: [
@@ -244,7 +262,6 @@ export const CHANGELOG: ChangelogEntry[] = [
       "Panel Orders: an order's Project Reference is now a link to that project's Panel Project Dashboard",
       "Panel Orders: new Drawing Number field on each order — on the New Panel Order form, the order page and the order list, and searchable. Orders moved from the old Panel Job Dashboard get the drawing number they had there",
       "Panel Orders: orders moved from the old Panel Job Dashboard are linked to their Panel Project Reference where the drawing number names exactly one project",
-
     ],
   },
   {

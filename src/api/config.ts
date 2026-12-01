@@ -937,6 +937,40 @@ export const SP_COATING_SPECS_LIST_ID = import.meta.env.VITE_SP_COATING_SPECS_LI
 export const SP_COATING_CHECKS_LIST_ID = import.meta.env.VITE_SP_COATING_CHECKS_LIST_ID || "";
 
 /**
+ * "SFB Claims" (Altronic_PMO) — the Shop Floor kiosk's operator claims: one
+ * row per job started, the lock held by the UNIQUE OPEN_JOB_KEY / OPEN_BADGE_KEY
+ * columns. Created by scripts/create-shop-floor-lists.ps1. No default: unset
+ * means Start / Finish stay off.
+ */
+export const SP_SFB_CLAIMS_LIST_ID = import.meta.env.VITE_SP_SFB_CLAIMS_LIST_ID || "";
+
+/**
+ * "SFB Work Center Settings" (Altronic_PMO) — when the kiosks close a job left
+ * running: a DEFAULT row plus one row per work center that differs. ARC admins
+ * manage it. No default id: unset means NO automatic close (a rule nobody can
+ * change must not close jobs) — the kiosk only marks long-running jobs amber.
+ */
+export const SP_SFB_SETTINGS_LIST_ID = import.meta.env.VITE_SP_SFB_SETTINGS_LIST_ID || "";
+
+/**
+ * "SFB Areas" (Altronic_PMO) — groups of work centers and the supervisors who
+ * look after them (Tim, 2026-11-13). The overview opens on a supervisor's own
+ * areas, and a supervisor may release a job left running in one. ARC admins
+ * manage it. No default: unset means no areas — everyone sees the whole
+ * plant, and only ARC admins release.
+ */
+export const SP_SFB_AREAS_LIST_ID = import.meta.env.VITE_SP_SFB_AREAS_LIST_ID || "";
+
+/**
+ * Shop Floor Management is IN PILOT until this is "true": the overview and
+ * work center pages open to ARC admins only, everyone else sees "Coming
+ * soon". The KIOSK is never gated — a kiosk PC's account isn't an admin.
+ * Going live is this repo variable and a redeploy (the MCN switch). Mock
+ * mode is always live.
+ */
+export const SHOP_FLOOR_LIVE = USE_MOCK || import.meta.env.VITE_SHOP_FLOOR_LIVE === "true";
+
+/**
  * "Operations Alert Recipients" — who the Operations department's emails go
  * to (an out-of-spec coating check), one row per person per alert. ARC admins
  * manage it at /operations/alert-recipients, no redeploy. Unset = nobody is

@@ -3033,6 +3033,265 @@ const SECTIONS: ManualSection[] = [
     ),
   },
   {
+    id: "shop-floor-management",
+    title: "Shop Floor Management",
+    group: "Operations",
+    keywords: [
+      "shop floor",
+      "work center",
+      "workcenter",
+      "schedule",
+      "sap",
+      "queue",
+      "next up",
+      "running",
+      "late",
+      "missing parts",
+      "waiting",
+      "operation",
+      "production order",
+      "old orders",
+      "kiosk",
+      "board",
+      "badge",
+      "start",
+      "finish",
+      "release",
+      "left running",
+      "settings",
+      "pilot",
+      "area",
+      "areas",
+      "supervisor",
+    ],
+    searchText:
+      "Shop Floor Management shows every work center's open operations from SAP. Reach it from the Shop Floor Management card on the Dashboard or the Departments menu under Operations. It's in a pilot with ARC admins and area supervisors for now; everyone else sees it as coming soon until it goes live, while the kiosk boards work for everyone. The top tiles add up the whole plant: Running, In queue, Late, At risk, Behind, Started in SAP, Missing parts and Waiting. Running means somebody started the job at a work center board. Late means a queued job's order is past its due date, split into 1 to 3 days and 4 or more days late. At risk means a queued job isn't late yet, but its order has more standard work left — this step and every later step, wherever it's done — than its work center has working time before the order's due date: working days come from SAP's factory calendar, hours from the work center's shifts a day and the plant's shift times. The jobs queued ahead of it at its work center, and the ones running there, count too: they clear as many at a time as the work center runs at once, and a job can't start until one of them is done. A job with no standard time, or no due date, is never marked At risk. Hover the At risk chip to see the work needed and the time left. Behind means the job is past its scheduled start but its order isn't due yet. Started in SAP means SAP shows the work as partly confirmed but nobody is on it at a board; scanning in at the board makes it Running. Missing parts means the order has SAP's missing parts status and can't be started. Waiting means an earlier milestone step on the same order isn't confirmed yet. Operations on old orders, scheduled over 90 days ago and never closed, are left out of the counts. The table lists each work center with its counts and its next-up job, the lowest in SAP's queue order, with a red late chip if it's already late. Work centers with nothing open are hidden until you tick the box. Columns sort and filter from their headers. Pick a work center to see its queue: the next-up job at the top, red when late, then every operation in board order, running first, then the queue in SAP's order, then waiting, missing parts and unscheduled. Tick the box to show old orders. All times are plant time. The top right says when SAP's schedule was last loaded; SAP's copy refreshes every 30 minutes, and the line turns amber if the last load is over an hour old. Reading the schedule needs access to SAP data in Fabric; if your account doesn't have it, the screen says so. Each work center has a full-screen kiosk board for a screen on the floor: press Open kiosk board on the work center's page, and use that address as the kiosk browser's start page (it ends in kiosk?wc= and the work center number). Opened with no work center, it lists them to pick from. The board shows the work center's counts, the next-up job (red when it's late, with how many days), the queue behind it with each job's status, and what's running. Two running jobs always show; when more are running, tap the + more button to see them all and tap one to select it. Tap a job to select it, then scan your badge: the board shows your name. Press Start: the job moves to Running with your name and how long it's been going, on every screen within seconds. If somebody started it a moment before you, the board says who. You can have one job running at a time; starting another closes your first one, which goes back to the queue. To finish, tap your running job, scan your badge and press Finish; only the person who started a job can finish it. A finished job leaves the board until SAP confirms it. A job Started in SAP can be scanned in like any other. The board picks up SAP's new schedule by itself every half hour. The badge and the selection clear after a minute untouched, so the next person never acts under your badge. The work center's name sits on its own line under the number. Jobs left running: each work center has a limit, 16 hours unless an ARC admin set another. A running job open past it turns amber on the board, showing how long it's been open and the limit. Where the work center allows it, the boards then close the job and put it back in the queue, which frees the operator's badge; where it doesn't, for work centers with jobs that run longer, the job stays amber until it's finished or released. ARC admins manage this from Settings & open jobs on the Shop Floor Management page: turn the automatic close on or off and set the limit for every work center or one at a time, and see every open job with how long it's been open, with a Release button that puts it back in the queue. Changes reach the boards within five minutes. The same settings say how many shifts a day each work center runs, 1, 2 or 3, for every work center and for each one that differs; it decides how much working time a work center has for At risk. They also say how many jobs each work center runs at once: 1 for a machine, the number of technicians for a bench area like Digital QC. One job is always one person, so this doesn't make a job faster; it sets how quickly the queue in front of a job clears. Shift times are plant-wide (shift 1, 2 and 3, a start and an end each), set with Change shift times; time two shifts overlap counts once. Std time left on a work center's page is the labor time SAP's routing gives for what's left of a job, and Order work left adds the order's later steps wherever they're done; a job whose routing has no labor time says No std time. Areas: an ARC admin groups work centers into areas and names each area's supervisors, on Settings & open jobs; a work center can be in more than one area. A supervisor's Shop Floor Management page opens on their own area, or on My areas if they look after several. The Showing picker at the top switches to another area, to All work centers, or to the work centers in no area, and the choice is in the page's address, so you can bookmark it. The tiles and the work center list then cover just that selection. With an area picked, Late, at risk and behind lists every late, at-risk or behind job across its work centers, most overdue first; tap one to open its work center. All work centers adds a row of totals for each area (a work center in two areas counts in both) and an Area column. Supervisors also see Open jobs, the jobs running in their areas, and can release one left running there; ARC admins can release any. During the pilot, supervisors open the page by its address.",
+    render: () => (
+      <>
+        <P>
+          <strong>Shop Floor Management</strong> shows every work center's open
+          operations from SAP. Reach it from the <strong>Shop Floor Management</strong>{" "}
+          card on the Dashboard or the Departments menu under{" "}
+          <strong>Operations</strong>. It's in a pilot with ARC admins and area
+          supervisors for now: everyone else sees it as coming soon until it goes
+          live. The kiosk boards work for everyone.
+        </P>
+        <H3>The plant at a glance</H3>
+        <UL>
+          <LI>
+            <strong>Running</strong>: somebody started the job at a work center board.
+          </LI>
+          <LI>
+            <strong>Late</strong> (red): a queued job whose <strong>order</strong> is past
+            its due date, split into 1 to 3 days and 4 or more days.
+          </LI>
+          <LI>
+            <strong>At risk</strong> (red outline): the job isn't late yet, but its
+            order has more standard work left — this step and every later step,
+            wherever it's done — than its work center has working time before the
+            order is due. Working days come from SAP's factory calendar. Hours come from
+            the work center's own shifts a day if an admin has set them, else its shift
+            in SAP with breaks taken off, else the default — with time two shifts
+            overlap counted once. The jobs queued ahead of it at its work center, and
+            the ones running there, count too — cleared as many at a time as the work
+            center runs at once. Hover the chip for the work needed, the work ahead and
+            the time left.
+            A job with no standard time or no due date is never marked At risk.
+          </LI>
+          <LI>
+            <strong>Behind</strong> (amber): the job is past its scheduled start, but
+            its order isn't due yet. A job that is both at risk and behind shows At risk.
+          </LI>
+          <LI>
+            <strong>Started in SAP</strong>: SAP shows the work as partly confirmed, but
+            nobody is on it at a board. Scanning in at the board makes it Running. Once
+            ARC has looked up its last confirmation it reads{" "}
+            <strong>Active in SAP</strong> — confirmed today or on the two working days
+            before (some work centers confirm a day or two late) — and is listed after
+            the queue, or <strong>Idle in SAP</strong>, with how many days since, and is
+            listed last. Hover the status on a work center's page for when it was last
+            confirmed.
+          </LI>
+          <LI>
+            <strong>Missing parts</strong>: the order has SAP's missing parts status
+            and can't be started.
+          </LI>
+          <LI>
+            <strong>Waiting</strong>: an earlier milestone step on the same order
+            isn't confirmed yet.
+          </LI>
+          <LI>
+            Operations on <strong>old orders</strong> (scheduled over 90 days ago and
+            never closed) are left out of the counts.
+          </LI>
+        </UL>
+        <P>
+          The table lists each work center with its counts and its{" "}
+          <strong>next-up</strong> job, the lowest in SAP's queue order, with a red
+          chip if it's already late. Work centers with nothing open are hidden until
+          you tick the box. Columns sort and filter from their headers.
+        </P>
+        <H3>One work center</H3>
+        <P>
+          Pick a work center to see its queue: the next-up job at the top (red when
+          late), then every operation in board order: running, the queue in SAP's
+          order, waiting, missing parts and unscheduled. Tick the box to show old
+          orders.
+        </P>
+        <P>
+          <strong>Std time left</strong> is the labor time SAP's routing gives for
+          what's left of the job (quantity left times minutes per piece, without
+          setup). <strong>Order work left</strong> adds the order's later steps,
+          wherever they're done, since all of them have to be finished by the
+          order's due date; it doesn't count time waiting in other queues. A job
+          whose routing has no labor time says <strong>No std time</strong>: how
+          long it takes is unknown, not nothing. The kiosk's Next up shows the
+          job's own time.
+        </P>
+        <H3>How current it is</H3>
+        <P>
+          All times are plant time. The top right says when SAP's schedule was last
+          loaded. SAP's copy refreshes every 30 minutes, and the line turns amber if
+          the last load is over an hour old. Reading the schedule needs access to SAP
+          data in Fabric; if your account doesn't have it, the screen says so.
+        </P>
+        <H3>The kiosk board</H3>
+        <UL>
+          <LI>
+            Each work center has a full-screen board for a screen on the floor. Press{" "}
+            <strong>Open kiosk board</strong> on the work center's page and use that
+            address as the kiosk browser's start page. Opened with no work center, it
+            lists them to pick from.
+          </LI>
+          <LI>
+            It shows the counts, the <strong>next-up</strong> job (red when its order is
+            late, with how many days), the queue behind it with Late, At risk and Behind marked,
+            the jobs Started in SAP, and what's running. Two running
+            jobs always show; when more are running, tap <strong>+ more running</strong>{" "}
+            to see them all, and tap one to select it.
+          </LI>
+          <LI>
+            Tap a job, scan your badge (the board shows your name) and press{" "}
+            <strong>Start</strong>. The job moves to Running with your name and how
+            long it's been going, on every screen within seconds. If somebody started it
+            a moment before you, the board says who.
+          </LI>
+          <LI>
+            You can have <strong>one job</strong> running at a time: starting another
+            closes your first one, which goes back to the queue.
+          </LI>
+          <LI>
+            To finish, tap your running job, scan your badge and press{" "}
+            <strong>Finish</strong>. Only the person who started a job can finish it. A
+            finished job leaves the board until SAP confirms it. A job{" "}
+            <strong>Started in SAP</strong> can be scanned in like any other.
+          </LI>
+          <LI>
+            The board picks up SAP's new schedule by itself every half hour; nobody
+            needs to refresh it.
+          </LI>
+          <LI>
+            The badge and the selection clear after a minute untouched, so the next
+            person never acts under your badge.
+          </LI>
+          <LI>
+            <strong>Performance</strong> (bottom right, beside Schedule) shows what SAP's
+            confirmations say the work center turned out: good pieces, first-pass yield
+            (good ÷ good + scrap) and earned hours (good pieces × their standard time),
+            today and since Monday, and earned hours for each of the last working days.
+            Today counts what's confirmed in SAP so far, and work confirmed late shows on
+            the day it's posted. Where the jobs have no standard time in SAP, earned hours
+            say they can't be counted. It also lists the late and at-risk jobs in this
+            work center's queue. Figures are for the work center only, never for a
+            person.
+          </LI>
+          <LI>
+            Efficiency, utilization, job performance, on-time operations and who's
+            clocked in need time on the job from badge scans, which the boards don't
+            record yet; Performance says so rather than guess. After a minute untouched
+            the board goes back to Schedule.
+          </LI>
+        </UL>
+        <H3>Jobs left running</H3>
+        <UL>
+          <LI>
+            Each work center has a limit: 16 hours unless an ARC admin set another. A
+            running job open past it turns <strong>amber</strong> on the board, showing
+            how long it's been open and the limit.
+          </LI>
+          <LI>
+            Where the work center allows it, the boards then close the job and put it
+            back in the queue, which frees the operator's badge. Where it doesn't (for
+            work centers whose jobs run longer), the job stays amber until it's
+            finished or released.
+          </LI>
+          <LI>
+            ARC admins manage this from <strong>Settings &amp; open jobs</strong> on the
+            Shop Floor Management page: turn the automatic close on or off and set the
+            limit for every work center or one at a time, and see every open job with
+            how long it's been open. <strong>Release</strong> puts a job back in the
+            queue and frees the operator's badge. Changes reach the boards within five
+            minutes.
+          </LI>
+          <LI>
+            The same settings say how many <strong>shifts a day</strong> each work
+            center runs: 1, 2 or 3, at the plant's shift times. With SAP's factory
+            calendar it gives the working time left before an order is due, which the
+            boards use to flag jobs at risk. A work center that isn't set here uses its
+            shift in SAP (with its breaks taken off), and the default only where SAP has
+            none; set one here only where SAP's hours are wrong.
+          </LI>
+          <LI>
+            <strong>Shift hours from SAP</strong> on the settings page lists every work
+            center's shift, breaks and people from its capacity in SAP, and which hours
+            At risk uses for it. SAP's number of people is also used as{" "}
+            <strong>jobs at once</strong> where that isn't set here. A shift in SAP giving
+            under an hour's work a day isn't used. SAP's hours are changed in SAP.
+          </LI>
+          <LI>
+            <strong>Shift times</strong> are plant-wide: shift 1, 2 and 3, each a start
+            and an end time. A work center running 2 shifts works shifts 1 and 2, and
+            time two shifts overlap counts once. A shift that ends before it starts
+            runs past midnight. <strong>Change shift times</strong> on the settings
+            page sets them.
+          </LI>
+        </UL>
+        <H3>Areas and supervisors</H3>
+        <UL>
+          <LI>
+            An ARC admin groups work centers into <strong>areas</strong> and names each
+            area's supervisors, under Areas on <strong>Settings &amp; open jobs</strong>.
+            A work center can be in more than one area.
+          </LI>
+          <LI>
+            A supervisor's Shop Floor Management page opens on their own area, or on{" "}
+            <strong>My areas</strong> if they look after several. The{" "}
+            <strong>Showing</strong> picker at the top switches to another area, to{" "}
+            <strong>All work centers</strong>, or to the work centers in no area. The
+            choice is in the page's address, so you can bookmark it. The tiles and the
+            work center list cover just that selection.
+          </LI>
+          <LI>
+            With an area picked, <strong>Late and behind</strong> lists every late or
+            behind job across its work centers, most overdue first. Tap one to open its
+            work center.
+          </LI>
+          <LI>
+            <strong>All work centers</strong> adds a row of totals for each area (a work
+            center in two areas counts in both) and an Area column. Pick an area to
+            narrow to it.
+          </LI>
+          <LI>
+            Supervisors also see <strong>Open jobs</strong>: the jobs running in their
+            areas, and a <strong>Release</strong> button for one left running there. ARC
+            admins can release any job. During the pilot, supervisors open Shop Floor
+            Management by its address.
+          </LI>
+        </UL>
+      </>
+    ),
+  },
+  {
     id: "conformal-coating-checks",
     title: "Conformal Coating Checks",
     group: "Operations",
