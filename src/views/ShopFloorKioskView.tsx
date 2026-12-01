@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { describeShopFloorFailure } from "@/api/shopFloor";
 import { SFB_CLAIMS_AVAILABLE, SfbClaimTakenError } from "@/api/shopFloorClaims";
@@ -139,6 +139,38 @@ function KioskPicker() {
 // The board
 // ---------------------------------------------------------------------------
 
+/**
+ * The queue list's scroll: how many rows sit below the fold (for the "N more
+ * below" hint and the fade — there's no scroll bar), whether it's scrolled
+ * down (the idle reset then puts it back), and a way back to the top.
+ * Rows are counted by their own boxes, so a half-shown last row counts.
+ */
+function useQueueScroll() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [hiddenBelow, setHiddenBelow] = useState(0);
+  const [scrolled, setScrolled] = useState(false);
+  const measure = useCallback(() => {
+    const el = ref.current;
+    if (!el) {
+      setHiddenBelow(0);
+      setScrolled(false);
+      return;
+    }
+    const fold = el.scrollTop + el.clientHeight;
+    let below = 0;
+    for (const child of Array.from(el.children) as HTMLElement[]) {
+      if (child.offsetTop + child.offsetHeight > fold + 1) below++;
+    }
+    setHiddenBelow(below);
+    setScrolled(el.scrollTop > 0);
+  }, []);
+  const toTop = useCallback(() => {
+    if (ref.current) ref.current.scrollTop = 0;
+    measure();
+  }, [measure]);
+  return { ref, hiddenBelow, scrolled, measure, toTop };
+}
+
 /** Scale the 1920×1080 stage to fit the window, centred. */
 function useStageScale(): number {
   const read = () => Math.min(window.innerWidth / STAGE_W, window.innerHeight / STAGE_H);
@@ -151,8 +183,6 @@ function useStageScale(): number {
   return k;
 }
 
-/** Queue rows that fit under Next up; past this the last row says how many more. */
-const MAX_ROWS = 5;
 /** Running cards always shown when there are that many; the rest open from "+ N more". */
 const MAX_RUNNING = 2;
 
@@ -218,6 +248,7 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
   const [messageOk, setMessageOk] = useState(false);
   const [runningListOpen, setRunningListOpen] = useState(false);
   const [view, setView] = useState<KioskView>("schedule");
+  const list = useQueueScroll();
   const badgeRef = useRef<HTMLInputElement>(null);
   const employee = useShopFloorEmployee(badgeNumber);
 
@@ -267,16 +298,20 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
 
   // Anything untouched for a minute is cleared — the next person must never
   // act under the previous badge (handoff open item 2).
+  // The list scrolled down counts as untouched work too: it goes back to the top.
   useEffect(() => {
-    if (!badgeText && !badgeNumber && !selectedKey && !message && !runningListOpen && view === "schedule") return;
+    if (!badgeText && !badgeNumber && !selectedKey && !message && !runningListOpen && view === "schedule" && !list.scrolled) {
+      return;
+    }
     const t = setTimeout(() => {
       setRunningListOpen(false);
       setSelectedKey(null);
       setView("schedule");
+      list.toTop();
       clearAll();
     }, KIOSK_IDLE_RESET_MS);
     return () => clearTimeout(t);
-  }, [badgeText, badgeNumber, selectedKey, message, runningListOpen, view]);
+  }, [badgeText, badgeNumber, selectedKey, message, runningListOpen, view, list.scrolled, list.toTop]);
 
   function select(op: { key: string }) {
     setSelectedKey(op.key);
@@ -351,10 +386,10 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
     ...board.other,
     ...board.sapIdle,
   ];
-  const shownRows = rows.length > MAX_ROWS ? rows.slice(0, MAX_ROWS - 1) : rows;
-  const moreRows = rows.length - shownRows.length;
-  const moreText = moreRowsText(rows.slice(shownRows.length));
   const { shown: shownRunning, more: moreRunning } = visibleRunning(board.running, selectedKey, MAX_RUNNING);
+  // What's below the fold changes with the rows (a new SAP load, a Start).
+  const measureList = list.measure;
+  useLayoutEffect(() => measureList(), [measureList, rows.length, view, opsQ.isPending]);
 
   return (
     <div
@@ -499,9 +534,47 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
                   ) : (
                     <Notice>No jobs waiting at this work center</Notice>
                   )}
-                  {rows.length > 0 && <div style={label}>THEN</div>}
-                  <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                    {shownRows.map((op, i) => (
+                  {rows.length > 0 && (
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 16 }}>
+                      <span style={label}>THEN</span>
+                      {list.hiddenBelow > 0 ? (
+                        <span style={{ ...label, color: C.text2 }}>
+                          {list.hiddenBelow.toLocaleString()} MORE BELOW · SWIPE UP
+                        </span>
+                      ) : (
+                        list.scrolled && (
+                          <button
+                            type="button"
+                            onClick={list.toTop}
+                            style={{ ...label, color: C.text2, background: "transparent", border: "none", padding: 0, cursor: "pointer", fontFamily: FONT }}
+                          >
+                            ▲ BACK TO TOP
+                          </button>
+                        )
+                      )}
+                    </div>
+                  )}
+                  {/* EVERY job, touch-scrolled with no scroll bar (Tim, 2026-12-01):
+                      very late jobs that need cleaning up in SAP sit at the top,
+                      and the newer jobs behind them must still be reachable. */}
+                  <div style={{ position: "relative", flex: 1, minHeight: 0 }}>
+                    <div
+                      ref={list.ref}
+                      onScroll={list.measure}
+                      data-testid="kiosk-queue-list"
+                      className="scroll-hidden"
+                      style={{
+                        position: "relative",
+                        height: "100%",
+                        overflowY: "auto",
+                        overscrollBehavior: "contain",
+                        touchAction: "pan-y",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 10,
+                      }}
+                    >
+                    {rows.map((op, i) => (
                       <QueueRow
                         key={op.key}
                         op={op}
@@ -513,23 +586,21 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
                         onSelect={select}
                       />
                     ))}
-                    {moreRows > 0 && (
+                    </div>
+                    {/* A fade over the last row says there's more, with no scroll bar. */}
+                    {list.hiddenBelow > 0 && (
                       <div
+                        aria-hidden
                         style={{
-                          height: 76,
-                          boxSizing: "border-box",
-                          display: "flex",
-                          alignItems: "center",
-                          padding: "0 24px",
-                          borderRadius: 14,
-                          border: `1px dashed ${C.lineStrong}`,
-                          fontSize: 24,
-                          fontWeight: 600,
-                          color: C.muted,
+                          position: "absolute",
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          height: 56,
+                          pointerEvents: "none",
+                          background: `linear-gradient(to bottom, transparent, ${C.bg})`,
                         }}
-                      >
-                        + {moreRows.toLocaleString()} more: {moreText}
-                      </div>
+                      />
                     )}
                   </div>
                 </>
@@ -752,29 +823,6 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
 // ---------------------------------------------------------------------------
 // Pieces
 // ---------------------------------------------------------------------------
-
-/** What the rows that didn't fit are: "3 queued, 1 waiting, 2 missing parts". */
-export function moreRowsText(ops: ShopFloorOp[]): string {
-  const n = { queued: 0, sapStarted: 0, sapIdle: 0, waiting: 0, missing: 0, other: 0 };
-  for (const o of ops) {
-    if (o.missingParts) n.missing++;
-    else if (o.waitingOnPrevOp) n.waiting++;
-    else if (o.partiallyConfirmed && o.sapActivity === "idle") n.sapIdle++;
-    else if (o.partiallyConfirmed) n.sapStarted++;
-    else if (o.queueSeq === null) n.other++;
-    else n.queued++;
-  }
-  return [
-    n.queued && `${n.queued} queued`,
-    n.sapStarted && `${n.sapStarted} started in SAP`,
-    n.waiting && `${n.waiting} waiting`,
-    n.missing && `${n.missing} missing parts`,
-    n.other && `${n.other} not scheduled`,
-    n.sapIdle && `${n.sapIdle} idle in SAP`,
-  ]
-    .filter(Boolean)
-    .join(", ");
-}
 
 type KioskView = "schedule" | "performance";
 
@@ -1010,6 +1058,8 @@ function QueueRow({
         alignItems: "center",
         gap: 16,
         height: 76,
+        // Inside the scrolling list: a row keeps its height and the list scrolls.
+        flexShrink: 0,
         boxSizing: "border-box",
         padding: "0 24px",
         borderRadius: 14,

@@ -20,6 +20,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.242.1",
+    date: "2026-12-01",
+    changes: [
+      "On a work center's kiosk board, the job list below Next up scrolls by touch, with no scroll bar, so jobs behind very late ones can be reached and started; it says how many more are below, offers Back to top, and returns to the top after a minute untouched",
+    ],
+  },
+  {
     version: "0.242.0",
     date: "2026-12-01",
     changes: [

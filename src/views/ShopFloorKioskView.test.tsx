@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "@/test/render";
-import { KIOSK_IDLE_RESET_MS, moreRowsText, ShopFloorKioskView } from "./ShopFloorKioskView";
+import { KIOSK_IDLE_RESET_MS, ShopFloorKioskView } from "./ShopFloorKioskView";
 import { __resetSfbClaimsMock, listOpenSfbClaims } from "@/api/shopFloorClaims";
 import { __resetSfbSettingsMock } from "@/api/shopFloorSettings";
 
@@ -81,7 +81,10 @@ describe("ShopFloorKioskView", () => {
     expect(screen.getAllByText("Behind")).toHaveLength(2); // and the legend
     expect(await screen.findByText("Active in SAP")).toBeInTheDocument();
     expect(screen.getAllByText("Started in SAP")).toHaveLength(1); // the legend
-    expect(screen.getByText(/\+ 3 more: 1 waiting, 1 missing parts, 1 idle in SAP/)).toBeInTheDocument();
+    // Every job is in the list — it scrolls; nothing is summed up behind a "+ N more".
+    const list = screen.getByTestId("kiosk-queue-list");
+    expect(within(list).getAllByRole("button")).toHaveLength(7);
+    expect(within(list).getByText(/Idle in SAP/)).toBeInTheDocument();
   });
 
   it("marks a job At risk when its order has more work left than the time before it's due", async () => {
@@ -272,8 +275,39 @@ describe("ShopFloorKioskView — Performance tab", () => {
     expect(screen.getByRole("button", { name: "SCHEDULE" })).toHaveAttribute("aria-pressed", "true");
   });
 });
-describe("moreRowsText", () => {
-  it("is empty for nothing", () => {
-    expect(moreRowsText([])).toBe("");
+describe("ShopFloorKioskView — the queue list scrolls", () => {
+  it("lists every job in a list that scrolls by touch, with no scroll bar", async () => {
+    board();
+    const list = await screen.findByTestId("kiosk-queue-list");
+    await waitFor(() => expect(within(list).getAllByRole("button").length).toBeGreaterThan(5));
+    expect(list).toHaveClass("scroll-hidden");
+    expect(list).toHaveStyle({ overflowY: "auto" });
+  });
+
+  it("says how many are below the fold, and goes back to the top after a minute untouched", async () => {
+    board();
+    const list = await screen.findByTestId("kiosk-queue-list");
+    await waitFor(() => expect(within(list).getAllByRole("button").length).toBeGreaterThan(5));
+    // jsdom has no layout: give the list a 300 px window over rows 86 px apart.
+    Object.defineProperty(list, "clientHeight", { configurable: true, value: 300 });
+    Array.from(list.children).forEach((row, i) => {
+      Object.defineProperty(row, "offsetTop", { configurable: true, value: i * 86 });
+      Object.defineProperty(row, "offsetHeight", { configurable: true, value: 76 });
+    });
+    const rows = list.children.length;
+    fireEvent.scroll(list);
+    // Rows 0–2 fit in 300 px (the fourth ends at 334): the rest are below.
+    expect(screen.getByText(`${rows - 3} MORE BELOW · SWIPE UP`)).toBeInTheDocument();
+
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(new Date("2026-11-10T19:47:00Z"));
+    list.scrollTop = 600; // scrolled to the bottom
+    fireEvent.scroll(list);
+    expect(screen.queryByText(/MORE BELOW/)).toBeNull();
+    expect(screen.getByRole("button", { name: "▲ BACK TO TOP" })).toBeInTheDocument();
+
+    await act(() => vi.advanceTimersByTimeAsync(KIOSK_IDLE_RESET_MS + 100));
+    expect(list.scrollTop).toBe(0);
+    expect(screen.queryByRole("button", { name: "▲ BACK TO TOP" })).toBeNull();
   });
 });

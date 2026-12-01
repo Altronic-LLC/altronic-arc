@@ -9607,9 +9607,19 @@ Six things that are load-bearing:
   settles the handoff's "how does Manrope reach the kiosk PCs". The global h1
   rule sets ARC's display font, so the board's h1 sets `fontFamily` itself.
   The wordmark is the official `brand/Wordmark`.
-- **Room for 5 rows, or 4 + a summary row** ("+ 6 more: 3 queued, 1 started
-  in SAP, 1 waiting, 2 missing parts"), in order: the queue, Started in SAP,
-  waiting, missing parts, unscheduled. Late pills are red, Behind ones an
+- **The list below Next up holds EVERY job and scrolls by touch, with no
+  scroll bar** (Tim, 2026-12-01: very late jobs that need cleaning up in SAP
+  sat at the top and hid the newer jobs behind them). It was 5 rows, or 4 + a
+  "+ N more" summary that couldn't be opened. Order: the queue, Started in SAP
+  (active), waiting, missing parts, unscheduled, idle in SAP. `useQueueScroll`
+  in the view: the `.scroll-hidden` class (globals.css) + `overflowY: auto`,
+  `touchAction: pan-y`; rows `flexShrink: 0` (76 px). With no scroll bar the
+  THEN line says "N MORE BELOW · SWIPE UP" (rows counted by their own boxes, so
+  a half-shown one counts) and a fade covers the last row; scrolled down to the
+  end it offers "▲ BACK TO TOP". Scrolled down arms the idle reset, which puts
+  it back at the top. jsdom has no layout, so the test fakes `clientHeight` /
+  `offsetTop`; check by eye at 1920×1080 (the screenshot script's `SHOT_EVAL`
+  can set `scrollTop`). Late pills are red, Behind ones an
   amber OUTLINE (yellow is Next up's colour) and **always 2 running cards** (Tim, 2026-11-12 — a
   work center can have 10 running). Past two, "+ N more running · tap to see
   all" opens a list of every running job, drawn on the stage; picking one
