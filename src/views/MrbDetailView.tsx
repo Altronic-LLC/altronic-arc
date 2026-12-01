@@ -35,6 +35,7 @@ import {
 } from "@/lib/mrbFields";
 import { formatSpDate, fromDateInputValue, toDateInputValue } from "@/lib/spDates";
 import { DetailTopBar } from "@/components/DetailTopBar";
+import { tabLabel } from "@/lib/openItems";
 import { LoadingTasks } from "@/components/LoadingTasks";
 import { AttachmentsSection } from "@/components/AttachmentsSection";
 import {
@@ -42,6 +43,7 @@ import {
   type EditableFieldSpec,
 } from "@/components/FieldEditModal";
 import { MrbArchiveChip, MrbDispositionChip } from "@/components/mrbAtoms";
+import { commentAudience } from "@/lib/people";
 
 // =============================================================================
 // One MRB entry.
@@ -149,7 +151,11 @@ export function MrbDetailView() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-4 sm:px-6 sm:py-6">
-      <DetailTopBar category="MRB" listTo="/supply-chain/mrb" />
+      <DetailTopBar
+        category="MRB"
+        listTo="/supply-chain/mrb"
+        keepOpenLabel={tabLabel(entry.sapNumber || `MRB #${entry.id}`, entry.description)}
+      />
 
       <header className="mb-5 flex flex-wrap items-start gap-3">
         <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-superior-blue/10 text-superior-blue">
@@ -297,14 +303,14 @@ export function MrbDetailView() {
             </span>
           )}
         </div>
-        <CommentComposer
+        <CommentComposer notifies={commentAudience(entry.watchers)}
           draftKey={`mrb:${entryId}`}
           uploadFile={uploadCommentFile}
           onSubmit={handleAddComment}
           mentionablePeople={mentionCandidates}
         />
         <div className="mt-5">
-          <CommentThread
+          <CommentThread notifies={commentAudience(entry.watchers)}
             uploadFile={uploadCommentFile}
             comments={entry.comments}
             currentUserEmail={currentUser.email}

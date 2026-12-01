@@ -41,6 +41,7 @@ describe("AdminHomeView", () => {
       "/harness/pull-tests/specs",
       "/operations/alert-recipients",
       "/operations/plant-map/roles",
+      "/quality/fixtures/roles",
       "/operations/coating-checks/specs",
       "/harness/production-log/part-numbers",
     ]) {
@@ -51,6 +52,17 @@ describe("AdminHomeView", () => {
   it("every button goes to a real route", () => {
     for (const g of ADMIN_GROUPS) {
       for (const t of g.tools) expect(appSource, t.to).toContain(`path="${t.to}"`);
+    }
+  });
+
+  it("every admin screen's Admin link goes back to this page, not to the Admins list", () => {
+    // The screens used to link "Admins →" to /admin/admins, which was the hub
+    // before /admin existed (2026-11-23).
+    const screens = import.meta.glob<string>("./Admin*View.tsx", { query: "?raw", import: "default", eager: true });
+    expect(Object.keys(screens).length).toBeGreaterThan(8);
+    for (const [file, source] of Object.entries(screens)) {
+      expect(source, file).not.toContain('to="/admin/admins"');
+      expect(source, file).not.toContain("Admins →");
     }
   });
 

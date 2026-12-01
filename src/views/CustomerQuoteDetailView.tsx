@@ -42,12 +42,14 @@ import { AttachmentsSection } from "@/components/AttachmentsSection";
 import { CommentComposer } from "@/components/CommentComposer";
 import { CommentThread } from "@/components/CommentThread";
 import { DetailTopBar } from "@/components/DetailTopBar";
+import { tabLabel } from "@/lib/openItems";
 import { LoadingTasks } from "@/components/LoadingTasks";
 import { ListAccessNotice } from "@/components/ListAccessNotice";
 import { PersonMultiField } from "@/components/PersonMultiField";
 import { QuoteLineModal } from "@/components/QuoteLineModal";
 import { ActionButton, PricingCard, PricingManagerGate, PricingPage, ReadField } from "@/components/pricingAtoms";
 import { CustomerQuoteStatusChip } from "./CustomerQuotesView";
+import { commentAudience } from "@/lib/people";
 
 // =============================================================================
 // One customer quote (/sales/pricing/quote/:id). Managers and admins only.
@@ -192,7 +194,7 @@ function Quote({ quote: q }: { quote: CustomerQuote }) {
 
   return (
     <PricingPage wide>
-      <DetailTopBar category="Customer Quotes" listTo="/sales/pricing/quotes" />
+      <DetailTopBar category="Customer Quotes" listTo="/sales/pricing/quotes" keepOpenLabel={tabLabel(q.quoteNumber, q.customer.name)} />
 
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
@@ -450,9 +452,9 @@ function Quote({ quote: q }: { quote: CustomerQuote }) {
 
           <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
             <h2 className="mb-3 font-display text-sm font-semibold uppercase tracking-wider text-fg-muted">Discussion</h2>
-            <CommentComposer draftKey={`customerQuote:${q.id}`} uploadFile={uploadCommentFile} onSubmit={handleAddComment} mentionablePeople={mentionCandidates} />
+            <CommentComposer notifies={commentAudience(q.watchers)} draftKey={`customerQuote:${q.id}`} uploadFile={uploadCommentFile} onSubmit={handleAddComment} mentionablePeople={mentionCandidates} />
             <div className="mt-5">
-              <CommentThread
+              <CommentThread notifies={commentAudience(q.watchers)}
                 uploadFile={uploadCommentFile}
                 comments={q.comments}
                 currentUserEmail={me.email}

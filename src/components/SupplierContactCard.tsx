@@ -1,13 +1,21 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Eye, Trash2 } from "lucide-react";
-import { SUPPLIER_CONTACT_STATUSES, type Comment, type Person, type SupplierContact } from "@/types/task";
+import { ChevronDown, Eye, Star, Trash2 } from "lucide-react";
+import {
+  SUPPLIER_CONTACT_CATEGORIES,
+  SUPPLIER_CONTACT_STATUSES,
+  type Comment,
+  type Person,
+  type SupplierContact,
+} from "@/types/task";
 import {
   useAddSupplierContactComment,
   useDeleteSupplierContact,
   useEditSupplierContactComment,
   useSetSupplierContactWatchers,
+  useSupplierContactCategoryChoices,
   useUpdateSupplierContactFields,
 } from "@/hooks/useSupplierContacts";
+import { withCurrentChoice } from "@/api/columnChoices";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { supplierContactLabel } from "@/lib/supplierContactMapper";
 import { PersonMultiField } from "./PersonMultiField";
@@ -16,12 +24,24 @@ import { CommentComposer } from "./CommentComposer";
 import { CommentThread } from "./CommentThread";
 import { AttachmentsSection } from "./AttachmentsSection";
 import { cn } from "@/lib/cn";
+import { commentAudience } from "@/lib/people";
 
 interface SupplierContactCardProps {
   contact: SupplierContact;
   mentionCandidates: Person[];
   /** Auto-expand (deep link ?contact=<id> from notification emails). */
   defaultExpanded?: boolean;
+  /** This contact is its supplier's Point of Contact (the side panel's). */
+  isPrimary?: boolean;
+  /**
+   * Makes this contact the supplier's Point of Contact, or clears it
+   * (BusinessIT#83). Omitted = no toggle.
+   */
+  onPrimaryChange?: (primary: boolean) => void;
+  /** The point-of-contact write is in flight — the toggle waits for it. */
+  primaryPending?: boolean;
+  /** Who turning the toggle on would replace, for the hint under it. */
+  currentPrimaryLabel?: string | null;
 }
 
 /**
@@ -33,6 +53,10 @@ export function SupplierContactCard({
   contact,
   mentionCandidates,
   defaultExpanded = false,
+  isPrimary = false,
+  onPrimaryChange,
+  primaryPending = false,
+  currentPrimaryLabel = null,
 }: SupplierContactCardProps) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const currentUser = useCurrentUser();
@@ -41,6 +65,7 @@ export function SupplierContactCard({
   const deleteContact = useDeleteSupplierContact();
   const addComment = useAddSupplierContactComment();
   const editComment = useEditSupplierContactComment();
+  const { data: liveCategories = SUPPLIER_CONTACT_CATEGORIES } = useSupplierContactCategoryChoices();
   const cardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -95,6 +120,17 @@ export function SupplierContactCard({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-semibold text-fg">{supplierContactLabel(contact)}</span>
+            {isPrimary && (
+              <span className="inline-flex items-center gap-1 rounded-sm border border-cooper-green/50 bg-cooper-green/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-fg">
+                <Star className="h-3 w-3 fill-cooper-green text-cooper-green" aria-hidden />
+                Primary contact
+              </span>
+            )}
+            {contact.category && (
+              <span className="inline-flex items-center rounded-sm border border-superior-blue/40 bg-superior-blue/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-fg">
+                {contact.category}
+              </span>
+            )}
             {contact.status && (
               <span className="inline-flex items-center rounded-sm border border-border bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-fg-muted">
                 {contact.status}
@@ -122,15 +158,27 @@ export function SupplierContactCard({
                 <InlineText label="Phone" value={contact.phone} onSave={(v) => patch({ phone: v })} />
               </div>
 
-              <label className="flex flex-col gap-1 text-xs">
-                <span className="font-semibold uppercase tracking-wider text-fg-muted">Status</span>
-                <ChoiceSelect
-                  value={contact.status ?? ""}
-                  onChange={(v) => patch({ status: (v || null) as SupplierContact["status"] })}
-                  options={SUPPLIER_CONTACT_STATUSES}
-                  emptyLabel="Not set"
-                />
-              </label>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="flex flex-col gap-1 text-xs">
+                  <span className="font-semibold uppercase tracking-wider text-fg-muted">Category</span>
+                  <ChoiceSelect
+                    value={contact.category ?? ""}
+                    onChange={(v) => patch({ category: v || null })}
+                    options={withCurrentChoice(liveCategories, contact.category)}
+                    emptyLabel="Not set"
+                    ariaLabel="Category"
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-xs">
+                  <span className="font-semibold uppercase tracking-wider text-fg-muted">Status</span>
+                  <ChoiceSelect
+                    value={contact.status ?? ""}
+                    onChange={(v) => patch({ status: (v || null) as SupplierContact["status"] })}
+                    options={SUPPLIER_CONTACT_STATUSES}
+                    emptyLabel="Not set"
+                  />
+                </label>
+              </div>
 
               <TextAreaField
                 label="Contact Notes"
@@ -144,9 +192,9 @@ export function SupplierContactCard({
                 <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-fg-muted">
                   Comments
                 </h4>
-                <CommentComposer onSubmit={handleAddComment} mentionablePeople={mentionCandidates} />
+                <CommentComposer notifies={commentAudience(contact.watchers)} onSubmit={handleAddComment} mentionablePeople={mentionCandidates} />
                 <div className="mt-4">
-                  <CommentThread
+                  <CommentThread notifies={commentAudience(contact.watchers)}
                     comments={contact.comments}
                     currentUserEmail={currentUser.email}
                     currentUserName={currentUser.displayName}
@@ -159,6 +207,15 @@ export function SupplierContactCard({
             </div>
 
             <div className="flex flex-col gap-4">
+              {onPrimaryChange && (
+                <PrimaryContactToggle
+                  on={isPrimary}
+                  pending={primaryPending}
+                  replaces={currentPrimaryLabel}
+                  onChange={onPrimaryChange}
+                />
+              )}
+
               <div>
                 <div className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-fg-muted">
                   <Eye className="h-3.5 w-3.5" /> Watchers
@@ -186,6 +243,60 @@ export function SupplierContactCard({
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * "Primary point of contact" as a switch (BusinessIT#83). It writes the
+ * SUPPLIER's Point of Contact lookup — the value the side panel's picker
+ * sets — so the two can't disagree, and only one contact can be primary.
+ */
+function PrimaryContactToggle({
+  on,
+  pending,
+  replaces,
+  onChange,
+}: {
+  on: boolean;
+  pending: boolean;
+  replaces: string | null;
+  onChange: (next: boolean) => void;
+}) {
+  const hint = on
+    ? "Shown as the supplier's Point of Contact in the side panel."
+    : replaces
+      ? `Turning this on replaces ${replaces} as the supplier's Point of Contact.`
+      : "Turning this on makes this the supplier's Point of Contact.";
+  return (
+    <div>
+      <div className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-fg-muted">
+        <Star className="h-3.5 w-3.5" /> Point of contact
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        disabled={pending}
+        onClick={() => onChange(!on)}
+        className="inline-flex items-center gap-2 text-sm text-fg disabled:cursor-wait disabled:opacity-60"
+      >
+        <span
+          className={cn(
+            "inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors",
+            on ? "bg-cooper-green" : "bg-border",
+          )}
+        >
+          <span
+            className={cn(
+              "h-4 w-4 rounded-full bg-white shadow-xs transition-transform",
+              on && "translate-x-4",
+            )}
+          />
+        </span>
+        Primary point of contact
+      </button>
+      <p className="mt-1 text-[11px] text-fg-muted">{hint}</p>
     </div>
   );
 }

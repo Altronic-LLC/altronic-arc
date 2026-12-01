@@ -346,7 +346,8 @@ export const SP_ALTRONIC_PART_LIST_ID =
 
 /**
  * "Altronic Component List" — the HCO electronic components, ~3,900 rows:
- * 601/611 Through Hole, 701/711/712 Surface Mount, 722 SIL. Same origin and
+ * 601/611 Through Hole, 701/711/712 Surface Mount, 722 Controlled Parts (its
+ * Category is stored "SIL"). Same origin and
  * the same `Title` = Altronic Part # rule as the Part List above.
  */
 export const SP_ALTRONIC_COMPONENT_LIST_ID =
@@ -376,7 +377,7 @@ export const PARTS_ROLES_CONFIGURED = USE_MOCK || !!SP_PARTS_ROLES_LIST_ID;
 
 /**
  * "Component Description Options" — the Description / Type dropdowns a new
- * component is described with, plus the SIL categories offered on the 722
+ * component is described with, plus the control categories offered on the 722/723
  * list (Tim, 2026-09-28/29). Kind (Description | SIL Category), Title = the
  * option, Types = one per line, SortOrder. Created and seeded by
  * `scripts/create-altronic-parts-lists.ps1`; managed at
@@ -1314,6 +1315,18 @@ export const SP_SUPPLIER_ISSUES_LIST_ID =
   import.meta.env.VITE_SP_SUPPLIER_ISSUES_LIST_ID || "8b22d37a-a520-46a1-8935-8537c46e4b54";
 
 /**
+ * "Supplier Cold Call Log" (BusinessIT#79) — suppliers we don't do business
+ * with yet, on the PMO site. Created by scripts/create-supplier-cold-call-list.ps1.
+ * NO default: unset means the screen says it isn't set up yet. It gates nothing,
+ * so setting it locks nobody out.
+ */
+export const SP_SUPPLIER_COLD_CALLS_LIST_ID: string | undefined =
+  import.meta.env.VITE_SP_SUPPLIER_COLD_CALLS_LIST_ID || undefined;
+
+/** The Cold Call Log can be read and written — always in the demo. */
+export const SUPPLIER_COLD_CALLS_CONFIGURED = USE_MOCK || !!SP_SUPPLIER_COLD_CALLS_LIST_ID;
+
+/**
  * "Cost Impact Portal" — Supply Chain's notice that a purchased part's cost
  * has changed, on the **ALTRONICSALESTEAM site** (SITES.salesTeam) — a
  * Supply Chain feature living on a Sales-site list, the same arrangement as
@@ -1437,18 +1450,9 @@ export const SP_CUSTOMER_QUOTES_LIST_ID: string | undefined =
 export const NEW_PRODUCT_PRICING_CONFIGURED = USE_MOCK || !!SP_NP_SUBASSEMBLIES_LIST_ID;
 export const CUSTOMER_QUOTES_CONFIGURED = USE_MOCK || !!SP_CUSTOMER_QUOTES_LIST_ID;
 
-/**
- * Sales Pricing is IN REVIEW until this is "true" (Ray, 2026-10-13: "grant me
- * exclusive access so I can review it"). While it isn't, only the addresses
- * in PRICING_PREVIEW_USERS can see or open the tool — whatever the Pricing
- * Roles list says, ARC admins included. Mock mode ignores it, so the demo
- * works. Going live is one repo variable and a redeploy.
- */
-export const PRICING_LIVE = USE_MOCK || import.meta.env.VITE_PRICING_LIVE === "true";
-
-/** Comma-separated addresses let in while PRICING_LIVE is off. */
-export const PRICING_PREVIEW_USERS: string =
-  import.meta.env.VITE_PRICING_PREVIEW_USERS || "ray.white@altronic-llc.com";
+// Sales Pricing is LIVE (Ray, 2026-11-23): the Pricing Roles list alone
+// decides who gets in. The review switch (VITE_PRICING_LIVE /
+// VITE_PRICING_PREVIEW_USERS) that kept it to one person was removed.
 
 // =============================================================================
 // Manufacturing Change Notices — Operations (BusinessIT#38). Three lists on
@@ -1503,6 +1507,23 @@ export const PLANT_MAP_CONFIGURED =
     !!SP_LAYOUT_COMPONENTS_LIST_ID &&
     !!SP_PLANT_LAYOUTS_LIST_ID &&
     !!SP_PLANT_LAYOUT_FILES_LIST_ID);
+
+// =============================================================================
+// Quality Fixture Log — Quality Control. The "Quality Control Custom Equipment
+// Log (calibration not required)": QFLOG on the PMO site, loaded from the old
+// list, plus Quality Fixture Roles, created by
+// scripts/setup-quality-fixture-log.ps1.
+//
+// Both carry documented defaults (created 2026-11-23). QFLOG gates nothing —
+// reading it is open to everyone signed in. The roles list admits ONLY the
+// people on it, so pointing at it locks nobody out (the Parts Roles
+// reasoning): nobody could change the log in ARC before.
+// =============================================================================
+
+export const SP_QUALITY_FIXTURES_LIST_ID: string =
+  import.meta.env.VITE_SP_QUALITY_FIXTURES_LIST_ID || "4e8c5134-83ee-4600-ab81-286c9161e2f9";
+export const SP_QUALITY_FIXTURE_ROLES_LIST_ID: string | undefined =
+  import.meta.env.VITE_SP_QUALITY_FIXTURE_ROLES_LIST_ID || "619dfcf7-ab4a-4dfc-9095-766be7ab6983";
 
 export const GRAPH_BASE = "https://graph.microsoft.com/v1.0";
 

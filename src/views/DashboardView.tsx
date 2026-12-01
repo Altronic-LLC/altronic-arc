@@ -20,6 +20,7 @@ import {
   Cpu,
   DollarSign,
   FileCheck,
+  Wrench,
   FileDiff,
   FileSpreadsheet,
   FileStack,
@@ -40,6 +41,7 @@ import {
   Megaphone,
   MessageSquare,
   PackageSearch,
+  PhoneCall,
   Receipt,
   Sparkles,
   TestTubes,
@@ -72,6 +74,7 @@ import { useMyPlantMapAccess } from "@/hooks/usePlantMapRoles";
 import { useShopFloorAccess } from "@/hooks/useShopFloorSettings";
 import { MCNS_CONFIGURED, PANEL_BOM_LIVE, PANEL_PLANNING_LIVE, PLANT_MAP_CONFIGURED } from "@/api/config";
 import { latestRevisions } from "@/lib/quoteNumber";
+import { QUOTE_OUTCOME_STATUSES } from "@/types/quote";
 import { QuickLinksRow } from "@/components/QuickLinksRow";
 import { isEcnOnHold } from "@/lib/ecnMapper";
 import { isFaitOpen } from "@/lib/faitFields";
@@ -1200,6 +1203,14 @@ export function DashboardView() {
           to={"/qc-forms"}
           onClick={() => navigate("/qc-forms")}
         />
+        <TypeCard
+          name="Quality Fixture Log"
+          icon={<Wrench className="h-5 w-5" />}
+          tone="cooper-green"
+          description="Every custom QC fixture, tester and gauge (QF numbers) — where it is, what it tests, photos."
+          to={"/quality/fixtures"}
+          onClick={() => navigate("/quality/fixtures")}
+        />
       </DeptSection>
 
       <DeptSection
@@ -1222,6 +1233,18 @@ export function DashboardView() {
           description="The SRM tool — every supplier, their contacts and their open issues in one place."
           to={"/supply-chain/suppliers"}
           onClick={() => navigate("/supply-chain/suppliers")}
+        />
+        {/* Shares cooper-green with Suppliers on purpose — it's part of the
+            SRM tool, and the section's other cards already use the other
+            three tones. Its own card so nobody has to go through Suppliers
+            to reach it (Tim, 2026-11-24). */}
+        <TypeCard
+          name="Cold Call Log"
+          icon={<PhoneCall className="h-5 w-5" />}
+          tone="cooper-green"
+          description="Suppliers we don't do business with yet — somewhere to look when a new source is needed."
+          to={"/supply-chain/cold-call-log"}
+          onClick={() => navigate("/supply-chain/cold-call-log")}
         />
         <TypeCard
           name="Cost Impact Notices"
@@ -1341,11 +1364,9 @@ export function DashboardView() {
           to={"/sales/application-photos"}
           onClick={() => navigate("/sales/application-photos")}
         />
-        {/* Sales Pricing — a real card for whoever has access; everybody else
-            still sees "Coming soon", so the review stays private. */}
+        {/* Pricing — only for someone on the Pricing Roles list (live 2026-11-23). */}
         <SalesPricingCard onOpen={() => navigate("/sales/pricing")} />
         <PlaceholderCard name="Customer Feedback" icon={<MessageSquare className="h-5 w-5" />} />
-        <SalesPricingPlaceholder />
       </DeptSection>
 
       <p className="text-center text-xs text-fg-muted">
@@ -1682,10 +1703,11 @@ function InsourcingQuotesCard({ onOpen }: { onOpen: () => void }) {
 function InsourcingQuotesCardBody({ onOpen }: { onOpen: () => void }) {
   const quotesQ = useQuotes();
   const { data: quotes = [] } = quotesQ;
-  // Open = the LATEST rev of each quote, still Draft or Sent. An R1 that was
+  // Open = the LATEST rev of each quote that has no outcome yet (Won / Lost /
+  // Expired) — Sent, any "Waiting on…" status, or none. An R1 that was
   // superseded by an R2 is history, not work.
   const open = useMemo(
-    () => latestRevisions(quotes).filter((q) => q.status === "Draft" || q.status === "Sent").length,
+    () => latestRevisions(quotes).filter((q) => !QUOTE_OUTCOME_STATUSES.includes(q.status)).length,
     [quotes],
   );
   // ajax-yellow: in Supply Chain, where the card lives for now, green
@@ -1706,8 +1728,7 @@ function InsourcingQuotesCardBody({ onOpen }: { onOpen: () => void }) {
 }
 
 /**
- * Sales Pricing — shown ONLY to someone the preview switch and the Pricing
- * Roles list let in. The requests list is read only once the card renders.
+ * Pricing — shown ONLY to someone the Pricing Roles list lets in. The requests list is read only once the card renders.
  */
 function SalesPricingCard({ onOpen }: { onOpen: () => void }) {
   const { rights } = useMyPricingAccess();
@@ -1810,13 +1831,6 @@ function PlantMapCard({ onOpen }: { onOpen: () => void }) {
       onClick={onOpen}
     />
   );
-}
-
-/** The old "Coming soon" card, for everyone without access — sorted last, like every placeholder. */
-function SalesPricingPlaceholder() {
-  const { rights } = useMyPricingAccess();
-  if (rights.canOpen) return null;
-  return <PlaceholderCard name="Pricing" icon={<Calculator className="h-5 w-5" />} />;
 }
 
 function PlaceholderCard({ name, icon }: { name: string; icon: React.ReactNode }) {

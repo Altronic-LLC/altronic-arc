@@ -12,6 +12,7 @@ import {
   parseSapResponse,
   sapResponseNeedsComment,
   partsRightsFor,
+  replaceDatasheetGate,
   serializePartsRoles,
   suggestCorrectionGate,
   type PartsAccess,
@@ -117,6 +118,11 @@ describe("the gates", () => {
     expect(addPartGate(access(["hco editor"]), "722", true).allowed).toBe(true);
   });
 
+  it("keep 723, 722's linked Controlled Parts list, to HCO editors too", () => {
+    expect(addPartGate(access(["editor"]), "723", true).allowed).toBe(false);
+    expect(addPartGate(access(["hco editor"]), "723", true).allowed).toBe(true);
+  });
+
   it("keep editing, on both lists, to parts editors and up — adding isn't editing", () => {
     expect(editPartGate(access(["editor"]), true).allowed).toBe(false);
     expect(editPartGate(access(["editor"]), false).allowed).toBe(false);
@@ -220,6 +226,23 @@ describe("addDatasheetGate — a missing datasheet from the part page", () => {
 
   it("waits, rather than refusing, while the roles load", () => {
     expect(addDatasheetGate(access([], { resolving: true }), "604", false)).toMatchObject({ allowed: false, resolving: true });
+  });
+});
+
+describe("replaceDatasheetGate — writing over a datasheet that is there", () => {
+  it("is the SAP admin's alone", () => {
+    expect(replaceDatasheetGate(access(["sap admin"])).allowed).toBe(true);
+    for (const role of ["editor", "hco editor", "reviewing engineer"] as const) {
+      expect(replaceDatasheetGate(access([role]))).toMatchObject({
+        allowed: false,
+        hint: expect.stringMatching(/Only the SAP admin can replace a datasheet/),
+      });
+    }
+  });
+
+  it("waits while the roles load, and refuses when they couldn't be read", () => {
+    expect(replaceDatasheetGate(access(["sap admin"], { resolving: true }))).toMatchObject({ allowed: false, resolving: true });
+    expect(replaceDatasheetGate(access(["sap admin"], { failed: true })).allowed).toBe(false);
   });
 });
 

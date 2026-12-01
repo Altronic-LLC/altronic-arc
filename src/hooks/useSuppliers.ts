@@ -4,6 +4,7 @@ import {
   clearSupplierLogo,
   createSupplier,
   editSupplierComment,
+  listSupplierCoreCompetencyChoices,
   listSuppliers,
   setSupplierWatchers,
   updateSupplierAssignedBuyer,
@@ -52,6 +53,26 @@ export function useSuppliers() {
     queryFn: listSuppliers,
     staleTime: 60_000,
   });
+}
+
+/** The Core Competency column's live choices (fallback: the built-in list). */
+export function useSupplierCoreCompetencyChoices() {
+  return useQuery({
+    queryKey: ["suppliers", "coreCompetencyChoices"] as const,
+    queryFn: listSupplierCoreCompetencyChoices,
+    staleTime: 10 * 60_000,
+  });
+}
+
+/**
+ * The live choices plus every value in `held` the column no longer offers, so
+ * a picker never drops what a supplier already has (the next save would erase
+ * it).
+ */
+export function coreCompetencyOptions(live: readonly string[], held: readonly string[]): string[] {
+  const out = [...live];
+  for (const v of held) if (v && !out.includes(v)) out.push(v);
+  return out;
 }
 
 /** One supplier out of the cached list. */
@@ -123,8 +144,19 @@ export function useUpdateSupplierPointOfContact() {
   return useMutation({
     mutationFn: ({ id, contactId }: { id: number; contactId: number | null }) =>
       updateSupplierPointOfContact(id, contactId),
+    // Optimistic, so the side panel's picker and a contact card's "Primary
+    // point of contact" switch (BusinessIT#83) move together at once.
+    onMutate: async ({ id, contactId }) => {
+      await qc.cancelQueries({ queryKey: SUPPLIERS_KEY });
+      const previous = qc.getQueryData<Supplier[]>(SUPPLIERS_KEY);
+      patchSupplier(qc, id, (s) => ({ ...s, pointOfContactId: contactId }));
+      return { previous };
+    },
     onSuccess: (updated) => patchSupplier(qc, updated.id, () => updated),
-    onError: (err: Error) => errorToast(`Couldn't save that change. ${err.message}`),
+    onError: (err: Error, _vars, ctx) => {
+      if (ctx?.previous) qc.setQueryData(SUPPLIERS_KEY, ctx.previous);
+      errorToast(`Couldn't set the point of contact — reverted. ${err.message}`);
+    },
     onSettled: () => qc.invalidateQueries({ queryKey: SUPPLIERS_KEY }),
   });
 }

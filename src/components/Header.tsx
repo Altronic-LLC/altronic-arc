@@ -22,6 +22,7 @@ import {
   Cpu,
   DollarSign,
   FileCheck,
+  Wrench,
   FileDiff,
   FileSpreadsheet,
   FileStack,
@@ -44,6 +45,7 @@ import {
   Moon,
   Receipt,
   PackageSearch,
+  PhoneCall,
   RefreshCw,
   Shield,
   Sun,
@@ -76,6 +78,7 @@ import { MCNS_CONFIGURED, PANEL_BOM_LIVE, PANEL_PLANNING_LIVE, PLANT_MAP_CONFIGU
 import { Brandmark } from "@/components/brand/Brandmark";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { UserMenu } from "@/components/UserMenu";
+import { OpenItemsBar } from "@/components/OpenItemsBar";
 import { NotifyAppManagerButton } from "@/components/NotifyAppManagerButton";
 
 // =============================================================================
@@ -109,7 +112,8 @@ interface DepartmentItem {
    * preview switch AND a pricing role); `"without"` only to everyone else —
    * the old "Coming soon" row, so the review stays private.
    */
-  pricingAccess?: "with" | "without";
+  /** Shown only to someone with a Pricing role. */
+  pricingAccess?: "with";
   /**
    * MCNs: `"with"` shown only to someone who can open them (everyone once
    * live; the pilot team, approvers and admins until then); `"without"` —
@@ -440,6 +444,12 @@ const DEPARTMENTS: DepartmentGroup[] = [
         icon: <FileCheck className="h-4 w-4" />,
         matchesPath: (p) => p.startsWith("/qc-forms"),
       },
+      {
+        to: "/quality/fixtures",
+        label: "Quality Fixture Log",
+        icon: <Wrench className="h-4 w-4" />,
+        matchesPath: (p) => p.startsWith("/quality/fixtures"),
+      },
     ],
   },
   {
@@ -458,6 +468,12 @@ const DEPARTMENTS: DepartmentGroup[] = [
         // Contacts and Issue Tracking live on a supplier's own detail page,
         // not as separate screens — see CLAUDE.md.
         matchesPath: (p) => p.startsWith("/supply-chain/supplier"),
+      },
+      {
+        to: "/supply-chain/cold-call-log",
+        label: "Cold Call Log",
+        icon: <PhoneCall className="h-4 w-4" />,
+        matchesPath: (p) => p.startsWith("/supply-chain/cold-call-log"),
       },
       {
         to: "/supply-chain/cost-impact-notices",
@@ -545,7 +561,6 @@ const DEPARTMENTS: DepartmentGroup[] = [
         matchesPath: (p) => p.startsWith("/sales/pricing"),
         pricingAccess: "with",
       },
-      { ...soon("Pricing", <Calculator className="h-4 w-4" />), pricingAccess: "without" },
     ],
   },
 ];
@@ -744,6 +759,7 @@ export function Header() {
           <UserMenu />
         </div>
       </div>
+      <OpenItemsBar />
     </header>
   );
 }
@@ -973,7 +989,7 @@ function DepartmentsMenu({
                   )
                   .filter(
                     (item) =>
-                      !item.pricingAccess || (item.pricingAccess === "with" ? canSeePricing : !canSeePricing),
+                      !item.pricingAccess || canSeePricing,
                   )
                   .filter(
                     (item) =>

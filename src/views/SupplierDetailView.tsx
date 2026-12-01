@@ -1,12 +1,15 @@
 import { useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { AlertTriangle, Eye, Pencil, Plus, User, Users } from "lucide-react";
+import { AlertTriangle, ExternalLink, Eye, Globe, Pencil, Plus, User, Users } from "lucide-react";
+import { websiteHref, websiteLabel } from "@/lib/supplierColdCalls";
 import {
   collectSupplierPeople,
+  coreCompetencyOptions,
   useAddSupplierComment,
   useEditSupplierComment,
   useSetSupplierWatchers,
   useSupplier,
+  useSupplierCoreCompetencyChoices,
   useSuppliers,
   useUpdateSupplierAssignedBuyer,
   useUpdateSupplierDetails,
@@ -44,6 +47,7 @@ import { SupplierLogoEditor } from "@/components/SupplierLogoEditor";
 import { SupplierClassChip } from "@/components/SupplierClassChip";
 import { useSupplierPerformanceIndex } from "@/hooks/useSupplierPerformance";
 import { supplierPerformanceFor } from "@/lib/supplierPerformance";
+import { commentAudience } from "@/lib/people";
 
 // =============================================================================
 // One supplier — the SRM tool's "supplier 360" page. Details/Notes are a card
@@ -66,6 +70,7 @@ export function SupplierDetailView() {
   const uploadCommentFile = useCommentFileUpload("supplier", supplierId);
   const { data: supplier, isLoading } = useSupplier(supplierId);
   const { data: suppliers = [] } = useSuppliers();
+  const { data: liveCompetencies = SUPPLIER_CORE_COMPETENCIES } = useSupplierCoreCompetencyChoices();
   const currentUser = useCurrentUser();
   const directory = useDirectoryPeople();
 
@@ -156,11 +161,21 @@ export function SupplierDetailView() {
   // The contact picker isn't scoped to just this supplier's contacts by the
   // API, but a point of contact should be — offer only this supplier's own.
   const supplierContacts = contacts.filter((c) => c.supplierId === supplier.id);
+  // The primary point of contact leads the Contacts list (BusinessIT#83);
+  // the rest keep their order.
+  const orderedContacts = [...supplierContacts].sort(
+    (a, b) =>
+      Number(b.id === supplier.pointOfContactId) - Number(a.id === supplier.pointOfContactId),
+  );
   const performance = supplierPerformanceFor(supplier, sapPerformance.index);
 
   return (
     <div className="mx-auto flex max-w-[1300px] flex-col gap-4 px-4 py-4 sm:px-6 sm:py-6">
-      <DetailTopBar category="Suppliers" listTo="/supply-chain/suppliers" />
+      <DetailTopBar
+          category="Suppliers"
+          listTo="/supply-chain/suppliers"
+          keepOpenLabel={supplier.title || `Supplier #${supplier.id}`}
+        />
 
       <div className="flex flex-wrap items-start gap-3">
         <SupplierLogoEditor supplier={supplier} />
@@ -168,9 +183,12 @@ export function SupplierDetailView() {
           <h1 className="font-display text-xl font-semibold text-fg sm:text-2xl">
             {supplier.title || `Supplier #${supplier.id}`}
           </h1>
-          <p className="text-sm text-fg-muted">
-            {supplier.businessPartnerNumber ? `BP #${supplier.businessPartnerNumber}` : "No BP number"}
-          </p>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg-muted">
+            <span>
+              {supplier.businessPartnerNumber ? `BP #${supplier.businessPartnerNumber}` : "No BP number"}
+            </span>
+            <SupplierWebsite website={supplier.website} onAdd={() => setEditingCard("Details")} />
+          </div>
         </div>
       </div>
 
@@ -200,12 +218,23 @@ export function SupplierDetailView() {
               <EmptyRow>No contacts yet.</EmptyRow>
             ) : (
               <div className="flex flex-col gap-2 p-2">
-                {supplierContacts.map((c) => (
+                {orderedContacts.map((c) => (
                   <SupplierContactCard
                     key={c.id}
                     contact={c}
                     mentionCandidates={allPeople}
                     defaultExpanded={focusContactId === c.id}
+                    isPrimary={supplier.pointOfContactId === c.id}
+                    // Writes the SAME lookup as the side panel's picker, so
+                    // the toggle and the picker can never disagree.
+                    onPrimaryChange={(primary) =>
+                      updatePointOfContact.mutate({
+                        id: supplier.id,
+                        contactId: primary ? c.id : null,
+                      })
+                    }
+                    primaryPending={updatePointOfContact.isPending}
+                    currentPrimaryLabel={pointOfContact ? supplierContactLabel(pointOfContact) : null}
                   />
                 ))}
               </div>
@@ -240,10 +269,10 @@ export function SupplierDetailView() {
             <h2 className="mb-1 font-display text-sm font-semibold uppercase tracking-wider text-fg-muted">
               Comments
             </h2>
-            <CommentComposer
+            <CommentComposer notifies={commentAudience(supplier.watchers, supplier.assignedBuyer)}
               draftKey={`supplier:${supplierId}`} onSubmit={handleAddComment} mentionablePeople={allPeople} uploadFile={uploadCommentFile} />
             <div className="mt-5">
-              <CommentThread
+              <CommentThread notifies={commentAudience(supplier.watchers, supplier.assignedBuyer)}
                 uploadFile={uploadCommentFile}
                 comments={supplier.comments}
                 currentUserEmail={currentUser.email}
@@ -283,13 +312,13 @@ export function SupplierDetailView() {
             <MultiSelect
               allLabel="Not set"
               searchPlaceholder="Search competencies…"
-              options={SUPPLIER_CORE_COMPETENCIES.map((c) => ({ value: c, label: c }))}
+              options={coreCompetencyOptions(liveCompetencies, supplier.coreCompetencies).map((c) => ({
+                value: c,
+                label: c,
+              }))}
               selected={supplier.coreCompetencies}
               onChange={(next) =>
-                updateDetails.mutate({
-                  current: supplier,
-                  changed: { coreCompetencies: next as (typeof SUPPLIER_CORE_COMPETENCIES)[number][] },
-                })
+                updateDetails.mutate({ current: supplier, changed: { coreCompetencies: next } })
               }
             />
           </SidebarField>
@@ -459,6 +488,50 @@ export function SupplierDetailView() {
         <SupplierIssueFormModal supplierId={supplier.id} onClose={() => setShowAddIssue(false)} />
       )}
     </div>
+  );
+}
+
+/**
+ * The supplier's website under its name: a link that opens in a new tab;
+ * plain text when the column holds something that isn't a web address (four
+ * live rows read "PERMANENTLY CLOSED", which is worth seeing); and an Add
+ * website button, opening the Details editor, when it's blank.
+ */
+function SupplierWebsite({ website, onAdd }: { website: string; onAdd: () => void }) {
+  const value = website.trim();
+  if (!value) {
+    return (
+      <button
+        type="button"
+        onClick={onAdd}
+        className="inline-flex items-center gap-1 text-accent underline-offset-2 hover:underline"
+      >
+        <Plus className="h-3.5 w-3.5" />
+        Add website
+      </button>
+    );
+  }
+  const href = websiteHref(value);
+  if (!href) {
+    return (
+      <span className="inline-flex items-center gap-1" title="Not a web address">
+        <Globe className="h-3.5 w-3.5" />
+        {value}
+      </span>
+    );
+  }
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={href}
+      className="inline-flex min-w-0 items-center gap-1 text-accent underline-offset-2 hover:underline"
+    >
+      <Globe className="h-3.5 w-3.5 shrink-0" />
+      <span className="truncate">{websiteLabel(href)}</span>
+      <ExternalLink className="h-3 w-3 shrink-0" />
+    </a>
   );
 }
 

@@ -39,6 +39,7 @@ import { isPermissionDenied } from "@/lib/listWriteErrors";
 import { buildWorksheetWorkbook, worksheetFileName } from "@/lib/worksheetExcel";
 import { AttachmentsSection } from "@/components/AttachmentsSection";
 import { DetailTopBar } from "@/components/DetailTopBar";
+import { tabLabel } from "@/lib/openItems";
 import { LoadingTasks } from "@/components/LoadingTasks";
 import { ListAccessNotice } from "@/components/ListAccessNotice";
 import { PartCard, SubAssemblyCard, draftAsSubAssembly } from "@/components/SubAssemblyCard";
@@ -59,6 +60,7 @@ import {
   ReadField,
 } from "@/components/pricingAtoms";
 import { cn } from "@/lib/cn";
+import { commentAudience } from "@/lib/people";
 
 // =============================================================================
 // One New Product Pricing worksheet (/sales/pricing/new-product/:id).
@@ -339,7 +341,11 @@ function Worksheet({ ws, rows }: { ws: NewProductWorksheet; rows: SubAssembly[] 
 
   return (
     <PricingPage wide>
-      <DetailTopBar category="New Product Pricing" listTo="/sales/pricing/new-products" />
+      <DetailTopBar
+          category="New Product Pricing"
+          listTo="/sales/pricing/new-products"
+          keepOpenLabel={tabLabel(`${ws.worksheetNumber} R${ws.rev}`, ws.productName)}
+        />
 
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
@@ -1036,9 +1042,9 @@ function WorksheetDiscussion({ ws }: { ws: NewProductWorksheet }) {
   return (
     <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
       <h2 className="mb-3 font-display text-sm font-semibold uppercase tracking-wider text-fg-muted">Discussion</h2>
-      <CommentComposer draftKey={`npWorksheet:${ws.id}`} uploadFile={uploadCommentFile} onSubmit={handleAddComment} mentionablePeople={people} />
+      <CommentComposer notifies={commentAudience(ws.watchers)} draftKey={`npWorksheet:${ws.id}`} uploadFile={uploadCommentFile} onSubmit={handleAddComment} mentionablePeople={people} />
       <div className="mt-5">
-        <CommentThread
+        <CommentThread notifies={commentAudience(ws.watchers)}
           uploadFile={uploadCommentFile}
           comments={ws.comments}
           currentUserEmail={me.email}

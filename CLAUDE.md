@@ -352,6 +352,9 @@ script exists; until then, copy the lines.
     manager" e-mail forwards console output, so a console line can end up in
     somebody's inbox. To log what a request sent, use `describeRequestBody()`
     from `api/graph.ts` — it gives the field names and never the values.
+    `graphFetch` logs every failed request; pass `expectedStatuses` (e.g.
+    `[404]` for "is it there?") when a status is an answer, not a fault, so
+    reports don't carry it as one.
 
 13. **Deploys only move forward.** `deploy.yml`'s first step refuses to
     publish a version lower than the one live, because Pages serves whichever
@@ -533,6 +536,8 @@ src/
 │   ├── qcTimeTracking.ts         QC Time Tracking CRUD (panelTeam site) — no delete
 │   ├── qcForms.ts                EVERY QC form's test sheet CRUD, by form spec (Quality Control, PMO site) — mock store per form, no delete
 │   ├── qcFormLists.ts            Each QC form's SharePoint list (site, id, env var) — the api half of the registry
+│   ├── qualityFixtures.ts        Quality Fixture Log (QFLOG, PMO site) — read whole, numbered create checked against a FRESH read, DIFFED edits, NO delete (retire)
+│   ├── qualityFixtureRoles.ts    Quality Fixture Roles CRUD (editor / admin) — empty = nobody edits
 │   ├── visitReports.ts           Visit Reports CRUD (Sales, salesTeam site) — no delete
 │   ├── customerNotes.ts          CRM Tool — Customer Notes CRUD + comments (Sales, salesOrderEntry site)
 │   ├── customerContacts.ts       CRM Tool — Customer Contacts CRUD, scoped to a Customer Note
@@ -542,6 +547,7 @@ src/
 │   ├── supplierContacts.ts       SRM Tool — Supplier Contacts CRUD + comments + watchers, scoped to a Supplier
 │   ├── supplierIssues.ts         SRM Tool — Supplier Issue Tracker CRUD + comments + watchers, scoped to a Supplier
 │   ├── supplierPerformance.ts    SRM Tool — SAP supplier performance from Fabric (`tbl_arc_supplier_performance`), the whole table in one paged read
+│   ├── supplierColdCalls.ts      SRM Tool — Supplier Cold Call Log CRUD (PMO site), diffed edits; anyone adds, edits and deletes
 │   ├── costImpactNotices.ts      Cost Impact Notices CRUD + comments (Supply Chain, salesTeam site) — no delete
 │   ├── scns.ts                   SCNs — Supply Chain Notices CRUD + comments + watchers (Supply Chain, scn subsite of salesTeam) — DIFFED edits, no delete
 │   ├── scnDocuments.ts           SCN Documents library (the scn subsite's default drive) — list/breadcrumb/create folder/upload/download/rename/delete (recycle bin)
@@ -558,6 +564,7 @@ src/
 │   ├── quoteRoles.ts             Quote Roles list CRUD (viewer / quoter / manager) — unset = nobody has access
 │   ├── quoteRevisions.ts         New rev — copies header (reference, alternates, links), lines, comments, attachments; best-effort after the header
 │   ├── quotePdfFiles.ts          Save a quote PDF to General/IC Quotes (PMO library) — rename on clash, never creates the folder
+│   ├── quoteFolders.ts           A quote's project folder under General/IC Quotes — list / create there, and a driveLibrary rooted at each quote's folder
 │   ├── pricingLookup.ts          Sales Pricing's ONE seam to SAP (Fabric warehouse) — parts, customers, discounts, comparables; mock now, real throws PricingDataNotConnectedError
 │   ├── pricingRequests.ts        Pricing Requests CRUD + comments + watchers (salesTeam site) — PR-YYYY-####, final price only, DIFFED edits, no delete
 │   ├── pricingHistory.ts         Pricing History — one row per request, JSON History APPENDED per pricing; refuses to write over a History it can't parse
@@ -573,10 +580,12 @@ src/
 │   ├── autoWatch.ts              Shared @-mention → watcher resolution (per-site)
 │   ├── commentMirror.ts          WRITES the comment mirrors — best-effort per target, never throws
 │   ├── projectFiles.ts           Documents-library project folders + files
+│   ├── taskLinkedFiles.ts        A task's LINKED library files (BusinessIT#62) — the LinkedFiles column read alone, fresh-read writes, a file's current name/folder by id
 │   ├── attachments.ts            List-item attachments (task | eir | csaListing) via SP REST
 │   ├── qzPrint.ts                QZ Tray browser-side client — silent print to a named printer, never throws
 │   ├── fabric.ts                 Microsoft Fabric API for GraphQL — READ-ONLY SAP warehouse transport, silent token, no write export
 │   ├── email.ts                  Mention + change-alert mail; reports sends that FAIL
+│   ├── mailTips.ts               Who is OUT OF OFFICE — Graph getMailTips on MailTips.ReadBasic.Shared, silent, cached per person 15 min, never throws
 │   ├── errorReport.ts            "Report issue" mail to the app manager
 │   └── editFailureReport.ts      Emails the user their input when a write can't be saved
 │
@@ -606,9 +615,10 @@ src/
 │   ├── qcCpu95FiringSpecs.json   Standard TEST firing specs by part number — the form, the blank sheet and the backfill script read it
 │   ├── qcGet1MockData.ts         Sample GET-1 (GE ECU) log sheets — signed off, reworked, part-way, just scanned
 │   ├── qcSeriesXMockData.ts      Sample QCFRM-035 (Series X) log sheets — two signed off (one board blank), part-way, just scanned
+│   ├── qualityFixtureMockData.ts Sample Quality Fixture Log — INVENTED fixtures (a gap, a lettered pair, one retired) + roles
 │   ├── visitReportMockData.ts    Sample visit reports
 │   ├── crmMockData.ts            Sample CRM Tool data — customers, contacts, pricing, capacity
-│   ├── srmMockData.ts            Sample SRM Tool data — suppliers, contacts, issues
+│   ├── srmMockData.ts            Sample SRM Tool data — suppliers, contacts, issues, cold call log (INVENTED)
 │   ├── costImpactMockData.ts     Sample Cost Impact Notices
 │   ├── scnMockData.ts            Sample SCNs — every status and category, one with all three review checklists, one Denied
 │   ├── openOrdersMockData.ts     Sample open order lines + report customers
@@ -675,6 +685,8 @@ src/
 │   ├── usePanelBom.ts            BOM Builder queries (parts, kits, saved BOMs, SAP costs) + gated writes (Super User for parts/kits, team edit for BOMs)
 │   ├── useQcTimeTracking.ts      QC Time Tracking queries + mutations
 │   ├── useQcForms.ts             Any QC form's test sheet queries + mutations, cached per form — no delete hook
+│   ├── useQualityFixtures.ts     Quality Fixture Log query + editor-gated writes (add, edit, retire / restore) — no delete hook
+│   ├── useQualityFixtureRoles.ts Quality Fixture Roles CRUD (manage-gated) + useMyQualityFixtureAccess / useResolveQualityFixtureAccess
 │   ├── useVisitReports.ts        Visit Report queries + mutations
 │   ├── useCustomerNotes.ts       CRM Tool — Customer Notes queries, mutations + comments
 │   ├── useCustomerContacts.ts    CRM Tool — Customer Contacts queries + mutations
@@ -684,10 +696,12 @@ src/
 │   ├── useSupplierContacts.ts    SRM Tool — Supplier Contacts queries, mutations + comments + watchers
 │   ├── useSupplierIssues.ts      SRM Tool — Supplier Issue Tracker queries, mutations + comments + watchers
 │   ├── useSupplierPerformance.ts SRM Tool — SAP's performance table keyed by BP number, one cached read for the list and every supplier page
+│   ├── useSupplierColdCalls.ts   SRM Tool — Cold Call Log query + create / edit / delete (no gate)
 │   ├── useCostImpactNotices.ts   Cost Impact Notices queries, mutations + comment thread + intake alert
 │   ├── useScns.ts                SCN queries, mutations (diffed against the cached row), watchers + comment thread
 │   ├── useScnDocuments.ts        SCN Documents folder listing + breadcrumb, create folder, one-at-a-time multi-file upload with progress
 │   ├── driveLibraryHooks.ts      Shared hooks factory for every folder library (listing, breadcrumb, new folder, upload, rename, delete)
+│   ├── useDrivePhoto.ts          A gallery picture as an object URL (thumbnail, else the file), cached; useNearScreen for lazy tiles
 │   ├── useSupplyChainFiles.ts    Supply Chain Files — driveLibraryHooks configured for the PMO folder
 │   ├── useSalesDocumentation.ts  Sales Documentation — driveLibraryHooks configured for Main Channel
 │   ├── useApplicationPhotos.ts   Application Photos — driveLibraryHooks configured for General/A-Application Photos
@@ -698,6 +712,7 @@ src/
 │   ├── useQuoteCustomers.ts      Quote Customers queries + manager-gated mutations
 │   ├── useQuoteRoles.ts          Quote Roles CRUD + useMyQuoteAccess / useResolveQuoteAccess (awaited in every mutationFn)
 │   ├── useQuotePdf.ts            Generate the customer PDF (local download) + the explicit Save to folder
+│   ├── useQuoteFolder.ts         A quote's project folder — browse / subfolder / upload hooks per folder, and the edit-gated create-or-link
 │   ├── useQuoteToTask.ts         A Won quote → an Engineering / Operations task: carries the discussion, links it back, emails the watchers
 │   ├── usePricingRoles.ts        Pricing Roles CRUD + useMyPricingAccess / useResolvePricingAccess — the preview switch sits in front of both
 │   ├── usePricingLookup.ts       SAP facts as queries — each answers `notConnected` so a screen falls back to typed entry
@@ -711,6 +726,7 @@ src/
 │   ├── useGitHubToken.ts         The person's GitHub token, in THIS browser's localStorage (never the bundle)
 │   ├── useWhereAmI.ts            Where am I? queries + mutations
 │   ├── useAgenda.ts              My agenda over the cached task + EIR lists, and the header badge count (no new request)
+│   ├── useOpenItems.ts           The records kept open (#74) — a module store in this browser's localStorage, in step across ARC tabs
 │   ├── useDeleteProject.ts       Delete an Engineering project — admin only, refused while anything still points at it
 │   ├── useEcns.ts                ECN queries + mutations (submitter-only notifications, admin-gated delete)
 │   ├── useEcnChecklists.ts       ECN Checklist queries + mutations (no admin gate)
@@ -725,6 +741,7 @@ src/
 │   ├── useCurrentUser.ts         Signed-in user as a Person
 │   ├── useDirectory.ts           Tenant directory for pickers (+ diagnostics probe)
 │   ├── useTaskFiles.ts           Project-folder + list-item files for a task
+│   ├── useTaskLinkedFiles.ts     A task's linked library files — read, link, unlink (never deletes), each file's current state
 │   ├── useProjectFolders.ts      Project-folder browsing queries
 │   ├── useAttachments.ts         List-item attachment upload/list/delete
 │   ├── useFilters.ts             URL-backed task filter state + filterSearch()
@@ -740,11 +757,13 @@ src/
 │   ├── mentionAutoWatch.ts       @-mention → watcher from onMutate: chips now, write on success (every comment thread)
 │   ├── useCommentMirror.ts       fanOutComment() — resolves the links, writes the mirrors, notifies each side
 │   ├── useDraft.ts               One field's draft in localStorage (comments)
+│   ├── useOutOfOffice.ts         Who among a comment's recipients is out of office — plain state over api/mailTips' 15-minute per-person cache
 │   ├── useFormDraft.ts           A whole form's draft — title + description together
 │   └── useIsPhone.ts             Narrow-viewport media query
 │
 ├── lib/
 │   ├── cn.ts                     clsx + tailwind-merge helper
+│   ├── linkedFiles.ts            Linked library files (pure) — the LinkedFiles JSON (corrupt is never overwritten), add/remove by id, folder path below Project Folders
 │   ├── communicationParser.ts    Parse/serialize the Communication field
 │   ├── mentions.ts               @-mention parsing, recipients, rankMentionCandidates
 │   ├── mentionDetector.ts        Detecting @-mentions in stored comment HTML
@@ -801,6 +820,7 @@ src/
 │   ├── buildRequestNumber.ts     Next BR No for a new Build Request
 │   ├── buildRequestChecklist.ts  Build Request item checklist columns + progress
 │   ├── buildRequestFromTask.ts   Task → Build Request: prefill, carried comments, the DERIVED reverse link
+│   ├── buildRequestFromSource.ts EIR / Gray Market / FAIT → Build Request (#68/#69/#65): prefill, pre-picked task, first part, carried comments, derived links (pure)
 │   ├── buildRequestTaskLink.ts   Linking a BR to a task (#58) — picker order, "Create a task for this", earlier comments to SHOW, not copy (pure)
 │   ├── buildRequestProduction.ts The production hand-off rule — button state + the write guard (pure, ONE place)
 │   ├── buildRequestPartProduction.ts A PART's production buttons — readiness, who presses which step, the write guard (pure)
@@ -853,6 +873,8 @@ src/
 │   ├── qcGeControllerChecks.ts   The fifteen GE controller checks — word for word the same on GET-1 and Series X, so shared
 │   ├── qcSeriesXForm.ts          QCFRM-035 (Series X Controller log sheet) as a QcFormSpec, and its GE log sheet text + spacing
 │   ├── qcSeriesXFields.ts        QCFRM-035 column descriptors — the shared checks, firmware revision, 11 board work orders, sign-off
+│   ├── qualityFixtures.ts        QFLOG columns (field_1/field_2 decoded), QF numbers (next = highest + 1, unique incl. retired), diffed write, search, Active/Retired scope (pure)
+│   ├── qualityFixtureRoles.ts    Quality Fixture Roles tags → rights + the edit / manage gates (pure)
 │   ├── tableSort.ts             GENERIC table sorting + column filters (pure) — 7 lists
 │   ├── visitReportMapper.ts      Graph item → VisitReport (+ RM/year options)
 │   ├── customerNoteMapper.ts     Graph item → CustomerNote (CRM Tool anchor list)
@@ -863,6 +885,7 @@ src/
 │   ├── supplierContactMapper.ts  Graph item → SupplierContact
 │   ├── supplierIssueMapper.ts    Graph item → SupplierIssue
 │   ├── supplierPerformance.ts    SAP performance rows → by BP number; supplierPerformanceFor = SAP first, ARC's typed scores as the fallback (pure)
+│   ├── supplierColdCalls.ts      Cold Call Log columns, Graph item ⇄ entry, diffed write, search, websiteHref (bare domain → https, nothing else linked) (pure)
 │   ├── costImpactNoticeMapper.ts Graph item → CostImpactNotice, and back
 │   ├── costImpactAlerts.ts       Cost Impact Notice intake alert (new notice → the config list)
 │   ├── scnFields.ts              SCN column descriptors (columns are DATA) — the four internal names that LIE are decoded here
@@ -906,6 +929,7 @@ src/
 │   ├── graphValues.ts            toNumberOrNull / toLookupId — reading Graph field values (shared; teradyneMapper re-exports)
 │   ├── calendarGrid.ts           Shared month-grid maths for every calendar view
 │   ├── whereAmI.ts               Where am I? mapper, grouping, date-range expansion
+│   ├── openItems.ts              Records kept open as tabs (pure) — parse, add (refused when full), remove, move, rename, tabLabel
 │   ├── agenda.ts                 My agenda (pure) — whose tasks/EIRs, which dates, the window, LOCAL-day grouping, the badge count
 │   ├── visitReportFilters.ts     Pure Visit Report filter/group predicates (list + calendar)
 │   ├── openOrders.ts             Open Orders maths — aging, rollups, repairs split, filenames
@@ -970,6 +994,7 @@ src/
 │   ├── errorBuffer.ts            Bounded console-error capture (Report issue)
 │   ├── authErrors.ts             AADSTS codes that mean "fix your account", in plain English
 │   ├── emailIdentity.ts          Matching a person to a stored address (sign-in name ≠ mailbox)
+│   ├── outOfOffice.ts            Out of office (pure) — who is away now from getMailTips, the reply excerpt, the headline
 │   ├── erLayout.ts               About-page ER diagram geometry — department groups packed, connectors routed round cards (pure)
 │   ├── cameraPhoto.ts            Photos from the phone/iPad camera — renamed "Photo YYYY-MM-DD HH-MM-SS.jpg" (an iPhone calls every shot image.jpg)
 │   ├── sapMaterialNumber.ts      stripSapPadding() — SAP's zero-padded material numbers, as people write them
@@ -988,18 +1013,22 @@ src/
 │   ├── harness.ts                Harness Alert Recipients types + HARNESS_ALERTS (the Alert choices)
 │   ├── mcn.ts                    Manufacturing Change Notice types + constants (statuses, priorities, distribution roles, roles)
 │   ├── plant.ts                  Plant Map types + constants (roles, component categories, layout statuses, the layout doc)
+│   ├── qualityFixture.ts         Quality Fixture Log types + QUALITY_FIXTURE_ROLES (editor / admin)
+│   ├── supplierColdCall.ts       SRM Tool — Supplier Cold Call Log types
 │   └── panelBom.ts               Panel SAP BOM Builder types + PANEL_BOM_CLUSTERS (the ten clusters, which drive item numbers)
 │
 ├── components/
 │   ├── Header.tsx                Top nav (departments menu, view switcher, theme, Report issue)
 │   ├── Footer.tsx                Maintainer contact + version → changelog modal
+│   ├── Marquee.tsx               One line that scrolls sideways only when it doesn't fit (the footer's access notice); truncates under reduced motion
 │   ├── UserMenu.tsx              Account avatar menu
 │   ├── Toast.tsx                 Toast + undo container (pushToast)
 │   ├── UpdateAvailableBanner.tsx "A new version of ARC is available"
 │   ├── LoadingTasks.tsx          THE app-wide loading screen — verb/noun headline + a rotating "did you know" fact about ARC (data/loadingFacts.ts)
 │   ├── RequireAdmin.tsx          Route guard for /admin/*
 │   ├── MovedTo.tsx               Redirect for a moved route that KEEPS the query string (old /operations/harness-log links)
-│   ├── DetailTopBar.tsx          Shared "you are here" bar on detail pages
+│   ├── DetailTopBar.tsx          Shared "you are here" bar on detail pages + the record's Keep open button (#74)
+│   ├── OpenItemsBar.tsx          The strip of records kept open, inside the sticky header — tabs, drag/Ctrl+Shift+arrow to reorder; an Open menu on a phone
 │   ├── DraftRestoredNotice.tsx   "Draft restored" + Discard/Keep (shared wording)
 │   ├── StatusPills.tsx           Task list status counters
 │   ├── OperationsStatusPills.tsx Operations equivalent
@@ -1033,6 +1062,8 @@ src/
 │   ├── BuildRequestRow.tsx       One build request row
 │   ├── BuildRequestTaskField.tsx A BR's Task Reference — link when empty, Change (with a confirm) when linked (#58)
 │   ├── LinkedDiscussion.tsx      The linked task's / BR's EARLIER comments, read-only and collapsed (#58)
+│   ├── SourceBuildRequestsCard.tsx  "Build requests" card on an EIR / GMR / FAIT — the requests raised from / linked to it, Create Build Request, Link existing, Unlink
+│   ├── BuildRequestSourceLinks.tsx  A BR's "Raised from" links back to its EIR / GMR / FAIT
 │   ├── BuildRequestItemCard.tsx  One part on a build request
 │   ├── WorkflowDiagram.tsx       The User Manual's shared workflow diagram — numbered steps, gates, branches/loops, tracks; each department passes DATA + its own status badge
 │   ├── BuildRequestWorkflowDiagram.tsx  The build request process (User Manual), on WorkflowDiagram
@@ -1056,6 +1087,8 @@ src/
 │   ├── QcTimeEntryFormModal.tsx  Create/edit a QC Time Tracking entry
 │   ├── QcFormModal.tsx           Create/edit a test sheet for ANY QC form — spec driven; Enter-as-Tab, firing grid, Export (filled form) in edit mode
 │   ├── QcFormExportButton.tsx    Shared QC Forms export button — build a PDF, download it, toast a failure
+│   ├── QualityFixtureFormModal.tsx Add/edit a Quality Fixture Log fixture — next QF number filled in, clash refused before saving
+│   ├── qualityFixtureAtoms.tsx   Quality Fixture Log Fixtures / Roles sub-nav (Roles only for its managers) + the Active / Retired chip
 │   ├── VisitReportFormModal.tsx  Create/edit a visit report
 │   ├── CustomerNoteFormModal.tsx  CRM Tool — new customer (create-only; details edit on the page)
 │   ├── CustomerContactFormModal.tsx  CRM Tool — add/edit a contact, scoped to a customer
@@ -1069,6 +1102,7 @@ src/
 │   ├── SupplierClassChip.tsx         SRM Tool — SAP's A / B / C supplier class (letter + dot, colour never on the text)
 │   ├── SupplierLogo.tsx              SRM Tool — resolves and renders a supplier's Logo image column
 │   ├── SupplierLogoEditor.tsx        SRM Tool — Change/Remove links over SupplierLogo (detail page only)
+│   ├── SupplierColdCallFormModal.tsx SRM Tool — add / edit a Cold Call Log entry; Remove (after a confirm) in edit mode
 │   ├── CostImpactNoticeFormModal.tsx Raise a cost impact notice
 │   ├── ScnFormModal.tsx              Raise an SCN — Product/Description/Approval Status required, SCN# shown as "will be …"
 │   ├── costImpactAtoms.tsx           Delta-cost chip (increase/decrease/no change)
@@ -1079,7 +1113,8 @@ src/
 │   ├── QuoteToTaskModal.tsx          Create task from a Won quote — Engineering / Operations, title, project (sets the number)
 │   ├── FromQuoteLink.tsx             "From quote: IQ-…" on a task created from a quote, read off its own thread
 │   ├── QuoteLinksPanel.tsx           A quote's Linked work — Engineering / Operations task (item id) and project (title) pickers, saved on pick
-│   ├── QuoteTargetSummaryCard.tsx    A quote's Target & volume card — price vs the customer's target, a year's revenue at the EAU, GM % / GM $ (cost-gated), Project context
+│   ├── QuoteTargetSummaryCard.tsx    A quote's Target & volume card — each part on its own: price vs its target (USD or EUR), revenue at its EAU, GM % / GM $ (cost-gated), Project context
+│   ├── QuoteProjectFolderCard.tsx    A quote's Project folder — create or link one in General/IC Quotes, then browse it, add subfolders, upload
 │   ├── QuoteAlternatesCard.tsx       A quote's Alternates table (designator, 3 × manufacturer / part # / lead time, reason) + its editor (typed, or pasted from Excel) — printed on its own PDF page
 │   ├── QuoteCustomerFormModal.tsx    New/edit a quote customer — proposed code, clash candidates, similar-name warning (manager)
 │   ├── pricingAtoms.tsx              Sales Pricing status chip, sub-nav (Requests / New Products / Customer Quotes / Roles), access gate, card shells
@@ -1087,8 +1122,9 @@ src/
 │   ├── PricingWorkbench.tsx          The manager's pricing panel — cost, discounts, target GM or list, result, MPG + family comparables (cost-gated)
 │   ├── SapCustomerPicker.tsx         Pick a customer from SAP (sold-to, name, group); typed while SAP data isn't connected
 │   ├── NewWorksheetFormModal.tsx     Start a New Product Pricing worksheet (never from a request)
+│   ├── PricingTour.tsx               The Pricing bar's Tour — requesting + pricing on demo screens; email previews built by the REAL pricingAlerts builders
 │   ├── PriceCalculator.tsx           The Pricing bar's Calculator + dialog: SAP cost lookup, quick customer price, round-5 GM ladder, Copy results — every pricing role, nothing saved
-│   ├── pricingFields.tsx             Pricing's field grid (FieldColumn / FieldLabel) + colour panels — own file so PriceCalculator avoids a cycle; re-exported by pricingAtoms
+│   ├── pricingFields.tsx             Pricing's field grid (FieldColumn / FieldLabel) + colour panels + the status chip — own file so PriceCalculator avoids a cycle; re-exported by pricingAtoms
 │   ├── RowSellingPrice.tsx           A worksheet row's OWN selling price — "Sell separately", target GM / list / customer, discount override, its own breaks (edits the DRAFT)
 │   ├── SapComparisonCard.tsx         A worksheet's SAP comparison — reference SAP parts, list / cost / base GM re-read from SAP, saved straight away
 │   ├── SubAssemblyCard.tsx           A worksheet sub-assembly (CSV and/or hand-added components) or standalone part (SAP or manual) — Altronic + SAP #, base vs adjusted cost, files (edits the DRAFT)
@@ -1152,10 +1188,13 @@ src/
 │   ├── ReportPageShell.tsx       Shared Reports page shell — header, one content card, "Updated <time>" note
 │   ├── MonthTrendHeadline.tsx    This month's figure + a green/red arrow vs last month, above every Reports chart
 │   ├── CommentThread.tsx         Sorted comment list + inline edit (own mention picker)
-│   ├── CommentComposer.tsx       New-comment editor (+ @-mentions)
+│   ├── CommentComposer.tsx       New-comment editor (+ @-mentions, + who it will email that is out of office)
+│   ├── OutOfOfficeNote.tsx       The "is out of office" line above a comment box (BusinessIT#4)
 │   ├── AttachmentsSection.tsx    EIR/comment attachments UI
 │   ├── PendingAttachmentsCard.tsx  Files staged on a NEW form (EIR, MCN, Panel QC issue), uploaded once the item exists; renames same-name files
-│   ├── TaskAttachmentsSection.tsx  Task attachments (dual storage)
+│   ├── PhotoGallery.tsx          Photo tiles (folders first, lazy pictures) + the preview over the page (← →, Open / Download / Rename / Delete)
+│   ├── TaskAttachmentsSection.tsx  Task attachments (dual storage) + Linked from the library (From library, Unlink)
+│   ├── LibraryFilePicker.tsx     Browse General/Project Folders from the task's folder, tick files to link, Upload here (BusinessIT#62)
 │   ├── PcbChecklistCard.tsx      PCB checklist on a task
 │   ├── NotifyAppManagerButton.tsx  "Report issue" button + modal
 │   ├── ListAccessNotice.tsx        SharePoint list permission notice + retry
@@ -1261,6 +1300,9 @@ src/
 │   ├── QcTimeTrackingView.tsx    QC Time Tracking list (Panels)
 │   ├── QcFormsView.tsx           QC Forms landing dashboard — search + a button per controlled form
 │   ├── QcFormView.tsx            /qc-forms/:formId — any QC form's sheet list (status lights, sortable, cards on a phone, blank export)
+│   ├── QualityFixturesView.tsx   Quality Fixture Log (/quality/fixtures) — Active / Retired / All, search, sortable; cards on a phone
+│   ├── QualityFixtureDetailView.tsx One fixture (/quality/fixtures/:id) — fields, attachments (read-only for non-editors), Edit, Retire / Put back
+│   ├── QualityFixtureRolesView.tsx Quality Fixture Log → Roles (/quality/fixtures/roles) — a Fixture Log admin or an ARC admin manages it
 │   ├── VisitReportsView.tsx      Visit Reports list (Sales)
 │   ├── CustomerNotesView.tsx     CRM Tool — Customer Notes list, search + Group filter (Sales)
 │   ├── CustomerNoteDetailView.tsx  CRM Tool — one customer + Contacts/Special Pricing/Capacity
@@ -1268,12 +1310,13 @@ src/
 │   ├── SupplierDetailView.tsx    SRM Tool — one supplier + inline Contacts/Issues cards
 │   ├── SupplierContactRedirect.tsx  Deep-link target for contact-comment emails
 │   ├── SupplierIssueRedirect.tsx    Deep-link target for issue-comment emails
+│   ├── SupplierColdCallsView.tsx    SRM Tool — Cold Call Log (/supply-chain/cold-call-log): suppliers we don't buy from yet; sortable, cards on a phone
 │   ├── CostImpactNoticesView.tsx    Cost Impact Notices list, search + Time of Impact filter (Supply Chain)
 │   ├── CostImpactNoticeDetailView.tsx  One notice — Part/Cost & Impact/Where Used/Notes cards, comments, attachments
 │   ├── ScnsView.tsx              SCNs list — search, status pills, Category/Year filters, sortable headers; cards on a phone (Supply Chain)
 │   ├── ScnDetailView.tsx         One SCN — Notice/Parts/Review/Outcome cards, the three review checklists, sidebar people, comments, attachments
 │   ├── ScnDocumentsView.tsx      SCN Documents library browser (?folder=) — breadcrumb, new folder, upload, Edit in Office, download, rename, delete; sortable, cards on a phone
-│   ├── DriveLibraryView.tsx      THE folder-library screen — SCN Documents, Supply Chain Files and Sales Documentation are thin configs of it
+│   ├── DriveLibraryView.tsx      THE folder-library screen — SCN Documents, Supply Chain Files and Sales Documentation are thin configs of it; `gallery` = photo tiles + preview (Application Photos)
 │   ├── SupplyChainFilesView.tsx  Supply Chain Files (/supply-chain/files)
 │   ├── SalesDocumentationView.tsx Sales Documentation (/sales/documentation) — Main Channel, AltronicDocumentation subsite
 │   ├── ApplicationPhotosView.tsx Application Photos (/sales/application-photos) — the photo storehouse, with Take photo on a phone or iPad
@@ -2093,13 +2136,28 @@ digit is its **Parts Book**. That is a rule about the NUMBER, not a stored
 column (`partPrefix` / `partBook` in `lib/altronicPartMapper.ts`).
 
 **Which list a part is on is decided by its prefix**:
-- `601/611` are Through Hole, `701/711/712` Surface Mount, and `722` SIL.
-  These six go to the Component List; everything else goes to the Part List.
+- `601/611` are Through Hole, `701/711/712` Surface Mount, and `722/723` Controlled Parts.
+  These seven go to the Component List; everything else goes to the Part List.
 - `COMPONENT_PREFIX_CATEGORY` is the one copy in the app, and it must agree
   with `$CategoryByPrefix` in the load script. A mismatch looks for a part on
   the wrong list.
 - `722044` sat in the old numeric "722" list and was moved to the Component
   List as SIL during the load.
+- **722 is "Controlled Parts", stored as "SIL"** (Tim, 2026-11-23): every
+  722 part is controlled, only some are SIL. ARC shows Controlled Parts; the
+  Category column and its 122 rows still hold "SIL", so `categoryFromColumn`
+  reads SIL as Controlled Parts and `categoryColumnValue` writes SIL back
+  (`CATEGORY_STORED_AS` in `lib/altronicPartMapper.ts`). Migrating the column
+  means deleting that entry AND the load script's `"722" = "SIL"` together.
+- **723 is 722's linked list** (Tim, 2026-11-23), added before 722 filled
+  (live that day: 122 numbers, highest 722633, 2 deleted; Next free never
+  goes back into the 511 unused numbers below 633). From a full 722 New part
+  takes the next free 723 number, as 701 → 711; a search on either covers
+  both; 723 stores Category "SIL" too, and adding to it needs Parts editor
+  (`isControlledPrefix`, not `prefix === "722"`). 723 was empty on both lists.
+  **A further list must be added to `COMPONENT_PREFIX_CATEGORY` (and
+  `$CategoryByPrefix`) BEFORE its first part** — until then ARC reads it as a
+  plain Part List list. 724 and 729 already hold Part List parts.
 
 #### How the lists were built — the scripts, not an export
 
@@ -2674,13 +2732,24 @@ one — none had a PDF when this shipped). `uploadDatasheet` writes
 `<part #>.pdf` into the same folder, so the lookup needs no second record.
 Seven things that are load-bearing:
 
-- **It NEVER overwrites.** `conflictBehavior: fail` on both the simple PUT
+- **An UPLOAD never overwrites.** `conflictBehavior: fail` on both the simple PUT
   and the upload session; a 409 becomes `DatasheetExistsError`, which says
-  the existing file was kept. Replacing a datasheet is a deliberate act in
-  SharePoint, not a side effect of adding a part. `uploadToDriveTarget` in
+  the existing file was kept. Replacing a datasheet is a deliberate act (the
+  next bullet), not a side effect of adding a part. `uploadToDriveTarget` in
   `api/projectFiles.ts` was lifted out of the project-folder upload for this
   — that one still uses `rename` — so the >4 MB session path is shared.
   Pinned in `datasheets.real.test.ts`, verified by switching it to `rename`.
+- **Replacing is the SAP admin's alone** (Tim, 2026-11-24) —
+  `replaceDatasheetGate`, asked by the **Replace datasheet** button beside
+  Open datasheet (hidden from everyone else) AND in `useUploadDatasheet`'s
+  mutationFn (`via: "replace"`; verified by swapping the gate). It is
+  `replaceDatasheet`, the same PUT with `conflictBehavior: replace`, so the
+  file keeps its id and link and the old PDF stays in SharePoint's version
+  history (versioning is always on for an SPO document library) — that is the
+  undo. Moving the old file aside first was turned down: two writes, and a
+  failed upload between them leaves the part with no datasheet. The PDF is
+  read when it's picked (the confirm can sit open), then a confirm names the
+  file. No email. A component's Has Data Sheet is set Yes after, as on upload.
 - **PDF only, checked BEFORE the part is created** (`datasheetFileProblem`).
   The lookup only asks for `.pdf`, so anything else would upload and never be
   found; checking first means a wrong pick leaves no part behind with no file.
@@ -2702,6 +2771,24 @@ Seven things that are load-bearing:
 - **No email.** The SAP admins hear about edits to the part's fields; a
   datasheet is a file beside it.
 - **The file is not in the form draft** — a `File` can't be stored.
+- **The PDF is READ when it's picked** (`readDatasheetFile`, 2026-11-23). A
+  browser `File` is only a handle on the file on disk: renamed, moved or saved
+  again after the pick, reading it fails (`NotReadableError`) before any
+  request is sent. The upload runs only after the create, so Femi Olugbon's
+  datasheets failed there every time and went up from the part's page a
+  minute later. Live data showed it: everyone else's PDF landed one second
+  after the part, Femi's 20 and 62 seconds after. The picker now holds an
+  in-memory copy, and an unreadable pick is said on the form before any part
+  exists. A failed upload is also `console.warn`ed (`[Datasheet] …`) so Report
+  issue carries the reason: the toast is gone once read, and a failure that
+  never reached Graph leaves no other line. Pinned in
+  `PartFormModal.test.tsx`, whose datasheets mock reads the bytes the way the
+  real upload does (verified by returning the original file instead).
+- **"No datasheet" is not logged as an error.** `findDatasheet` and
+  `archiveDatasheet`'s lookups pass `expectedStatuses: [404]` to `graphFetch`,
+  which then throws as usual but doesn't `console.error` it. That 404 was the
+  only line in the report above, and it pointed at the wrong thing. Use
+  `expectedStatuses` for any lookup whose 404 is an answer.
 
 #### Part numbers are deleted, then reused
 
@@ -2813,9 +2900,17 @@ Tim's decisions, 2026-09-28/29:
   `/engineering/parts/descriptions` — not under `/admin`, because they aren't
   necessarily ARC admins. The Parts Book's **Descriptions** button is hidden
   from everybody else, like New part.
-- **The 722 list gets a SIL category first** — SIL CAT 1 / SIL CAT 2 to begin
-  with, on the same list (`Kind = SIL Category`) so more can be added. Nearly
-  all 122 existing 722 parts are written that way.
+- **The 722/723 lists get a CONTROL category first** (called "SIL category"
+  until 2026-11-23) — SIL CAT 1 / SIL CAT 2 to begin with, on the same list
+  (`Kind = SIL Category`, the stored name) so more can be added. Nearly all
+  122 existing 722 parts are written that way. **COO-CNTL** is built in
+  (`CONTROL_CATEGORY_OTHER`, offered only while the list has a control
+  category): a controlled part that isn't SIL, saved as
+  `COO-CNTL - CAPACITOR - CERAMIC` (`CONTROLLED_PREFIX`). It was "Other",
+  saved as `CONTROLLED - …`, from 2026-11-23 until Tim renamed both on
+  2026-11-30. `componentRatings.ts` skips either prefix like SIL CAT n, so
+  a part saved that week still reads its type. COO-CNTL can't be added to
+  the list as an option, and a restored draft holding "Other" drops it.
 - **Editing keeps the free text box.** About half of the 3,946 existing
   descriptions aren't a Description/Type pair; an edit must not force them
   into one.
@@ -2899,8 +2994,6 @@ from that data; the unit rule and the screen wiring were each verified by
 breaking them and watching tests fail.
 
 Not built yet:
-- **Replacing a datasheet** from ARC. Upload only ever adds a missing one;
-  a wrong PDF is replaced in SharePoint.
 - **Rejecting** a part at a review step. The old app only had Approve; an
   engineer corrects the part and approves it.
 
@@ -3483,6 +3576,12 @@ Pieces: `lib/ecnDistribution.ts` (pure — the rules), `api/ecnDistributionGroup
   or deletes a group; the script seeds the ten only into an EMPTY list.
 - **The form's RCVD (received) column is NOT tracked** (Tim). Comments are
   unchanged: still submitter + mentions only.
+- **A NEW ECN also tells its ticked roles it exists** (Ray, 2026-11-30) —
+  `announceNewEcn` from `useCreateEcn`'s onSuccess, `buildNewEcnNoticeEmails`
+  for the wording: information only, a link to review it, the raiser left off
+  strictly. It records NOTHING (`DistributedTo` / `DistributedAt` belong to
+  the sign-off send, which still goes as before), and is quiet when the groups
+  aren't set up or nothing is ticked. Best-effort, never throws.
 
 ### ECN Checklist — the Cross-Functional ECN Checklist (Form# MFGFRM-038)
 
@@ -4397,6 +4496,50 @@ yet verified behaviourally (post two comments, confirm the second replaces
 rather than doubles) — do that before trusting a real-mode comment thread on
 this list.
 
+**Contact Category** (BusinessIT#80, Katie Fleming, 2026-11-24) —
+`ContactCategory`, a single strict choice (Quality / Accounting / Customer
+Service), added by the same `add-supplier-contact-columns.ps1` (which also
+tops up the choices on an existing column and write/read-back checks a
+throwaway contact). A drop-down beside Status on the contact card and the
+Add contact form, a chip on the collapsed row. Four rules:
+- **Live choices** (`listSupplierContactCategoryChoices`, fallback
+  `SUPPLIER_CONTACT_CATEGORIES`), and `category` is a plain `string`, so a
+  category added in SharePoint shows with no deploy; `withCurrentChoice`
+  keeps a held value in the card's picker.
+- **The column came after the list**: every read asks for it and, on a 400
+  only, retries without and remembers (`readWithCategory`, the MRB Watchers
+  arrangement); a write naming it is then refused, naming the script. Run
+  the script BEFORE the deploy anyway.
+- **A create leaves it out when blank**; `null` clears it on an edit.
+- Pinned in `api/supplierContacts.category.real.test.ts` (fallback verified
+  by breaking it).
+
+**Primary point of contact from the contact** (BusinessIT#83, Teresa
+Yurcich-Shannon, 2026-11-30). A contact card has a **Primary point of
+contact** switch and Add contact has a Yes/No for it. Neither is a column on
+the contact: both write the SUPPLIER's `PointofContact` lookup through
+`useUpdateSupplierPointOfContact`, the side panel picker's hook, so the
+switch, the picker and the **Primary contact** badge can't disagree and only
+one contact can be primary. Rules:
+- **The hook is optimistic** (patches `pointOfContactId`, rolls back and
+  toasts on a refusal), so the switch and the picker move together at once.
+- **Off clears it** (`null`); on replaces whoever it was, and the hint under
+  the switch names them.
+- **Add contact sets it in a SECOND write, after the create** — the contact
+  needs an id first. A refused second write is the hook's toast; the contact
+  still exists and the form still closes.
+- **The primary contact is listed first** on the supplier page.
+
+**A refused contact delete says why** (Teresa, 2026-11-30). She set a contact
+Not Active, then Remove was refused — SharePoint lets her edit but not delete.
+`useDeleteSupplierContact` now toasts `describeListWriteFailure` with "set its
+Status to Not Active instead", and carries `NO_EDIT_FAILURE_EMAIL`: the Save
+failed email had nothing to give back, and without Send-As it failed too, so
+its error was all her Report issue could carry. Pinned in
+`hooks/useSupplierContacts.delete.test.tsx`.
+- Pinned in `views/SupplierDetailView.primaryContact.test.tsx` (verified by
+  making "off" stop clearing) and `SupplierContactFormModal.test.tsx`.
+
 **Comments follow the full house rules** — `commentNotifyRecipients` (not
 ECN's narrower mention-only rule), `autoWatchFromMentions` against
 `resolvePmoSiteUserLookupId` (PMO site, same resolver Gray Market Requests
@@ -4514,6 +4657,89 @@ a row, 30 deliberately hasn't, to show the fallback). `VITE_FABRIC_IN_DEMO`
 is the Pricing Calculator's switch and does not reach this. Pinned in
 `api/supplierPerformance.real.test.ts` (the table name, paging) and the two
 `*.performance.test.tsx` view tests, verified by disabling the SAP-first rule.
+
+#### Core Competency comes from what SAP says we buy — a one-time backfill
+
+Tim, 2026-11-24: 528 of 531 suppliers had no Core Competency. **The choices
+ARE SAP material-group texts** (T023T `WGBEZ60`; "Magnetics - Transformers,
+Ferrite, Choke, Inductor, etc" was split into four), and every PO line has a
+material group, so `scripts/backfill-supplier-core-competency.ps1` fills it:
+
+- **`-PlanTo <dir>`** reads `sap.EKKO` → `sap.EKPO` → `sap.T023T` in the
+  mirrored S/4 database (`db-s4-altronic-prod-roundhouse`, Fabric SQL
+  endpoint, an `az` token on the connection; deleted lines out) and writes
+  `core-competency-proposal.csv`. A group counts at ≥ 10% of the supplier's
+  PO spend, top 3. Groups whose text isn't a choice go through the script's
+  `$GroupToChoices` table; the rest are named in `unmappedTop`, never
+  guessed. The folder must be OUTSIDE the repo (supplier spend).
+- **`-Csv <reviewed.csv> [-Apply]`** applies the `proposed` column as a
+  reviewer left it. It writes ONLY a supplier still blank on a fresh read,
+  refuses a row whose id is now another BP or that names any value the live
+  column doesn't declare (the whole row, never half), sends the
+  `Collection(Edm.String)` annotation, reads every write back, and writes a
+  results CSV. `-Limit n` to try a few first.
+
+- **`-UpdateChoices [-Apply]`** fixes the column FIRST (the apply refuses a
+  value the column doesn't declare): adds Packaging, Raw Material, Freight,
+  Machinery & Equipment and Services, and replaces "Casting / Steel Chemical
+  Connectors" — three choices glued into one — with "Casting / Steel".
+  Keeps every other choice, sorts A–Z, keeps checkBoxes, reads it back, and
+  refuses to retire a choice any supplier still holds.
+
+Supply Chain's decisions (2026-11-24): a ONE-TIME fill after they scrub the
+CSV (a live feed from Medius/SAP is a possible phase 2); add the five
+choices; 10% / top 3 is a fair start; the magnetics rows are reviewed by
+hand (SAP has one group for what the column splits four ways — the plan
+fills only "Magnetics - Transformers"). A `USE ONLY IF…` parent group is
+mapped only where the parent alone says what we buy (raw material, freight,
+service, machinery); **PRODUCT, **AUXILIARY MATERIAL and the rest stay
+unmapped. With the five: 457 proposed, 71 still unmatched (Electro magnets,
+Valves, Keypads, Ignition coil, coating, the vague parents).
+
+**ARC reads the column's LIVE choices and keeps whatever a row holds**
+(`listSupplierCoreCompetencyChoices`, `coreCompetencyOptions`). The mapper
+used to CLAMP to `SUPPLIER_CORE_COMPETENCIES`, so a choice added in
+SharePoint vanished from ARC and the next edit — a whole-array write —
+erased it. That const is only the fallback now; a new choice needs no
+deploy.
+
+**The website shows under the supplier's name** (Tim, 2026-11-24): a link
+opening in a new tab (`websiteHref` / `websiteLabel` in
+`lib/supplierColdCalls.ts`), plain text for a value that isn't an address
+(four live rows read "PERMANENTLY CLOSED"), and Add website — opening
+Details — when blank.
+
+#### The Cold Call Log — suppliers we don't do business with yet
+
+BusinessIT#79 (Katie Fleming, via Feature Request #52; Tim's decisions,
+2026-11-24). `SupplierColdCallsView` at `/supply-chain/cold-call-log`, reached
+from its own Dashboard card (Supply Chain, cooper-green beside Suppliers — Tim:
+"I don't want them to have to go into suppliers first"), a **Cold Call Log**
+button on the Suppliers list, and the Departments menu. One list on `SITES.pmo`, **Supplier Cold Call Log**
+(`VITE_SP_SUPPLIER_COLD_CALLS_LIST_ID`, **no default** — unset, the screen
+says it isn't set up), created by `scripts/create-supplier-cold-call-list.ps1`
+(idempotent, `-WhatIf`, write/read-back check including a second Notes write
+to catch Append Changes). Columns: `Title` (shown Company, required),
+`Website`, `Commodity`, `ContactName`, `ContactEmail`, `ContactPhone`, `Notes`
+(multi-line plain). Five rules:
+
+- **Commodity is free text** (Tim), not the Suppliers List's Core Competency
+  choices.
+- **The contact is plain text**, never a person column — a person at another
+  company isn't in this tenant's directory.
+- **Anyone signed in adds, edits and DELETES** (Tim: "anyone edits"). It's an
+  address book of companies we might call, the Supplier Contacts arrangement,
+  not a record of something that happened. A 404 on delete counts as done.
+- **It links to nothing.** An entry has no BP number, so no lookup to the
+  Suppliers List; a company that becomes a supplier is onboarded through
+  Medius as usual. "Convert to supplier" wasn't asked for.
+- **Edits are diffed** against the cached row (an unchanged save sends
+  nothing), and `websiteHref` links only http(s) — a bare `acme.com` gets
+  `https://`, anything else (`javascript:`, text with spaces) stays text.
+
+Pinned in `lib/supplierColdCalls.test.ts`, `api/supplierColdCalls.real.test.ts`
+(request shapes, real mode) and `views/SupplierColdCallsView.test.tsx` (the
+row wiring verified by mapping the unsorted list and watching it fail).
 
 ### Cost Impact Notices (Supply Chain, ALTRONICSALESTEAM site)
 
@@ -4912,12 +5138,40 @@ Sales folder). Pieces: `api/applicationPhotos.ts`,
   them), ` (2)` for a second from one capture. An iPhone hands every camera
   shot over as `image.jpg`, so without this the folder fills with image.jpg,
   image 1.jpg … The bytes and type are untouched.
-- **No thumbnails yet.** Open shows the photo in SharePoint's viewer. Graph
-  can hand back `thumbnails` for a drive item, but whether those URLs load
-  in an `<img>` from this origin is unverified — the Supplier Logo lesson
-  (an `<img>` carries no token, and a raw SharePoint file URL has no CORS).
-  Test that live before building a grid view.
-- Pinned in `applicationPhotos.real.test.ts` (`USE_MOCK: false`),
+- **It opens as a photo GALLERY** (Ray, 2026-11-24: "a photo gallery a user
+  can preview before clicking to open the image") — DriveLibraryView's
+  opt-in `gallery` prop (`components/PhotoGallery.tsx`,
+  `hooks/useDrivePhoto.ts`). Folder tiles first, then a picture tile per
+  file; a click opens a PREVIEW over the page (larger picture, ← → through
+  the folder's files, Open / Download / Rename / Delete; Rename and Delete
+  close the preview and open their dialog). `?view=list` is the table, and
+  folder links carry it. A tile asks for its picture only once it comes near
+  the screen (`useNearScreen`; with no IntersectionObserver everything counts
+  as visible, but the test setup's stub never fires, so tile pictures don't
+  load in tests — the preview's does).
+- **Where a picture comes from** (`photo()` in `api/driveLibrary.ts`):
+  - **SharePoint's thumbnail first**: `items/{id}/thumbnails?$select=medium|large`
+    gives a `*.svc.ms/transform/thumbnail?…` link. Checked live 2026-11-24:
+    it is **401 with no token** (so a plain `<img src>` can't work), answers
+    CORS `*` with `authorization` allowed, and the Graph `/content` endpoint
+    only 302s to it. So `fetchSharePointThumbnail` (`api/sharepoint.ts`)
+    fetches it with a SILENT SharePoint-resource token.
+  - **It is UNPROVEN which token that service accepts** — it refused the
+    Azure CLI's Graph and SharePoint tokens, and the CLI's tokens are refused
+    by SharePoint anyway (even the pre-signed download link 401'd for them,
+    though that link works in ARC). So:
+  - **Any failure falls back to the whole file** via `download()` (the
+    Download button's pre-authenticated link, proven), and the refusal is
+    remembered for the session (`thumbnailsRefused`) so a folder doesn't ask
+    once per tile. A browser that can't show the file (HEIC on Chrome) shows
+    the broken-picture icon; Open still works.
+  - **Check in the live app which path it takes** (DevTools → Network: a
+    `svc.ms/transform/thumbnail` 200, or `download.aspx` per tile). If it's
+    always the fallback, the thumbnail token is the thing to fix.
+  - Pictures are cached per item + size + modified time; object URLs are
+    revoked on unmount. The demo draws invented SVG landscapes.
+- Pinned in `applicationPhotos.photo.real.test.ts` (thumbnail, fallback, the
+  remembered refusal — verified by removing it), `applicationPhotos.real.test.ts` (`USE_MOCK: false`),
   `ApplicationPhotosView.test.tsx` (the camera button only on a touch
   screen, and the rename — verified by removing it) and `cameraPhoto.test.ts`.
 
@@ -5006,8 +5260,65 @@ column doesn't declare.
 carries the customer's `TargetPrice` (currency) and `EstimatedEAU` (number,
 whole ≥ 1 — `parseEau` reads anything else as null), both optional, entered
 on the line form. Per line, not per quote: a quote is several parts, each
-with its own target and volume. `quoteTargetSummary` (lib/quotePricing.ts)
-is the maths:
+with its own target and volume.
+
+**The card shows EACH PART ON ITS OWN, never totals** (Ray, 2026-11-24): one
+block per line with a target or an EAU set, led by the customer's part number
+(else ours), with its target, our price, vs target, EAU, annual revenue and —
+for `canSeeCost` — GM % and GM $. A line with neither is left out and counted
+in a note. The quote-level totals `quoteTargetSummary` still computes are not
+shown on the card; the quotes list's **Annual Revenue** column (it replaced
+"Total" the same day, when Created and Expires also left the list) is
+`quoteTargetSummary(lines).annualRevenue`. Don't put totals back on the card.
+
+**A target can be given in EUROS** (Ray, 2026-11-24) — `TargetPriceEur` and
+`EurUsdRate` (both Number) on Quote Assemblies, optional. The form has ONE
+target box and a USD / EUR choice ("target can be either USD OR EUR"); in
+EUR the rate box appears and the dollars are shown (`eurToUsd`: € × rate, to
+the cent). The rate defaults to `DEFAULT_EUR_USD_RATE` (1.12, the 2026
+average) on a new line; a line with a euro target opens in EUR with its own
+rate, so changing the default never re-prices an old line. All three are
+stored; everything else reads `TargetPrice`. A USD target = both euro
+columns null (switching a EUR line to USD clears them).
+
+**Each quote has a PROJECT FOLDER** (Ray, 2026-11-24) — a folder directly
+under `General/IC Quotes` in the PMO Documents library (where the PDFs are
+saved too), in a card above Attachments. Pieces: `api/quoteFolders.ts`,
+`hooks/useQuoteFolder.ts`, `components/QuoteProjectFolderCard.tsx`. Rules:
+- **The quote stores the folder's NAME** in `ProjectFolder` (text on Quotes),
+  not an id, so the link reads in SharePoint too. A new rev copies it, and
+  `quoteFolderFor` also finds it on another rev of the same base, so a rev
+  made before the folder existed still shows it. A folder renamed or moved in
+  SharePoint 404s; the card says so and offers "Link a different folder".
+- **Two `driveLibrary` configs, no new Graph code**: one rooted at IC Quotes
+  (list folders to link; create one, `conflictBehavior: fail`), and one
+  rooted AT each quote's folder (`quoteFolderLibrary(name)`, cached per
+  name; its hooks from `quoteFolderHooks(name)`, cached too). The card's
+  breadcrumb therefore never goes above the quote's folder. Navigation is
+  card state, not the URL.
+- **Creating or linking needs the quote EDIT right**, asked inside
+  `useSetUpQuoteFolder`'s mutationFn BEFORE the folder is created (verified
+  by removing it). A folder created but not linked says so, so nobody makes
+  a second. Subfolders and uploads are open to every quote role, like
+  attachments; rename and delete are left to SharePoint.
+- **`ProjectFolder` came after the list was live**, so `listQuotes` /
+  `getQuote` select it and, on a 400 only, retry without and remember
+  (`quoteFolderColumnAvailable`); a write naming it is then refused naming
+  `create-quote-lists.ps1`, and a create leaves it out. Pinned in
+  `quotes.projectFolder.real.test.ts`.
+
+**Quote page styling** (Ray, 2026-11-24): field labels are `text-accent`
+(red; section headings stay grey), and sections are tinted by MEANING —
+`SECTION_TONE` in QuoteDetailView: green = what we sell at (Quote total,
+each line's quoted-quantity panel), blue = the customer's targets (Target &
+volume, with its part blocks on plain surface), yellow = Alternates. Tints
+only, never coloured text; checked by eye in both themes.
+The two columns came after the list was live, so `listQuoteAssemblies` /
+`readAssembly` select them and, **on a 400 only**, retry without and remember
+(`quoteAssemblyEurColumnsAvailable`); a write naming them is then refused,
+naming `create-quote-lists.ps1`. Pinned in `quoteAssemblies.eur.real.test.ts`.
+
+`quoteTargetSummary` (lib/quotePricing.ts) is the maths:
 - **Our price is the unit price at the line's QUOTED quantity** (the
   Subtotal's tier), not the base price.
 - Annual revenue = that price × EAU; annual cost = unit cost × EAU; GM $ =
@@ -5104,6 +5415,25 @@ Parts Roles / CMMS pattern). Each tag implies the ones below it.
   built**; SharePoint list permissions are the real boundary. Don't describe
   the viewer role as securing cost — the Manual says this plainly too.
 
+**Statuses come from the LIVE column** (Ray, 2026-11-24, when Draft was
+removed and Waiting on labor / Waiting on customer / Waiting on material
+quotes / Revisiting COGS / Engineering Task in process were added in
+SharePoint). `listQuoteStatusChoices` → `useQuoteStatusChoices` reads the
+`Status` choices; `QUOTE_STATUSES` is only the fallback (and the demo's).
+Four rules:
+- **`QuoteStatus` is a `string`, read AS STORED** — an old "Draft" (one live
+  quote had it) is kept and shown, offered in its own picker
+  (`withCurrentChoice`) and as a list pill, never re-read as something else.
+- **A new quote and a new rev start with NO status** (`""`, left out of the
+  create POST): the column has no default and isn't required. The list has a
+  "No status" pill (`?status=none`) while any quote has none; a `""` write
+  clears the column (`null`).
+- **Outcomes are still `QUOTE_OUTCOME_STATUSES`** (Won / Lost / Expired —
+  manager only); every other status is a working one any quoter sets. The
+  Dashboard's open count is "latest rev with no outcome".
+- **The Sent-edit guard and the save-PDF prompt still key on the literal
+  `"Sent"`** — renaming that choice in SharePoint breaks both.
+
 **Pricing — `lib/quotePricing.ts`, pure, the single source of truth.** GM is
 `(price − cost) / price`.
 
@@ -5175,7 +5505,13 @@ names are compared case- and punctuation-insensitively. `CustomerCode` has
 Enforce Unique Values; the in-app check only gives the friendly message first.
 **Only a manager creates or edits customers**, and a customer is **retired**
 (`Active`), never deleted — quotes point at it. `CustomerNumber` is TEXT so
-SAP leading zeros survive.
+SAP leading zeros survive. The edit form says **Status: Active / Retired**,
+not a bare Yes/No under "Active" — on 2026-11-24 a new customer was retired
+by mistake in the same edit that typed "TBD" as its number, then looked
+missing everywhere. The customer list shows EVERY customer, retired ones
+marked (no "Show retired" toggle — a hidden row can't be switched back). Only
+New quote's picker leaves retired ones out, and it NAMES them, with a link to
+the customer list.
 
 **Revisions.** Two actions: **New rev** (`api/quoteRevisions.ts`) copies the
 header (customer reference, alternates and links included, all in the create
@@ -5217,15 +5553,27 @@ made deliberate. **The latest rev is DERIVED** (highest `Rev` for a
   `useCurrentUser()`'s display name and MAILBOX (never `account.username`)
   through a ref, and the model carries them field by field (`preparedBy`, null
   when both blank). It sits beside "Prepared for".
-- **Each line spans the page width** (Ray, 2026-10-09): a grey band with the
-  number + part # in bold and the description on the SAME line after an em
-  dash (wrapping under the part number), then a smaller grey "SAP part no. … ·
-  Your part no. …" line (blanks omitted); a full-width "Quantity | Unit price |
-  Subtotal" row at the quoted quantity; a "Volume pricing" table only when the
-  line has breaks; and a right-aligned "Total" after the lines. The band moves
-  to the next page unless it and the next table's header + row fit. Pinned by
-  tests reading x / y positions out of the content stream (the em dash is the
-  WinAnsi byte 0x97 there).
+- **The lines are ONE "QUOTED ITEMS" table** — PART # | DESCRIPTION | PRICE
+  (every tier, range label in a fixed sub-column) | QTY | SUBTOTAL — with the
+  header repeated on every page and a right-aligned Total after it. The Part
+  and Price cells are drawn by hand (several fonts in one cell).
+- **The CUSTOMER's part number leads** (Ray, 2026-11-24: insourced parts are
+  never given an Altronic number): bold Courier is `customerPartNumber`, with
+  "Altronic …" and "SAP …" in small print beneath when set. A line with no
+  customer number leads with the Altronic number. Screens are unchanged.
+- **The Altronic part number (`Title`) is OPTIONAL** (Ray, 2026-11-24). A
+  line needs the customer's part number OR an Altronic one (form rule), and
+  `quoteLinePartNumber` (customer first, else ours) is how a line is named
+  everywhere — card heading, aria-label, delete confirm, PDF problems,
+  revision warnings. The create POST leaves `Title` out when blank. Title is
+  still marked REQUIRED on the SharePoint list; Graph doesn't enforce that,
+  but SharePoint's own edit form does until it's switched off there.
+- **Column widths are tuned against wrapping** (`COL_*` in lib/quotePdf.ts):
+  QTY is 10% so a five-digit quantity stays on one line (6% wrapped it), and
+  SUBTOTAL is 15% for an eight-figure amount; both came out of Part # and
+  Description. Pinned by a test asserting `12500` and `$12,346,750.00` are
+  single text runs — verified by restoring 6% and watching it fail. Check a
+  width change by rendering the PDF and looking (the QC Forms recipe).
 
 **Saving is EXPLICIT.** Generate downloads locally and saves nothing; **Save
 to folder** (`api/quotePdfFiles.ts`) writes to `General/IC Quotes` in the PMO
@@ -5347,9 +5695,8 @@ names — **the internal names are the contract** with `lib/pricingMapper.ts`):
 
 The first four carry documented defaults — they gate nothing by themselves.
 NP Sub-Assemblies and Customer Quotes have none; unset means their screens say
-so (`NEW_PRODUCT_PRICING_CONFIGURED` / `CUSTOMER_QUOTES_CONFIGURED`). All
-eight `VITE_*` vars (the six ids plus the two preview vars below) are in
-`deploy.yml`'s named list and `vite-env.d.ts`.
+so (`NEW_PRODUCT_PRICING_CONFIGURED` / `CUSTOMER_QUOTES_CONFIGURED`). All six
+list-id `VITE_*` vars are in `deploy.yml`'s named list and `vite-env.d.ts`.
 
 **EVERY LIST HAS UNIQUE (non-inherited) PERMISSIONS, and that is the
 design.** Hiding a column in ARC is UI-only — the bundle is public and Graph
@@ -5399,27 +5746,21 @@ admins get "Run Queries and Mutations" on the GraphQL API item.
 - The name column is `PersonName`, never `DisplayName` (Graph silently drops
   that field).
 
-#### The preview switch — and how to go live
+#### Live — the roles list alone decides
 
-`PRICING_LIVE` (`VITE_PRICING_LIVE`) is off by default. While it is off, only
-the addresses in `PRICING_PREVIEW_USERS` (`VITE_PRICING_PREVIEW_USERS`,
-default `ray.white@altronic-llc.com`) get ANY rights — whatever the roles list
-says, ARC admins included (`previewAllows`, applied in front of both
-`useMyPricingAccess` and `useResolvePricingAccess`). Everybody else still sees
-**"Pricing — Coming soon"** on the Dashboard and in the Departments
-menu; the real card and menu entry show only to someone with access
-(`pricingAccess: "with" | "without"` in `Header.tsx`).
+**Pricing is LIVE** (Ray, 2026-11-23). The review switch that kept it to one
+person — `PRICING_LIVE` / `PRICING_PREVIEW_USERS` (`VITE_PRICING_LIVE`,
+`VITE_PRICING_PREVIEW_USERS`), `previewAllows`, `inPreviewOnly` and the
+"Pricing — Coming soon" card and menu row — was REMOVED, not switched on.
+Somebody on the Pricing Roles list sees the card and the menu entry; somebody
+not on it sees nothing (the Insourcing Quotes arrangement), and an address
+landing on `/sales/pricing` gets "You don't have access to Pricing".
 
 **The tool is called "Pricing"** everywhere a user sees it — Dashboard card,
 Departments menu, page title, breadcrumb, access notices (Ray, 2026-10-15).
 "Sales Pricing" survives only in code comments and this file's headings. **The
 Dashboard card carries NO count** — a description card, like Customers and
-Visit Reports — so the Dashboard reads no pricing list at all. An empty preview list
-lets the roles decide rather than locking everybody out. Mock mode ignores the
-switch.
-
-**Going live**: populate Pricing Roles, apply the permission matrix, set the
-repo variable `VITE_PRICING_LIVE=true`, redeploy.
+Visit Reports — so the Dashboard reads no pricing list at all.
 
 #### The request workflow — `hooks/usePricingRequests.ts`
 
@@ -5427,6 +5768,9 @@ repo variable `VITE_PRICING_LIVE=true`, redeploy.
 Awaiting SAP → Submitted → In Review → Priced       (and Cancelled)
 ```
 
+- **The customer is OPTIONAL** (Ray, 2026-11-23) — a generic request has none.
+  Everything downstream falls back to "the customer", the customer discount
+  to the standard 34%, and the customer PDF leaves out PREPARED FOR.
 - **Either part number will do** (Ray, 2026-10-13). The form looks the OTHER
   one up in SAP when either box is left, filling only BLANK boxes; somebody
   who only knows the SAP number gets the Altronic (old) number pulled in.
@@ -5462,6 +5806,17 @@ Awaiting SAP → Submitted → In Review → Priced       (and Cancelled)
   (`commentNotifyRecipients`, mention → watcher on Post, resolved on the
   **Sales** site). Any role can download a **customer price confirmation
   PDF** of a PRICED request.
+- **The Tour** (`components/PricingTour.tsx`, Ray, 2026-11-23) — a button on
+  the Pricing bar opening a two-track walkthrough (Requesting a price / Pricing
+  a request) of explanation beside DEMO screens, invented data only. **Each
+  demo screen mirrors a REAL screen** (list, form, request page, Price this
+  request, comparables) — change one with the screen it copies, and check it
+  against a screenshot. **Its
+  email previews are built by the real `lib/pricingAlerts.ts` builders** fed
+  demo data, so a change to the emails' wording or recipients reaches the tour
+  with no edit; the "Every email" table beside them is hand-written — change
+  it with the workflow. `PricingStatusChip` moved to `pricingFields.tsx` so
+  the tour can use it without a cycle (pricingAtoms renders the button).
 - **The quick price calculator** (Ray, 2026-10-15) — a **Calculator** button
   on the PRICING BAR (`PricingNav`), so it lives in the Pricing tool only —
   it was in the top bar for an hour and Ray moved it. Every pricing role gets
@@ -5558,28 +5913,56 @@ falls back to the admins.
   The workbench is keyed on `${id}-${status}`, so opening a Submitted request
   (→ In Review) REMOUNTS it — a test must wait for In Review before typing.
 
-#### SAP data — the Fabric seam, partly wired
+#### SAP data — the Fabric seam, ALL live
 
 `api/pricingLookup.ts` is the ONE seam to SAP: parts (by either number),
 customers, per-MPG distributor discounts, each customer group's discounts
 on a material and its MPG (`sapCustomerGroupDiscounts`), MPG and family parts.
-It is
-**read-only** — ARC never writes to SAP or Fabric. The data will come from the
-Fabric SAP warehouse through Tim's Fabric API-for-GraphQL module
-(`api/fabric.ts` on Tim-Sandbox); the table names are still to come. Until
-then:
+It is **read-only** — ARC never writes to SAP or Fabric. **Every lookup is
+live** (2026-11-23), through the Fabric API for GraphQL (`api/fabric.ts`).
 
 - **Mock mode** reads the warehouse stand-in in `data/pricingMockData.ts`.
-- **Real mode throws `PricingDataNotConnectedError`** from every call, and
-  `SAP_DATA_CONNECTED` is false, so every screen shows **typed entry from the
-  start** — typed cost, typed customer (`SapCustomerPicker`), no comparables —
-  rather than breaking. `usePricingLookup`'s queries report `notConnected` and
-  never retry it.
+- **Live** (`SAP_PART_LOOKUP_LIVE`: real mode, or the dev demo with
+  `FABRIC_IN_DEMO`) reads the tables below. Without a Fabric endpoint every
+  call throws `PricingDataNotConnectedError`, `SAP_DATA_CONNECTED` is false,
+  and every screen shows **typed entry from the start** rather than breaking.
 
-Wiring it is that one file plus flipping `SAP_DATA_CONNECTED`. **Four
-lookups are live now** — the Calculator's cost (below), and the request
-form's part (with its list price) and customer lookups (the section after it). Each has its own
-switch; everything else in the seam still throws.
+**ARC's tables, in the `Altronic_Business_IT` warehouse** — created and
+refreshed by `arc-pricing-tables.sql` (given to Ray, 2026-11-23; kept out of
+the public repo) from the mirrored S/4 `rpt` views, refreshed daily by
+`dbo.usp_refresh_arc_pricing` (TRUNCATE + INSERT — dropping a table can drop
+it from the GraphQL item):
+
+| GraphQL | From | Feeds |
+|---|---|---|
+| `tbl_arc_material_list_prices` | `rpt.vw_material_list_price`, one row per material | the part lookup, the Calculator's cost, MPG + family comparables (`MaterialPriceGroup`, `FamilyPrefix`) |
+| `tbl_arc_price_group_discounts` | `rpt.vw_price_group_discount`, current ZD04 % rows | the customer's MPG discount; `PriceGroup = 'A0'` IS the distributor discount (`DISTRIBUTOR_PRICE_GROUP`) |
+| `tbl_arc_price_group_material_discounts` | `rpt.vw_price_group_material_discount` | the customer's material discount (beats the MPG one) |
+
+Five things that are load-bearing:
+
+- **The materials table holds EVERY material.** The COGS cost table
+  (`tbl_cogs_material_api`, from `rpt.vw_cogs_material`) keeps only plant
+  status 40/45/50, so a new part at status 12 — 1027-0397-00, reported by
+  Ray — read as "not in SAP" (359 parts at 12, 3,050 at 60). The part lookup
+  and the Calculator moved off it; the column names are the same.
+  **`api/panelBomCosts.ts` still reads the COGS table** and has the same gap.
+- **The "customer group" is SAP's customer PRICE GROUP** (KNVV-KONDA, A0–AC) —
+  the code `vw_sales_customer` hands the picker as `CUSTOMER_GROUP`.
+- **Discounts are stored POSITIVE** (SAP holds ZD04 as `-25.000`), current
+  percentage rows only (`IS_CURRENT = 'X'`, not 'Y').
+- **A0 as the distributor discount is a reading, not a decision on record** —
+  it is "DIST Domestic Distributor" and reads 34% on the common price groups.
+  `rpt.vw_material_price_group_discount` looks like the distributor table and
+  has NO current rows (all expired 2018).
+- **The list price still comes from `tbl_altronic_user_pricings`** for one
+  part; the materials table's `ListPrice` agreed with it on every row
+  (2026-11-23 — the 863 "differences" were all $0, which is no price), and is
+  what the comparables use. A panel that runs past 10,000 parts throws rather
+  than averaging a partial list.
+
+Pinned in `pricingLookup.discounts.real.test.ts`, `.part.real.test.ts` and
+`.materialCost.real.test.ts` (`USE_MOCK: false`, invented values).
 
 #### The Calculator's cost table — the first real Fabric read
 
@@ -5718,10 +6101,9 @@ FABRIC_IN_DEMO`) and their `…_CONNECTED` twins (also `FABRIC_ENABLED`).
   feeds `SapPart.listPrice`, so the New Product SAP comparison and a customer
   quote's SAP-part line get it with no change of their own. Pinned in
   `pricingLookup.part.real.test.ts` (verified by dropping the price).
-- **The per-MPG distributor discount is still NOT wired.** In live mode
-  `sapMpgDistributorDiscounts` throws not-connected, and `useSapComparison`
-  reads that as the standard 34% (footnoted on the card) — never as "SAP
-  isn't connected", which hid real list and cost figures behind a banner.
+- **The per-MPG distributor discount is live** (A0, above). An MPG with no
+  A0 row is the standard 34%; `useSapComparison` still reads a not-connected
+  answer as 34% rather than hiding real list and cost figures behind a banner.
 - **The form looks the part up AS YOU TYPE** — at once on the 10th SAP digit,
   else 400 ms after typing stops — and warms the endpoint as it opens. It
   fills only BLANK boxes, so a typed Altronic number is kept.
@@ -5792,6 +6174,14 @@ FABRIC_IN_DEMO`) and their `…_CONNECTED` twins (also `FABRIC_ENABLED`).
 - **The worksheet's right column is ONE sticky block** on wide screens
   (`xl:sticky`, scrolling inside itself past the window height). Only the
   Save panel used to be sticky, and the cards under it slid beneath it.
+- **↻ Pull SAP cost** (Ray, 2026-11-23) on every component row and standalone
+  part asks SAP FRESH (`usePullSapPart`, `staleTime: 0`, same cache entry as
+  `useSapPart`) and puts SAP's cost in the BASE, marked `sap`, whatever the
+  line came from (`pullSapCost` in `lib/sapPartFill.ts`). A blank number is
+  filled from SAP; typed numbers, the description and the adjusted cost are
+  never touched. Not in SAP / no cost there: nothing changes, and a toast says
+  why. A CSV line pulled this way is `sap` now, so a re-upload that no longer
+  carries it drops it like any CSV line.
 - **Each line has a BASE cost** (the JSON field `uploadedCost`, named for the
   CSV case) and a `source`: `csv` and `sap` base costs are never edited — the
   manager types an ADJUSTED cost; a `manual` line's base cost is typed and
@@ -6554,6 +6944,69 @@ rather than a bespoke multi-key sort, so it still plugs into the shared
 flipping direction reverses both the group order and the within-group date
 order together — accepted, since compressing two sort keys into one numeric
 value is the standard trade-off here).
+
+### Quality Fixture Log (Quality Control, PMO site)
+
+Tim, 2026-11-23: the "Quality Control Custom Equipment Log — calibration not
+required" — every custom QC fixture, tester and gauge, numbered QF1, QF2 …
+QF63A, QF63B … QF99, then QF200 … (no QF100–199). Routes `/quality/fixtures`,
+`/quality/fixtures/:id`, `/quality/fixtures/roles`, lazy-loaded; a
+cooper-green Dashboard card and a Departments entry under Quality Control.
+
+**The list is QFLOG on `SITES.pmo`** (`4e8c5134-83ee-4600-ab81-286c9161e2f9`,
+`VITE_SP_QUALITY_FIXTURES_LIST_ID`, that value as the documented default — it
+gates nothing). Tim loaded it from the old list before ARC touched it, so two
+columns are `field_N` (`lib/qualityFixtures.ts` is the one translation):
+
+| Column | Is |
+|---|---|
+| `Title` | the fixture number (shown "Fixture #") |
+| `field_1` | Description |
+| `field_2` | Comment (single line) |
+| `Active` | Yes/No — No = retired. A blank reads as ACTIVE |
+| `Location` | where it's kept |
+| `PartNumbers` | products / part numbers it tests (multi-line plain) |
+
+`Active`, `Location` and `PartNumbers` — and the **Quality Fixture Roles**
+list (`VITE_SP_QUALITY_FIXTURE_ROLES_LIST_ID`, default
+`619dfcf7-ab4a-4dfc-9095-766be7ab6983` — it admits only the people on it, so
+the default locks nobody out; empty = nobody edits, everyone reads) — come
+from `scripts/setup-quality-fixture-log.ps1`,
+which reports until `-Apply`, sets Active = Yes on every blank row, and
+write/read-back checks every column. Its `-UpdateFrom <file>` brings QFLOG up
+to date from the paper log ("Fixture|Description" per line, kept OUTSIDE the
+repo): adds what's missing, updates a description that differs, trims a
+padded number, only REPORTS a fixture the paper hasn't got — never deletes or
+retires. The 2026-11-23 paper log (Rev. 10/98, QF1–QF390) differed in 12
+places: QF388–390 new, QF40–42 descriptions cut off at "(900 ", "QF65 " and
+QF75 padded, and four hyphens the paper has as "–". Tim ran it with
+`-Apply` that day; a read-back found QFLOG matching the paper exactly (291
+rows, all Active). **The az CLI's Graph token reads the site but is refused
+writes** (no Sites scope), so the script is run by a person in their own
+terminal. The old conversion errors in both
+copies (`AGO@` for `"GO"`, `ABURN IN@`, `GERHARDT=S`) were left alone on
+purpose.
+
+Five things that are load-bearing:
+
+- **Retire, never delete.** No delete in the API or the UI
+  (`qualityFixtures.real.test.ts` asserts it). A retired fixture keeps its
+  number, and **numbers are never reused**: the clash check counts retired
+  fixtures too.
+- **Next number = highest + 1, never count + 1** (`nextFixtureNumber`) — the
+  log jumps QF99 → QF200 and has lettered pairs. The form fills it in and it
+  can be typed over; `fixtureNumberProblem` (blank, not `QF<digits>[letter]`,
+  taken — any case) is asked in the form AND by the API against a **fresh**
+  read before the POST (or a PATCH that changes the number).
+- **Edits are DIFFED** against the cached row; nothing changed → nothing sent.
+- **Roles** (`lib/qualityFixtureRoles.ts`, the Plant Map arrangement):
+  `editor` adds, edits, retires and changes attachments; `admin` (implies
+  editor) also manages the roles list; **an ARC admin gets ONLY the roles
+  list**. Every write asks `editFixturesGate` / `manageFixtureRolesGate`
+  inside its mutationFn via `useResolveQualityFixtureAccess` (awaits the
+  lists). Verified by removing the gate and the fresh check.
+- **Attachments are open to read**: the detail page's `AttachmentsSection`
+  (parent `qualityFixture`, PMO site) is `readOnly` for non-editors.
 
 ### Panel Orders — moving in the old Panel Job Dashboard (2026-11-13)
 
@@ -11499,14 +11952,19 @@ and Ray. Hard-coded in `lib/eirWorkflowEditors.ts`, the
 
 A grid of buttons, one per screen ARC admins look after, grouped by
 department, with a search box (Tim, 2026-11-19 — it replaced a column of 17
-links down the side of the Admins page). `ADMIN_GROUPS` in
+links down the side of the Admins page; built on the shopfloor-management
+branch and brought forward on its own 2026-11-23). `ADMIN_GROUPS` in
 `views/AdminHomeView.tsx` is the list, as DATA. **A new admin screen gets an
 entry there in the same commit**, wherever its route lives: Harness specs,
-Operations "Who's notified" and shop floor settings are inside their
+Operations "Who's notified", shop floor settings and Fixture Log Roles are
+inside their
 departments and still listed. `AdminHomeView.test.tsx` checks every button's
 `to` is a `path=` in `App.tsx` and that nothing the old link list offered
 was dropped. The header's Admin tab goes to `/admin`; the Admins list is
-`/admin/admins`. Only ARC-admin screens belong there — one gated by another
+`/admin/admins`. **Every admin screen's "Admin →" link goes to `/admin`**,
+never `/admin/admins` (that was the hub before `/admin` existed); the same
+test reads every `Admin*View.tsx` and fails on a link back to the list. Only
+ARC-admin screens belong there — one gated by another
 role (MCN Settings, Pricing Roles while in preview) would open to "no access".
 
 ## Admin → Quick Links
@@ -11737,6 +12195,55 @@ This fires for comments on **six entities** — Engineering tasks, EIRs, Operati
 If `VITE_SHARED_MAILBOX` is unset, the app falls back to a console.warn (real mode) or console.info (mock mode) — no mail goes out, comments still post normally.
 
 **A send that FAILS is no longer silent** — see "Mail that doesn't send says so" under Cross-cutting rules. Step 2 above (Send As per user) is the one that bites in practice: a person who was never added notifies nobody, and before the toast existed nothing anywhere said so.
+
+### Out of office — shown in the comment box, before Send (BusinessIT#4)
+
+Brandon Mirto: the Power Apps app sent mail AS the commenter, so automatic
+replies reached them; ARC sends from the shared mailbox, so they land there
+unread. Now a line above every comment box says who the comment will email
+that is out of office (`components/OutOfOfficeNote.tsx`, `hooks/useOutOfOffice.ts`,
+`api/mailTips.ts`, rules in `lib/outOfOffice.ts`). Built 2026-11-25. It was
+first an after-send toast; Tim asked for before-Send, so the toast was removed
+— don't bring both back, or people are told twice.
+
+- **The scope is `MailTips.ReadBasic.Shared`** (`mailTipsScopes`), NOT
+  Mail.Read. The Graph docs list Mail.Read as "least privileged", but it reads
+  the signer's inbox; Exchange's own refusal (tested with the az CLI token)
+  named MailTips.ReadBasic.Shared as accepted, and it is user-consentable.
+  Plain `MailTips.ReadBasic` is not a delegated scope on the Graph service
+  principal. Asked SILENTLY, like `directoryScopes`, never in `graphScopes`.
+  **It must be added to ARC's app registration** (and ideally admin-consented)
+  before the line ever shows; until then the call fails and nothing is shown.
+- **Looked up when someone becomes relevant, never as a company-wide sweep.**
+  A daily all-directory cache was considered and turned down (Tim agreed):
+  replies change during the day, a morning copy misses the sick-day case, and
+  storing everyone's reply in localStorage leaves it on shared PCs.
+- **Each PERSON is cached in memory for 15 minutes** (`MAIL_TIPS_CACHE_MS`),
+  "not away" included, so adding a mention asks only about the new name. A
+  failure pauses asking for 15 minutes. `findOutOfOffice` never throws.
+- **Who is checked**: mentions from the moment they're picked, while their
+  `@Name` is still in the text; the page's `notifies` (watchers + assignees,
+  `commentAudience(...)` with the same arguments the page's add-comment hook
+  gives `commentNotifyRecipients`) only once something is written, so opening
+  a page costs nothing; on a reply, also the person replied to. **Never the
+  signer** — `findOutOfOffice` drops every address `resolveMyIdentity()` has.
+  Copies to a linked record (task / BR mirrors) are not checked.
+- **Every comment box must be given `notifies`** — the composer AND the
+  thread. `views/commentOutOfOffice.wiring.test.ts` reads all 25 files; a new
+  comment box belongs in its list. Customer Notes (mentions only) passes none.
+- **The hook is plain state, not React Query**: the composer renders in many
+  places with no query client, and it sets state only when the set of away
+  people changes, so the usual "nobody away" never re-renders the box.
+- **Only replies active NOW count** (blank message = off; a start in the
+  future or an end in the past is skipped; times asked in UTC); a recipient
+  Exchange answers with an `error` is skipped. Demo mode: the synthetic
+  Marcus Webb is always away.
+
+UNVERIFIED until the scope is on the app registration: a real successful call,
+what Exchange returns for a scheduled-not-started reply, and for a guest's
+external address. Pinned in `lib/outOfOffice.test.ts`,
+`api/mailTips.real.test.ts`, `components/CommentComposer.outOfOffice.test.tsx`
+and the wiring test — each guard verified by removing it.
 
 ### One email per reason, Bcc'd — not one per person
 
@@ -12074,6 +12581,9 @@ looked at. Three things it had to learn:
   sees typing. **`SHOT_THEN_CLICK="Look up"`** presses a second button AFTER
   the typing (and says if it was disabled), and **`SHOT_WAIT_MS=1500`** waits
   for the result.
+- **`SHOT_STORAGE='{"arc-open-items":[…]}'`** seeds localStorage before
+  sign-in (a non-string value is stored as JSON) — how to start a page with
+  tabs kept open, or any other remembered choice.
 - **Page errors are printed** after the capture (exceptions, `console.error`,
   `console.warn`) — a screenshot alone can't show why something didn't
   happen.
@@ -12799,6 +13309,25 @@ track but aren't assigned to are remembering it or waiting for an email).
   predicate. A control that renders and filters nothing is worse than one
   that isn't offered.
 
+### The task filter bar has a Category axis — Altronic-LLC/BusinessIT#76
+
+Brandon Mirto, 2026-11-19: searching "label" finds every task that MENTIONS a
+label, when the question is which tasks ARE label changes. `category=` (a
+comma-separated list; no choice holds a comma) is in `FILTER_PARAM_KEYS`, and
+`Filters.categories` is a multi-select, ORed.
+
+- **`FilterBar` offers it only when given a `category` spec** —
+  `TASK_CATEGORY_FILTER` (Category, `CATEGORIES`) on the Engineering List and
+  Kanban, `OPERATIONS_TASK_TYPE_FILTER` (Task Type) on the Operations ones,
+  each matched by its own predicate (`category` / `taskType`).
+- **A task with no category never matches a selection.**
+- **Not in the "All tasks" scope**: Categories and Task Types are different
+  choice sets, so the view passes no spec there and `filterCombinedTasks`
+  drops `categories` — the project-filter rule, so a `category=` left in the
+  URL can't narrow the list invisibly.
+- **An ARC-wide tagging system was floated and NOT built** — Brandon only
+  asked for the dropdown. Revisit if tags are wanted across lists.
+
 ### Task filters live in the URL and must survive navigation
 
 `filterSearch(search)` in `useFilters.ts` extracts the filter params
@@ -13288,6 +13817,15 @@ per-feature file convention as `DetailView.projectRef` /
 `DetailView.watchers`, since `DetailView.tsx` has no broader test harness in
 this repo.
 
+**A child task starts with its parent's watchers** (Altronic-LLC/BusinessIT#78,
+Alexander Masgras, 2026-11-23). Only the starting value of the Watchers picker
+— the creator can add or remove anyone before Create, and `useCreateTask`
+still adds the creator. The parent's people are put FIRST in the picker's
+options (`allPeople`), because `PersonMultiSelect` rebuilds the selection from
+its options on every change and would drop a selected person who isn't among
+them — possible while the task list is a partial preview. Nothing else is
+inherited (assignees, dates, status).
+
 ### Task detail: "Create Build Request" — and the link that is DERIVED, not stored
 
 Added 2026-09-20 (Ray: "a clean way to create a build request from a task…
@@ -13516,6 +14054,62 @@ both pages use them.
   comments remain. Read-only `CommentThread` (no `onEdit`, no `onReply`);
   nothing written, nobody emailed. Part comments from before the link are
   NOT shown — the panel covers the request's own thread only.
+
+### A build request raised from an EIR, Gray Market request or FAIT — #68/#69/#65
+
+Femi (EIR), Brandon (GMR), Jerrod (FAIT). Tim's decisions, 2026-11-23, all
+built: a **Build requests** card on each record (`SourceBuildRequestsCard`)
+lists the requests raised from it and opens `BuildRequestFormModal` with
+`fromSource`. Rules in `lib/buildRequestFromSource.ts`.
+
+- **The link is stored ONCE, on the request**: `EIRReference` and
+  `FAITReference` (SINGLE lookups, same site — bare integers) and
+  `GrayMarketRequestId` (a NUMBER: the Gray Market list is on the PMO site
+  collection, which a lookup can't reach). The record's side is derived
+  (`buildRequestsForSource`), the TaskReference arrangement.
+  `scripts/add-build-request-source-columns.ps1` adds them (`-WriteCheck`
+  for a throwaway-row read-back). Until it has run, the READ asks for them
+  and on a 400 only retries without and remembers
+  (`buildRequestSourceColumnsAvailable`), and a CREATE refused with a 400
+  before any read learned the columns exist is sent again WITHOUT the link —
+  the person still gets a build request, and the form toasts that the link
+  wasn't stored (`sourceLinkSaved`). Pinned in real mode in
+  `api/buildRequests.sources.real.test.ts`.
+- **The #58 task rule still holds.** The source's linked task is PRE-PICKED,
+  never locked: an EIR's promoted task (`linkedTaskForEir`), or that of the
+  EIR a GMR's free-text EIR No. / a FAIT's EIR lookup names — only when
+  exactly one EIR and one task answer. Otherwise the usual picker.
+- **Projects**: the EIR's; a FAIT's own, else its EIR's; a GMR has no
+  project column, so its EIR's.
+- **The record's part becomes the first part**, after the request exists,
+  through `useCreateBuildRequestItem` — a failed part is that hook's toast,
+  never a failed create. EIR: Altronic # (else MFG #) + title; GMR: AI Part
+  No. (else the SAP P/N Title) + description + `parseQuantity(Qty of Parts
+  for BR)` (0 or unreadable = none); FAIT: SAP Part Number + description +
+  drawing number. Editable on the form; clearing the number adds none.
+- **Comments are copied ONCE** (`buildSourceCommunication`, oldest-first,
+  original authors), under a "Raised from <noun> <label>" note. No live
+  mirror — Tim's call; EIRs would otherwise get every part comment.
+  `earlierLinkedComments`' note filter now matches any "Raised from …".
+- **A GMR writes the new number into its own `Build Request No` text
+  column** (`onCreated` on its page, through `useUpdateGrayMarketFields`, so
+  the Engineering-card change alert fires). Never over what's there:
+  `grayMarketBuildRequestNo` appends after a different number, skips one
+  already listed.
+- The request's page shows **Raised from** (`BuildRequestSourceLinks`) — an
+  EIR by number (the EIR list is always cached), a GMR / FAIT by its cached
+  label, else "Gray Market request #12"; it doesn't fetch those lists.
+- **Link existing** (Tim, 2026-11-23 — Jerrod's #65 says "link") on the
+  same card links a request that already exists: `linkableBuildRequests`
+  (everything not linked HERE, open first), then `setBuildRequestSourceLink`
+  through `useSetBuildRequestSourceLink` (optimistic, Undo to the previous
+  link). A request holds ONE link per kind, so one linked to another record
+  is MOVED, after a confirm (`linkedElsewhere`). Each linked row has Unlink
+  (confirm; writes `null`). Anyone signed in, like #58's task link. No
+  comments copied, no part added, no email. The GMR write-back runs on a
+  link too (`onLinked`); an unlink never edits the GMR's typed number. The
+  API refuses a link while the columns are known missing, naming the script.
+- Not built: Operations tasks as a source.
 
 ### List or Kanban is remembered — BusinessIT#51
 
@@ -14227,9 +14821,23 @@ Four pieces, each with one job:
   standing fact about the account, not news about this page, and a permanent
   stripe above every screen pushed the page down a row for anyone missing one
   list. Two renderings, chosen by the `lg` breakpoint rather than a
-  measurement: the sentence inline (truncating, and clickable because it
-  truncates), or a single alert icon that opens the same popup. The popup opens
-  UPWARD — the footer is pinned to the bottom of the window.
+  measurement: the sentence inline (clickable, opening the full message), or a
+  single alert icon that opens the same popup. The popup opens UPWARD — the
+  footer is pinned to the bottom of the window.
+  **A sentence too long for the row SCROLLS** (`components/Marquee.tsx`,
+  BusinessIT#81, 2026-11-25). It used to wrap, which made the footer taller and
+  squeezed the maintainer line onto several rows; truncating hid most of it.
+  The marquee measures the text against its box (ResizeObserver) and scrolls
+  only when it overflows, at a constant 40 px/s, two copies (the second
+  `aria-hidden`) sliding by half the track, edges faded, paused on hover or
+  keyboard focus; under reduced motion it truncates instead. **Its duration is
+  set inline (`animationDuration`)**, never through a CSS variable in the
+  `--animate-marquee` theme value: a var() there resolves at `:root`, so a
+  per-element value never reaches it (found by checking the computed style).
+  The maintainer line is `shrink-0 whitespace-nowrap` and names "Ray White"
+  (the link still mails the address); the notice takes the spare width
+  (`lg:flex-1`). On a phone the alert icon shares the buttons' row, so the
+  footer is two rows.
 
 Seven things that are load-bearing:
 
@@ -14589,6 +15197,49 @@ reintroducing the bug:
 It renders in **both** header clusters — the `sm:hidden` mobile one and the
 desktop one — like `SuggestFeatureButton` and `NotifyAppManagerButton`. A
 button added to only one is invisible on the other form factor.
+
+### Records kept open — the tab strip under the header (BusinessIT#74)
+
+Thomas Terhune (ARC Feature Request #48) kept a browser tab open per task he
+was working on. Tim's decisions, 2026-11-24: a **strip of tabs** under the
+header (not a header menu or a side rail), added only by a **Keep open**
+button (never by visiting), for **any record with a page**, and **reorder by
+drag in the first version**. Pieces: `lib/openItems.ts` (pure rules),
+`hooks/useOpenItems.ts` (the store), `components/OpenItemsBar.tsx` (the
+strip, rendered INSIDE the sticky `<header>` so it stays in reach), and the
+button in `DetailTopBar`.
+
+- **A page opts in with `keepOpenLabel`** on `DetailTopBar` — 28 record pages
+  do; settings / admin screens using the same bar don't. Pass `undefined`
+  until the record has loaded, so a tab is never saved as "Loading…". A new
+  record page passes it too, usually `tabLabel(number, title)`.
+- **The tab is keyed by router `pathname`** (no query string), and its label
+  follows the record: `KeepOpenButton` renames a kept tab whenever the page
+  renders with a different label. The category (the bar's chip) is the tooltip.
+- **Per browser, localStorage `arc-open-items`**, every access in try/catch;
+  the `storage` event keeps other ARC tabs in step. Not shared between devices
+  or people — ARC has no server. `src/test/setup.ts` clears it after every test.
+- **At most 10** (`MAX_OPEN_ITEMS`). Full REFUSES, with a toast and an
+  `aria-disabled` button — never drops the oldest, since each was pinned on
+  purpose. A stored list is parsed tolerantly (bad entries dropped, cut to 10).
+- **Reordering**: dnd-kit drag (pointer only, 6px to start), and
+  **Ctrl+Shift+← / →** on a focused tab (`shiftOpenItem`), focus put back on
+  the moved tab. Only dnd-kit's `listeners` are spread on the tab wrapper,
+  NOT its `attributes` — those make the wrapper a focusable role="button"
+  around a link and a button.
+- **The click after a drag must be cancelled at the WINDOW.** dnd-kit stops
+  that click's propagation at the window when a drag ends, so React and the
+  Link's `onClick` never see it — but the browser still follows the link, as
+  a FULL PAGE LOAD. A `preventDefault` in the Link's `onClick` did nothing;
+  `OpenItemsTabs` adds its own window capture listener, and the flag is
+  cleared by the next press (a `setTimeout(0)` was outlived by the click).
+  Found in real Chrome with `SHOT_DRAGS`, invisible to jsdom. **Any sortable
+  list of LINKS with dnd-kit has the same trap.**
+- **Closing the current page's tab keeps you on the page.** A phone gets an
+  "Open (n)" menu (`useIsPhone`, no reorder there).
+
+Pinned in `lib/openItems.test.ts`, `hooks/useOpenItems.test.ts`,
+`components/OpenItemsBar.test.tsx` and `components/DetailTopBar.test.tsx`.
 
 ### The app has ONE loading screen — `LoadingTasks`
 
@@ -14977,9 +15628,62 @@ one place it goes.
 
 Code: `src/api/attachments.ts` (parametrised over `"task" | "eir"`).
 
+### 3. Linked from the library — no copy (BusinessIT#62)
+
+Engineers save files into a project's SUBFOLDERS first, then attach them to a
+task — which uploaded them again to the top of the project folder (Robert
+Ferrante, ARC Feature Request #36). Tim's decisions, 2026-11-25: a **From
+library** button that browses the library and LINKS; both the Attachments card
+and the comment box; a `LinkedFiles` column; Engineering tasks only.
+
+Pieces: `lib/linkedFiles.ts` (pure), `api/taskLinkedFiles.ts`,
+`hooks/useTaskLinkedFiles.ts`, `components/LibraryFilePicker.tsx`, and
+`scripts/add-task-linked-files-column.ps1` (`-WriteCheckTaskId <test task>`
+writes twice, reads back, restores — proves the value lands and Append
+Changes is off). **Graph created the live column with Append Changes ON**
+although the request asked for it off (2026-11-25); Tim turned it off in List
+settings, Graph then read `false`, and the write check on test task 3584
+(`T136-0000-TEST…`) showed the second write replacing the first. The script
+now re-reads the column after creating it and says so in red. Rules that are
+load-bearing:
+
+- **`LinkedFiles` is multi-line PLAIN text holding a JSON array** (Graph can't
+  write a Hyperlink column). Each entry: drive item `id`, `name`, `webUrl`,
+  `folderPath` (below Project Folders), who and when. A value ARC can't parse is
+  `corrupt` and is never written over (`LinkedFilesUnreadableError`); blank is
+  no links; `null` clears it.
+- **It is read ON ITS OWN** (`items/{id}?$expand=fields($select=LinkedFiles)`),
+  NEVER in the task list's `TASK_FIELD_SELECT` — so a missing column (the
+  script not run) costs only this card, which says to run the script, and the
+  3,000-row list download doesn't carry it. A 400 is remembered for the session.
+- **Every write reads fresh inside `withConflictRetry`** (exported from
+  `api/tasks.ts` for this), so two people linking at once both keep their
+  files; an unchanged list sends nothing.
+- **Unlink never touches the file** — no drive request at all (pinned).
+- **The file is looked up by id on display** (`lookUpLinkedFile`, one small
+  read per file, 5 min cache): a rename or move inside the library keeps the
+  link and shows the new name and folder; a 404 shows "No longer in
+  SharePoint"; any other failure keeps the stored details — "couldn't look" is
+  never "gone".
+- **The picker opens AT the task's project folder** (or Miscellaneous) and can go
+  up to Project Folders, so another project's file can be linked. Ticks are
+  kept across folders. **Upload here** uploads into the folder on screen
+  (`uploadFileToFolder`, one at a time) and ticks the result — the "ask where it
+  should go" half of the request. Not at Project Folders itself.
+- **Comments**: `CommentComposer`'s `renderLibraryPicker` / `onLibraryFilesSent`
+  (passed through `CommentThread` to the reply box). A picked file is a chip
+  that becomes a `📎` link in the body with NO upload; only once the comment
+  POSTS are the files added to the task's links (best-effort, only when the
+  column is there and readable). A failed post reports nothing.
+- **A linked file is NOT also attached to the task item** — no copy anywhere.
+- Demo mode: `listProjectFolders` now returns the mock tree's top-level folders
+  (it returned `[]`, so the demo Attachments card had no folder);
+  `mockDriveItem` answers the lookup. Mock task 15 has one link.
+
 ### UI layout
 
-The Attachments card on the task detail view shows two sub-lists:
+The Attachments card on the task detail view shows three sub-lists (the
+linked files between the two below):
 
 1. **On this task (N)** — task-specific list-item attachments. Shown first
    because they're specific to this task vs. shared across the project.

@@ -7,6 +7,7 @@ import {
   Factory,
   FolderKanban,
   Gauge,
+  Hammer,
   Layers,
   Link2,
   Mail,
@@ -34,7 +35,7 @@ import { cn } from "@/lib/cn";
 // The list is DATA (ADMIN_GROUPS): a new admin screen is one entry here, and
 // AdminHomeView.test.tsx checks every `to` is a real route in App.tsx.
 // Screens that live inside a department (Harness specs, Operations
-// "Who's notified", shop floor settings) are listed too — they're ARC-admin
+// "Who's notified", shop floor settings, Fixture Log Roles) are listed too — they're ARC-admin
 // work, wherever their route is.
 //
 // The route is RequireAdmin'd; every screen behind a button checks again.
@@ -192,6 +193,18 @@ export const ADMIN_GROUPS: AdminGroup[] = [
         description: "Minimum pull force per terminal and gauge.",
         to: "/harness/pull-tests/specs",
         icon: Gauge,
+      },
+    ],
+  },
+  {
+    title: "Quality Control",
+    tone: "superior-blue",
+    tools: [
+      {
+        title: "Fixture Log Roles",
+        description: "Who edits the Quality Fixture Log, and who manages its roles.",
+        to: "/quality/fixtures/roles",
+        icon: Hammer,
       },
     ],
   },

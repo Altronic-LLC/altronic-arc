@@ -73,9 +73,9 @@ const SYSTEM_TIERS: Tier[] = [
   {
     label: "React SPA",
     nodes: [
-      { label: "Views", hint: "Dashboard · My Agenda (your tasks + EIRs coming due) · List · Kanban · Detail · EIRs · Test Sheets · Project Folders · CSA Listings · Parts List (Parts Book · lists · Global Search · part page · description lists) · Drawing File Logs · Digital QC · Ignition QC · Coil Defect Log · Potting Sample Log · Visit Reports (list + calendar) · QC Time Tracking · QC Forms (landing + one form engine; QCFRM-012 CPU-95, GET-1 GE ECU and QCFRM-035 Series X log sheets) · Panel QC Issue Tracker · Open Orders Report · Sales Documentation · Application Photos · Insourcing Quotes (list · worksheet · customers · roles) · Pricing (calculator on the Pricing bar · requests · request · new product worksheets · customer quotes · roles) · Gray Market Requests · MRB · SCNs (+ SCN Documents library) · Supply Chain Files · Where Am I? · ECNs (incl. the MFGFRM-038 checklist) · FAITs · ARC Feature Requests · Drawing Work Sheet (print) · Admin (incl. Quick Links, Parts Roles)", palette: "ui" },
-      { label: "React Query hooks", hint: "useTasks · useEirs · useAgenda · useTestSheets · useBuildRequests · useCommentMirror · useCsaListings · useAltronicParts · usePartsRoles · useDatasheet · useComponentDescriptionOptions · useDrawingLogs · useDigitalQc · useIgnitionQc · useCoilsQc · usePottingSampleLog · useVisitReports · useQcTimeTracking · useQcForms · usePanelQcIssues · useOpenOrdersReports · useOpenOrdersCustomers · useQuotes · useQuoteAssemblies · useQuoteCustomers · useQuoteRoles · useQuotePdf · usePricingRequests · usePricingRoles · usePricingLookup · useNewProductPricing · useCustomerQuotes · useGrayMarketRequests · useMrb · useWhereAmI · useEcns · useEcnChecklists · useEcnDistributionGroups · useFaits · useCustomerNotes · useCustomerContacts · useSpecialPricing · useCapacity · useSuppliers · useSupplierContacts · useSupplierIssues · useSupplierPerformance · useCostImpactNotices · useScns · useScnDocuments · useSupplyChainFiles · useSalesDocumentation · useApplicationPhotos · useFeatureRequests · useBusinessItIssues · useAdmins · useEirRoles · useQuickLinks · useListAccess · useTaskFiles · useProjectFolders", palette: "ui" },
-      { label: "API layer", hint: "src/api/tasks · appAccess · eirs · testSheets · buildRequests · buildRequestItems · commentMirror · csaListings · altronicParts · altronicComponents · partsListShared · partsRoles · datasheets · componentDescriptionOptions · drawingLogs · digitalQc · ignitionQc · coilsQc · pottingSampleLog · visitReports · qcForms · qcFormLists · panelQcIssues · openOrdersFiles · openOrdersCustomers · openOrdersRoles · quotes · quoteAssemblies · quoteCustomers · quoteRoles · quoteRevisions · quotePdfFiles · pricingRequests · pricingHistory · pricingRoles · pricingLookup (SAP via Fabric — the Calculator cost, the part lookup and the customer search are live, the rest not wired yet) · newProductPricing · newProductSubAssemblies · customerQuotes · grayMarketRequests · mrb · whereAmI · ecns · ecnChecklists · ecnDistributionGroups · faits · customerNotes · customerContacts · specialPricing · capacity · suppliers · supplierContacts · supplierIssues · supplierPerformance (SAP via Fabric, read-only) · costImpactNotices · scns · driveLibrary · scnDocuments · supplyChainFiles · salesDocumentation · applicationPhotos · featureRequests · githubIssues (BusinessIT issues via api.github.com, with the person's own token) · autoWatch · panelOrders · panelTasks · admins · eirRoles · panelRoles · quickLinks · directory · siteUsers · projectFiles · attachments · email · errorReport · editFailureReport", palette: "ui" },
+      { label: "Views", hint: "Dashboard · My Agenda (your tasks + EIRs coming due) · List · Kanban · Detail · EIRs · Test Sheets · Project Folders · CSA Listings · Parts List (Parts Book · lists · Global Search · part page · description lists) · Drawing File Logs · Digital QC · Ignition QC · Coil Defect Log · Potting Sample Log · Visit Reports (list + calendar) · QC Time Tracking · QC Forms (landing + one form engine; QCFRM-012 CPU-95, GET-1 GE ECU and QCFRM-035 Series X log sheets) · Quality Fixture Log (list · fixture page · roles) · Panel QC Issue Tracker · Open Orders Report · Sales Documentation · Application Photos · Insourcing Quotes (list · worksheet · customers · roles) · Pricing (calculator on the Pricing bar · requests · request · new product worksheets · customer quotes · roles) · Gray Market Requests · MRB · SCNs (+ SCN Documents library) · Supply Chain Files · Where Am I? · ECNs (incl. the MFGFRM-038 checklist) · FAITs · ARC Feature Requests · Drawing Work Sheet (print) · Admin (incl. Quick Links, Parts Roles)", palette: "ui" },
+      { label: "React Query hooks", hint: "useTasks · useEirs · useAgenda · useOpenItems · useTestSheets · useBuildRequests · useCommentMirror · useCsaListings · useQualityFixtures · useQualityFixtureRoles · useAltronicParts · usePartsRoles · useDatasheet · useComponentDescriptionOptions · useDrawingLogs · useDigitalQc · useIgnitionQc · useCoilsQc · usePottingSampleLog · useVisitReports · useQcTimeTracking · useQcForms · usePanelQcIssues · useOpenOrdersReports · useOpenOrdersCustomers · useQuotes · useQuoteAssemblies · useQuoteCustomers · useQuoteRoles · useQuotePdf · usePricingRequests · usePricingRoles · usePricingLookup · useNewProductPricing · useCustomerQuotes · useGrayMarketRequests · useMrb · useWhereAmI · useEcns · useEcnChecklists · useEcnDistributionGroups · useFaits · useCustomerNotes · useCustomerContacts · useSpecialPricing · useCapacity · useSuppliers · useSupplierContacts · useSupplierIssues · useSupplierPerformance · useSupplierColdCalls · useCostImpactNotices · useScns · useScnDocuments · useSupplyChainFiles · useSalesDocumentation · useApplicationPhotos · useFeatureRequests · useBusinessItIssues · useAdmins · useEirRoles · useQuickLinks · useListAccess · useTaskFiles · useTaskLinkedFiles · useProjectFolders", palette: "ui" },
+      { label: "API layer", hint: "src/api/tasks · appAccess · eirs · testSheets · buildRequests · buildRequestItems · commentMirror · csaListings · altronicParts · altronicComponents · partsListShared · partsRoles · datasheets · componentDescriptionOptions · drawingLogs · digitalQc · ignitionQc · coilsQc · pottingSampleLog · visitReports · qcForms · qcFormLists · qualityFixtures · qualityFixtureRoles · panelQcIssues · openOrdersFiles · openOrdersCustomers · openOrdersRoles · quotes · quoteAssemblies · quoteCustomers · quoteRoles · quoteRevisions · quotePdfFiles · pricingRequests · pricingHistory · pricingRoles · pricingLookup (SAP via Fabric — the Calculator cost, the part lookup and the customer search are live, the rest not wired yet) · newProductPricing · newProductSubAssemblies · customerQuotes · grayMarketRequests · mrb · whereAmI · ecns · ecnChecklists · ecnDistributionGroups · faits · customerNotes · customerContacts · specialPricing · capacity · suppliers · supplierContacts · supplierIssues · supplierPerformance (SAP via Fabric, read-only) · supplierColdCalls · costImpactNotices · scns · driveLibrary · scnDocuments · supplyChainFiles · salesDocumentation · applicationPhotos · featureRequests · githubIssues (BusinessIT issues via api.github.com, with the person's own token) · autoWatch · panelOrders · panelTasks · admins · eirRoles · panelRoles · quickLinks · directory · siteUsers · projectFiles · taskLinkedFiles · attachments · email · mailTips (who is out of office, Graph getMailTips) · errorReport · editFailureReport", palette: "ui" },
       {
         label: "Open Orders Report (lazy-loaded)",
         hint: "OpenOrdersView · OpenOrdersCustomersView — reads a raw SAP extract in the browser and writes a branded master dashboard plus one workbook per managed customer into SharePoint. ExcelJS (~950KB) is dynamically imported on first use so it never lands in the main chunk.",
@@ -83,7 +83,7 @@ const SYSTEM_TIERS: Tier[] = [
       },
       {
         label: "Build Requests (lazy-loaded)",
-        hint: "BuildRequestsView · BuildRequestDetailView — a master-detail pair: the Tracker header list + any number of parts from the Items list, joined by BuildRequestNo. A request can be raised FROM a task (Create Build Request on the task page), which writes TaskReference and carries the task's discussion across; the task side of that link is derived from this column, not stored on the Task list. Once linked the two share one comment thread: a comment on either is COPIED to the other, and a comment on a part is copied to both carrying an origin banner that links back to the part. Own code-split chunk.",
+        hint: "BuildRequestsView · BuildRequestDetailView — a master-detail pair: the Tracker header list + any number of parts from the Items list, joined by BuildRequestNo. A request can be raised FROM a task (Create Build Request on the task page), which writes TaskReference and carries the task's discussion across; the task side of that link is derived from this column, not stored on the Task list. It can also be raised FROM an EIR, Gray Market request or FAIT (EIRReference / FAITReference lookups, GrayMarketRequestId number), each record's side derived the same way, with its part added as the first part and its comments copied once. Once linked the two share one comment thread: a comment on either is COPIED to the other, and a comment on a part is copied to both carrying an origin banner that links back to the part. Own code-split chunk.",
         palette: "ui",
       },
       {
@@ -128,7 +128,7 @@ const SYSTEM_TIERS: Tier[] = [
       },
       {
         label: "SRM Tool (lazy-loaded)",
-        hint: "SuppliersView · SupplierDetailView · SupplierContactRedirect · SupplierIssueRedirect — useSuppliers · useSupplierContacts · useSupplierIssues · useSupplierPerformance — api/suppliers · supplierContacts · supplierIssues · supplierPerformance. Own site (PMO); performance scores read from SAP through Fabric, matched on BP number, falling back to the scores typed into the list. Suppliers List is the anchor; Contacts and Issue Tracker render as expandable inline cards on a supplier's own page, the same pattern Build Request Items use, because both need their own comment thread, watchers and attachments.",
+        hint: "SuppliersView · SupplierDetailView · SupplierContactRedirect · SupplierIssueRedirect · SupplierColdCallsView — useSuppliers · useSupplierContacts · useSupplierIssues · useSupplierPerformance · useSupplierColdCalls — api/suppliers · supplierContacts · supplierIssues · supplierPerformance · supplierColdCalls. The Cold Call Log (/supply-chain/cold-call-log) is a plain table of suppliers we don't buy from yet, edited in a form; it links to nothing. Own site (PMO); performance scores read from SAP through Fabric, matched on BP number, falling back to the scores typed into the list. Suppliers List is the anchor; Contacts and Issue Tracker render as expandable inline cards on a supplier's own page, the same pattern Build Request Items use, because both need their own comment thread, watchers and attachments.",
         palette: "ui",
       },
       {
@@ -148,7 +148,7 @@ const SYSTEM_TIERS: Tier[] = [
       },
       {
         label: "Pricing (lazy-loaded)",
-        hint: "PricingRequestsView · PricingRequestDetailView · NewProductPricingView · NewProductPricingDetailView · CustomerQuotesView · CustomerQuoteDetailView · PricingRolesView + pricingAtoms (PricingNav) · PricingWorkbench · PricingRequestFormModal · SapCustomerPicker · NewWorksheetFormModal · SubAssemblyCard · QuoteLineModal — usePricingRequests · usePricingRoles · usePricingLookup · useNewProductPricing · useCustomerQuotes — api/pricingRequests · pricingHistory · pricingRoles · newProductPricing · newProductSubAssemblies · customerQuotes · pricingLookup (the ONE seam to SAP, the Fabric warehouse; cost, part and customer lookups live, the rest falls back to typed entry) — lib/pricingMath (list from target GM ÷ distributor discount, whole dollar; base GM at the distributor price; customer price = distributor price; MPG + family comparables; BOM cost; breaks) · pricingRoles (requester / manager / admin; no role = no access; the preview switch) · pricingHistory · pricingNumber · pricingMapper · pricingAlerts · pricingPdf (a model that cannot carry cost) · subAssemblyCsv · customerQuotes · worksheetExcel. Routes under /sales/pricing. Six lists on ALTRONICSALESTEAM with UNIQUE permissions — the cost lists ARE the boundary. In review behind VITE_PRICING_LIVE.",
+        hint: "PricingRequestsView · PricingRequestDetailView · NewProductPricingView · NewProductPricingDetailView · CustomerQuotesView · CustomerQuoteDetailView · PricingRolesView + pricingAtoms (PricingNav) · PricingTour · PricingWorkbench · PricingRequestFormModal · SapCustomerPicker · NewWorksheetFormModal · SubAssemblyCard · QuoteLineModal — usePricingRequests · usePricingRoles · usePricingLookup · useNewProductPricing · useCustomerQuotes — api/pricingRequests · pricingHistory · pricingRoles · newProductPricing · newProductSubAssemblies · customerQuotes · pricingLookup (the ONE seam to SAP, the Fabric warehouse; every lookup live from ARC's tbl_arc_* tables) — lib/pricingMath (list from target GM ÷ distributor discount, whole dollar; base GM at the distributor price; customer price = distributor price; MPG + family comparables; BOM cost; breaks) · pricingRoles (requester / manager / admin; no role = no access) · pricingHistory · pricingNumber · pricingMapper · pricingAlerts · pricingPdf (a model that cannot carry cost) · subAssemblyCsv · customerQuotes · worksheetExcel. Routes under /sales/pricing. Six lists on ALTRONICSALESTEAM with UNIQUE permissions — the cost lists ARE the boundary.",
         palette: "ui",
       },
       {
@@ -161,7 +161,7 @@ const SYSTEM_TIERS: Tier[] = [
   {
     label: "Auth & transport",
     nodes: [
-      { label: "MSAL Entra ID", hint: "Sites.Selected · Mail.Send.Shared · User.ReadBasic.All (tenant directory, optional) · AllSites.Manage (optional)", palette: "auth" },
+      { label: "MSAL Entra ID", hint: "Sites.Selected · Mail.Send.Shared · User.ReadBasic.All (tenant directory, optional) · MailTips.ReadBasic.Shared (out of office, optional) · AllSites.Manage (optional)", palette: "auth" },
       { label: "Microsoft Graph v1.0", hint: "Lists, items, drives, users, mail", palette: "gateway" },
       { label: "SharePoint REST", hint: "List-item attachments (Task, EIR, Operations Task, Maintenance work order, Equipment asset, Panel Order, Visit Report, Gray Market Request, MRB entry, Cost Impact Notice, SCN, Quote) + site-user resolution — optional", palette: "gateway" },
       { label: "Mock store", hint: "in-memory + localStorage (demo mode)", palette: "mock" },
@@ -180,9 +180,9 @@ const SYSTEM_TIERS: Tier[] = [
       { label: "Quick Links", hint: "Engineering site — admin-managed external-link buttons shown above each Dashboard department's cards; Department is a code-level enum (DASHBOARD_DEPARTMENTS) matched to the Dashboard's own section titles, and SortOrder is admin-set per department", palette: "list" },
       { label: "CSA Listings", hint: "Engineering site — CSA certification files; Title is the File Number, admin-only writes", palette: "list" },
       { label: "Altronic Part List", hint: "Engineering site — ~14,000 part numbers (every non-HCO prefix); Title is the Altronic Part #; new parts go Pending SAP → Approved", palette: "list" },
-      { label: "Altronic Component List", hint: "Engineering site — ~3,900 HCO components (601/611 TH, 701/711/712 SMT, 722 SIL) with ratings; Engineering Review → SAP → Approved", palette: "list" },
+      { label: "Altronic Component List", hint: "Engineering site — ~3,900 HCO components (601/611 TH, 701/711/712 SMT, 722/723 Controlled Parts) with ratings; Engineering Review → SAP → Approved", palette: "list" },
       { label: "Parts Roles", hint: "Engineering site — who may add, edit and approve parts (editor / HCO editor / reviewing engineer / SAP admin); unset = read-only", palette: "list" },
-      { label: "Component Description Options", hint: "Engineering site — the Description / Type dropdowns for a new component, plus the SIL categories for 722; managed by the SAP admin and reviewing engineers", palette: "list" },
+      { label: "Component Description Options", hint: "Engineering site — the Description / Type dropdowns for a new component, plus the control categories for 722/723 (Controlled Parts); managed by the SAP admin and reviewing engineers", palette: "list" },
       { label: "Digital QC product-family lists (18)", hint: "Engineering site — one list per product family; shared defect-log fields, with Pyrometer monthly EndSN tracking", palette: "list" },
       { label: "Ignition QC product-family lists (36)", hint: "Engineering site — one list per product family; same shared defect-log fields as Digital QC", palette: "list" },
       { label: "QCCoils", hint: "Engineering site — coil production defect log; named defects are number columns and OtherFaultTable stores selected Other defects with their counts and comments as JSON", palette: "list" },
@@ -251,10 +251,11 @@ const SYSTEM_TIERS: Tier[] = [
       { label: "Suppliers List", hint: "Altronic_PMO site — the SRM tool's anchor list, 531 rows; CoreCompetency is a multi choice, Status is single; QualityPeformance (typo, no r) is labelled \"Logistical Performance\" and QualityPerformance (correct spelling) is \"Quality Performance\"; PanelsOnly is a real boolean; PrimarySupplyFocus is still unconfigured in SharePoint (its only choice is the placeholder \"Choice\") so it is read/written as a free string", palette: "list" },
       { label: "Supplier Contact List", hint: "Altronic_PMO site — one row per person at a supplier, 566 rows; Title/FirstName/LastName are blank on every row seen so far — a contact is identified by email; Communication and Watchers were added for ARC on 2026-08-26; BPReference is a SINGLE lookup, so BOTH halves must be in the $select or every contact reads as belonging to no supplier", palette: "list" },
       { label: "Supplier Issue Tracker", hint: "Altronic_PMO site — near-empty (1 row at discovery); Status and Severity are UNCONFIGURED placeholder choices (\"Choice 1/2/3\") — update the consts once Supply Chain sets real values", palette: "list" },
+      { label: "Supplier Cold Call Log", hint: "Altronic_PMO site — suppliers we don't do business with yet (BusinessIT#79). Title is the Company; Website, Commodity (free text), Contact Name/Email/Phone and Notes are plain text — the contact is at another company, so not a person column. Anyone signed in adds, edits and removes; no lookups in or out", palette: "list" },
       { label: "Cost Impact Portal", hint: "ALTRONICSALESTEAM site (a Supply Chain feature) — a purchased part's cost changed. Original Cost/New Cost are TEXT columns; Delta Cost is a genuine SharePoint calculated column despite that; no Watchers, so comments reach the submitter (createdBy) and anyone mentioned, same as ECNs", palette: "list" },
       { label: "SCN Dashboard", hint: "ALTRONICSALESTEAM/SCN subsite (a Supply Chain feature) — Supply Chain Notices: a product or part being obsoleted, phased out, or raised as an EECR. 142 rows, fetched whole. Several internal names LIE: Progress is the Product, Priority is the Category, PartsEffected is the Old Number, EOLExpires is LTS Expires — lib/scnFields.ts is the only place that translation lives. Title is the SCN# (YYYY-NNNN, a global 4-digit sequence since 2024, app-generated). Three multi-choice checkBoxes columns (Preliminary Reviews, Secondary Review, Project Status) need the Collection(Edm.String) annotation; AssignedTo and Owner are multi-person; Task List is a Hyperlink column ARC reads and never writes; Communication and Watchers exist but were empty on every row. No delete, no role gating.", palette: "list" },
       { label: "Quotes", hint: "Altronic_PMO site (Insourcing Quotes) — the quote header. Title is the quote number IQ-CODE-####-R# with Enforce Unique Values (a simultaneous create is refused and ARC renumbers once); QuoteBase + Rev keep revs together, and a rev is a NEW row, the latest derived, never stored. CustomerRef is a single lookup. CustomerReference prints; CustomerType (Cooper / Arcline / External) and ProjectContext are internal; Alternates is JSON (the page-two table). Engineering / Operations task links are NUMBER columns (a task's item id), projects are TITLES — Graph can't write the old Hyperlink columns, which are left unread. Communication + Watchers; attachments carry the customer's data package and supplier quotes. No delete; no default list id", palette: "list" },
-      { label: "Quote Assemblies", hint: "Altronic_PMO site — one row per quote LINE with the part's FINAL cost: Cost (material), LaborCost, MaterialOverheadPct (% of material); QuoteRef single lookup; TargetGM is the line's ONE margin; PriceBreaks is JSON (up to three); ManualPrice overrides; TargetPrice and EstimatedEAU (internal) feed the Target & volume summary; CustomerPrice is stored for SharePoint views and recomputed by lib/quotePricing on every change. No comments, no attachments; deletable while drafting. (The old Quote Items component list is no longer read.)", palette: "list" },
+      { label: "Quote Assemblies", hint: "Altronic_PMO site — one row per quote LINE with the part's FINAL cost: Cost (material), LaborCost, MaterialOverheadPct (% of material); QuoteRef single lookup; TargetGM is the line's ONE margin; PriceBreaks is JSON (up to three); ManualPrice overrides; TargetPrice and EstimatedEAU (internal) feed the per-part Target & volume card, and TargetPriceEur + EurUsdRate hold a target given in euros; CustomerPrice is stored for SharePoint views and recomputed by lib/quotePricing on every change. No comments, no attachments; deletable while drafting. (The old Quote Items component list is no longer read.)", palette: "list" },
       { label: "Quote Customers", hint: "Altronic_PMO site — customers ARC quotes to; CustomerCode (2–5 characters) is generated, frozen at creation and Enforce Unique Values; CustomerNumber is TEXT to keep SAP leading zeros. Manager-only writes; retired via Active, never deleted", palette: "list" },
       { label: "Quote Roles", hint: "Altronic_PMO site — Title = email, PersonName (never DisplayName), Roles CSV of viewer / quoter / manager. No role = no access; no default list id. Managed by a quote manager or an ARC admin, though an admin gets no quote access from it", palette: "list" },
       { label: "Pricing Roles", hint: "ALTRONICSALESTEAM site (Sales Pricing) — Title = email, PersonName (never DisplayName), Roles CSV of requester / manager / admin. No role = no access. Managed by a pricing admin or an ARC admin, who gets no pricing access from it", palette: "list" },
@@ -267,6 +268,7 @@ const SYSTEM_TIERS: Tier[] = [
       { label: "QCFRM-012 CPU-95 Test Sheets", hint: "PMO site — the SharePoint list backing QCFRM-012, the first QC Forms controlled form (moved from the Engineering site's \"CPU-95\" list, 2026-10-21). ~150 readable columns: header, oven ON/OFF, start-up and final readings, Yes / No / N/A checks, 20 firing-angle slots with an at-spec check, Post Test Inspection, defects, sign-off. Which apply depends on the unit's Altronic Part Number — its cylinder grid and its variant (base, 791952/62-18, 791956-16, CPU-95C, EVS). No delete; any signed-in user can create/edit", palette: "list" },
       { label: "GET-1 GE Transportation Log Sheets", hint: "PMO site — the list backing GET-1, the QC Forms Phase 1 pilot, built from scripts/data/qc-get1-columns.json. One row per GE ECU: serial, part number, 15 Yes / No / N/A checks, ship firmware revision, a work order per board (12), QC inspector, date, notes. No variants, no delete; any signed-in user can create/edit. No default list id", palette: "list" },
       { label: "QCFRM-035 Series X Controller Log Sheets", hint: "PMO site — the list backing QCFRM-035 (Series X), built from scripts/data/qc-series-x-columns.json. One row per Series X controller: serial, part number, the same 15 Yes / No / N/A checks as GET-1 (same column names), ship firmware revision, a work order per board (11), QC inspector, date, notes. No variants, no delete; any signed-in user can create/edit. No default list id", palette: "list" },
+      { label: "QFLOG + Quality Fixture Roles", hint: "PMO site — the Quality Fixture Log (the custom QC equipment log, calibration not required): one row per QF fixture (Title = fixture #, field_1 description, field_2 comment, Location, PartNumbers, Active). Retired, never deleted; numbers never reused. Quality Fixture Roles (editor / admin) decides who changes it; everyone reads", palette: "list" },
     ],
   },
 ];
@@ -350,6 +352,7 @@ export const SCHEMA_TABLES: SchemaTable[] = [
       { name: "assigned", type: "int[]", kind: "fk", references: "Person.id" },
       { name: "watchers", type: "int[]", kind: "fk", references: "Person.id" },
       { name: "eirReference", type: "hyperlink", kind: "fk", references: "EIR.id" },
+      { name: "linkedFiles", type: "json", kind: "field" },
     ],
   },
   {
@@ -708,6 +711,9 @@ export const SCHEMA_TABLES: SchemaTable[] = [
       { name: "watchers", type: "int[]", kind: "fk", references: "Person.id" },
       { name: "projectReference", type: "int[]", kind: "fk", references: "Project.id" },
       { name: "taskReference", type: "int", kind: "fk", references: "Task.id" },
+      { name: "eirReference", type: "int", kind: "fk", references: "EIR.id" },
+      { name: "faitReference (FAIT lookup)", type: "int", kind: "field" },
+      { name: "grayMarketRequestId (PMO, no FK)", type: "number", kind: "field" },
       { name: "communication", type: "text", kind: "field" },
       { name: "archived", type: "bool", kind: "field" },
       { name: "legacySource", type: "text", kind: "field" },
@@ -999,7 +1005,7 @@ export const SCHEMA_TABLES: SchemaTable[] = [
     columns: [
       { name: "id", type: "int", kind: "pk" },
       { name: "name (Title)", type: "text", kind: "field" },
-      { name: "kind (Description | SIL Category)", type: "choice", kind: "field" },
+      { name: "kind (Description | SIL Category = control category)", type: "choice", kind: "field" },
       { name: "types (one per line)", type: "note", kind: "field" },
       { name: "sortOrder", type: "int", kind: "field" },
     ],
@@ -1712,6 +1718,7 @@ export const SCHEMA_TABLES: SchemaTable[] = [
       { name: "email", type: "text", kind: "field" },
       { name: "phone", type: "text", kind: "field" },
       { name: "status", type: "choice", kind: "field" },
+      { name: "category (ContactCategory)", type: "choice", kind: "field" },
       { name: "contactNotes", type: "text", kind: "field" },
       { name: "watchers", type: "int[]", kind: "fk", references: "Person.id" },
     ],
@@ -1730,6 +1737,25 @@ export const SCHEMA_TABLES: SchemaTable[] = [
       { name: "resolution", type: "text", kind: "field" },
       { name: "severity", type: "choice", kind: "field" },
       { name: "watchers", type: "int[]", kind: "fk", references: "Person.id" },
+    ],
+  },
+  {
+    // Standalone: a supplier we don't buy from yet has no BP number, so there
+    // is nothing to point at Supplier. The contact is plain text — a person
+    // at another company is not in this tenant's directory.
+    name: "SupplierColdCall",
+    source: "Supplier Cold Call Log (Altronic_PMO site)",
+    palette: "entity",
+    group: "supplyChain", width: 260,
+    columns: [
+      { name: "id", type: "int", kind: "pk" },
+      { name: "company (Title)", type: "text", kind: "field" },
+      { name: "website", type: "text", kind: "field" },
+      { name: "commodity", type: "text", kind: "field" },
+      { name: "contactName", type: "text", kind: "field" },
+      { name: "contactEmail", type: "text", kind: "field" },
+      { name: "contactPhone", type: "text", kind: "field" },
+      { name: "notes", type: "text", kind: "field" },
     ],
   },
   {
@@ -1851,6 +1877,35 @@ export const SCHEMA_TABLES: SchemaTable[] = [
     columns: [
       { name: "id", type: "int", kind: "pk" },
       { name: "title (defect)", type: "text", kind: "field" },
+    ],
+  },
+  {
+    // The custom QC equipment log. Standalone — no lookups in or out; its
+    // files are list-item attachments.
+    name: "QualityFixture",
+    source: "QFLOG (Altronic_PMO site)",
+    palette: "entity",
+    group: "qc", width: 300,
+    columns: [
+      { name: "id", type: "int", kind: "pk" },
+      { name: "number (Title)", type: "text", kind: "field" },
+      { name: "description (field_1)", type: "text", kind: "field" },
+      { name: "comment (field_2)", type: "text", kind: "field" },
+      { name: "location", type: "text", kind: "field" },
+      { name: "partNumbers", type: "text", kind: "field" },
+      { name: "active", type: "bool", kind: "field" },
+    ],
+  },
+  {
+    name: "QualityFixtureRole",
+    source: "Quality Fixture Roles (Altronic_PMO site)",
+    palette: "entity",
+    group: "qc", width: 250,
+    columns: [
+      { name: "email (Title)", type: "text", kind: "fk", references: "Person.email" },
+      { name: "personName", type: "text", kind: "field" },
+      { name: "roles (editor / admin)", type: "text", kind: "field" },
+      { name: "note", type: "text", kind: "field" },
     ],
   },
   {
@@ -2037,6 +2092,7 @@ export const SCHEMA_TABLES: SchemaTable[] = [
       { name: "customerReference", type: "text", kind: "field" },
       { name: "customerType", type: "choice", kind: "field" },
       { name: "projectContext", type: "text", kind: "field" },
+      { name: "projectFolder (IC Quotes folder name)", type: "text", kind: "field" },
       { name: "alternates (JSON)", type: "text", kind: "field" },
       { name: "comments (Communication)", type: "text", kind: "field" },
       { name: "watchers", type: "person[]", kind: "field" },
@@ -2064,7 +2120,9 @@ export const SCHEMA_TABLES: SchemaTable[] = [
       { name: "priceBreaks (JSON, ≤3)", type: "text", kind: "field" },
       { name: "targetGM (the line's one margin)", type: "number", kind: "field" },
       { name: "manualPrice", type: "currency", kind: "field" },
-      { name: "targetPrice (customer's)", type: "currency", kind: "field" },
+      { name: "targetPrice (customer's, $)", type: "currency", kind: "field" },
+      { name: "targetPriceEur (optional)", type: "number", kind: "field" },
+      { name: "eurUsdRate (default 1.12)", type: "number", kind: "field" },
       { name: "estimatedEau", type: "int", kind: "field" },
       { name: "customerPrice (stored)", type: "currency", kind: "field" },
     ],
@@ -2301,6 +2359,7 @@ export const CONNECTIONS: Connection[] = [
   // request column, deliberately, so the two can never disagree. It is also
   // what routes a mirrored comment between the two (lib/commentMirror.ts).
   { fromTable: "BuildRequest", fromColumn: "taskReference", toTable: "Task", toColumn: "id", fromCard: "many", toCard: "one" },
+  { fromTable: "BuildRequest", fromColumn: "eirReference", toTable: "EIR", toColumn: "id", fromCard: "many", toCard: "one" },
   { fromTable: "BuildRequest", fromColumn: "requestor", toTable: "Person", toColumn: "id", fromCard: "many", toCard: "one" },
   { fromTable: "BuildRequest", fromColumn: "engineerAssigned", toTable: "Person", toColumn: "id", fromCard: "many", toCard: "one" },
   { fromTable: "BuildRequestItem", fromColumn: "projectReference", toTable: "Project", toColumn: "id", fromCard: "many", toCard: "one" },
@@ -2355,6 +2414,8 @@ export const CONNECTIONS: Connection[] = [
   { fromTable: "CoatingCheck", fromColumn: "specId (SpecRef)", toTable: "CoatingSpec", toColumn: "id", fromCard: "many", toCard: "one" },
   // CSA Listings — certificates attach to the list item; no other relationships.
   { fromTable: "Attachment", fromColumn: "parentId", toTable: "CsaListing", toColumn: "id", fromCard: "many", toCard: "one" },
+  { fromTable: "Attachment", fromColumn: "parentId", toTable: "QualityFixture", toColumn: "id", fromCard: "many", toCard: "one" },
+  { fromTable: "QualityFixtureRole", fromColumn: "email (Title)", toTable: "Person", toColumn: "email", fromCard: "one", toCard: "one" },
   // CRM tool — CustomerNote is the hub; the other three all point INTO it.
   { fromTable: "CustomerNote", fromColumn: "csr", toTable: "Person", toColumn: "id", fromCard: "many", toCard: "many" },
   { fromTable: "CustomerNote", fromColumn: "kam", toTable: "Person", toColumn: "id", fromCard: "many", toCard: "one" },

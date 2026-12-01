@@ -28,8 +28,6 @@ interface ImportMetaEnv {
   readonly VITE_SP_NEW_PRODUCT_PRICING_LIST_ID: string;
   readonly VITE_SP_NP_SUBASSEMBLIES_LIST_ID: string;
   readonly VITE_SP_CUSTOMER_QUOTES_LIST_ID: string;
-  readonly VITE_PRICING_LIVE: string;
-  readonly VITE_PRICING_PREVIEW_USERS: string;
   readonly VITE_SP_MCNS_LIST_ID: string;
   readonly VITE_SP_MCN_ROLES_LIST_ID: string;
   readonly VITE_SP_MCN_DISTRIBUTION_GROUPS_LIST_ID: string;
@@ -38,6 +36,9 @@ interface ImportMetaEnv {
   readonly VITE_SP_LAYOUT_COMPONENTS_LIST_ID: string;
   readonly VITE_SP_PLANT_LAYOUTS_LIST_ID: string;
   readonly VITE_SP_PLANT_LAYOUT_FILES_LIST_ID: string;
+  readonly VITE_SP_QUALITY_FIXTURES_LIST_ID: string;
+  readonly VITE_SP_SUPPLIER_COLD_CALLS_LIST_ID: string;
+  readonly VITE_SP_QUALITY_FIXTURE_ROLES_LIST_ID: string;
   readonly VITE_SP_ECN_DISTRIBUTION_GROUPS_LIST_ID: string;
   readonly VITE_SP_PMO_SITE_ID: string;
   readonly VITE_SP_LIST_ID: string;

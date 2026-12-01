@@ -20,8 +20,8 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    version: "0.226.0",
-    date: "2026-11-20",
+    version: "0.242.0",
+    date: "2026-12-01",
     changes: [
       "New under Operations: Shop Floor Management, every work center's open operations from SAP in one place",
       "See at a glance what's running, what's in the queue, what's late, what's behind, what was started in SAP, what's missing parts and what's waiting on an earlier step, plant-wide and per work center",
@@ -44,13 +44,214 @@ export const CHANGELOG: ChangelogEntry[] = [
       "Shop floor: a queued job that isn't late yet is marked At risk when its order has more standard work left than its work center has working time before the order is due, using SAP's factory calendar and the work center's shifts. It shows on the overview, each work center's page and the kiosk boards; hover the chip to see the work needed and the time left",
       "Shop floor: At risk also counts the jobs queued ahead of a job and the ones running at its work center, cleared as many at a time as the work center runs",
       "Shop floor settings: how many jobs each work center runs at once — 1 for a machine, the number of technicians for a bench area like Digital QC",
-      "Admin: the Admin page is now a set of buttons grouped by department, with a search box, in place of the long list of links on the Admins page",
       "Areas: ARC admins group work centers into areas and name each area's supervisors; a work center can be in more than one area",
       "A supervisor's Shop Floor screen opens on their own areas, with a picker to look at another area, every work center, or the ones in no area; the choice is in the link, so it can be bookmarked",
       "With an area picked, a Late and behind list shows every late or behind job across its work centers, most overdue first",
       "All work centers shows a row of totals for each area, and each work center's area; pick an area to narrow to it",
       "Supervisors can release a job left running on a work center in their areas, from Open jobs",
       "Shop Floor Management is in a pilot with ARC admins and area supervisors; everyone else sees it as coming soon until it goes live. The kiosk boards work for everyone",
+    ],
+  },
+  {
+    version: "0.241.0",
+    date: "2026-11-30",
+    changes: [
+      "Suppliers: a contact's card has a Primary point of contact switch that makes it the supplier's Point of Contact in the side panel, replacing whoever it was",
+      "Suppliers: Add contact asks whether the new contact is the primary point of contact",
+      "Suppliers: the primary contact is marked Primary contact and listed first",
+      "Suppliers: when SharePoint won't let you remove a contact, the message now says so in plain words and suggests setting it to Not Active instead",
+    ],
+  },
+  {
+    version: "0.240.1",
+    date: "2026-11-30",
+    changes: [
+      "Parts List: on a new 722 or 723 controlled part, the control category for a part that isn't SIL is now COO-CNTL instead of Other, and it saves the description as COO-CNTL - CAPACITOR - CERAMIC",
+    ],
+  },
+  {
+    version: "0.240.0",
+    date: "2026-11-30",
+    changes: [
+      "ECNs: raising a new ECN now emails everyone in its ticked distribution roles that it exists, with a link to review it — information only",
+      "The sign-off distribution email is unchanged: it still goes the first time Sign-off status is filled in",
+    ],
+  },
+  {
+    version: "0.239.0",
+    date: "2026-11-25",
+    changes: [
+      "Engineering tasks: a From library button on Attachments links files already in the project folder library, so they are no longer copied to the top of the project folder",
+      "The library opens at the task's project folder; go into any subfolder, or up to Project Folders, and tick the files to link",
+      "A file that isn't in SharePoint yet can be uploaded into the folder it belongs in, from the same window, then linked",
+      "Linked files are listed on the task with the folder each is in, and still open after they are renamed or moved in SharePoint",
+      "Unlink takes a file off the task and leaves it where it is in SharePoint",
+      "Comments on Engineering tasks have From library too: the comment links the file instead of uploading a copy, and the file is linked to the task",
+    ],
+  },
+  {
+    version: "0.238.0",
+    date: "2026-11-25",
+    changes: [
+      "Comments: if someone your comment will email is out of office, the comment box says so before you send — with their automatic reply, and the date they're back when it's scheduled",
+      "People you @-mention are checked as you pick them; the item's watchers and assignees once you start writing",
+      "If ARC can't check, nothing is shown and your comment goes out as normal",
+    ],
+  },
+  {
+    version: "0.237.0",
+    date: "2026-11-25",
+    changes: [
+      "Suppliers: a supplier's website now shows under its name — click it to open the site in a new tab",
+      "A supplier with no website has an Add website link that opens Details",
+      "Suppliers: Core Competency offers the choices set in SharePoint, so new ones (Packaging, Raw Material, Freight, Machinery & Equipment, Services) appear without an ARC update",
+      "A Core Competency ARC didn't recognise is no longer hidden, or lost the next time the supplier is edited",
+      "Supplier contacts have a Category — Quality, Accounting or Customer Service — set when adding a contact or on its card, and shown on the contact's row",
+    ],
+  },
+  {
+    version: "0.236.1",
+    date: "2026-11-25",
+    changes: [
+      "The footer stays one row on a computer: a SharePoint access notice too long to fit now scrolls sideways instead of making the footer taller — hover to pause it, click to read it in full",
+      "The footer names the maintainer as Ray White (still a link to email him) rather than spelling out the address",
+      "On a phone the footer is two rows: the access alert icon now sits beside the About and version buttons",
+    ],
+  },
+  {
+    version: "0.236.0",
+    date: "2026-11-24",
+    changes: [
+      "Application Photos opens as a photo gallery — folders as tiles, then a picture of every photo in the folder",
+      "Click a photo to preview it larger before opening it: Previous / Next (or the arrow keys) step through the folder, and Open, Download, Rename and Delete are on the preview",
+      "Application Photos: a Gallery / List switch, so the table is still there when you want it",
+    ],
+  },
+  {
+    version: "0.235.0",
+    date: "2026-11-24",
+    changes: [
+      "Parts List: the SAP admin can replace a part's datasheet with a newer PDF from the part's page — Replace datasheet, beside Open datasheet",
+      "The replaced datasheet keeps the same link, and the old PDF stays in its SharePoint version history",
+    ],
+  },
+  {
+    version: "0.234.2",
+    date: "2026-11-24",
+    changes: [
+      "Insourcing Quotes: a customer's edit form now says Status: Active / Retired, and explains that Retired hides the customer from New quote",
+      "Insourcing Quotes: the customer list always shows every customer — retired ones are marked Retired rather than hidden — so a manager can switch a customer between Active and Retired at any time",
+      "Insourcing Quotes: New quote names any retired customers it leaves out of the picker, with a link to the customer list to make one Active again",
+    ],
+  },
+  {
+    version: "0.234.1",
+    date: "2026-11-24",
+    changes: [
+      "Insourcing Quotes: when ARC has been updated since the page was opened, generating the customer PDF now says to reload the page instead of showing a file error",
+    ],
+  },
+  {
+    version: "0.234.0",
+    date: "2026-11-24",
+    changes: [
+      "Suppliers: a new Cold Call Log keeps suppliers we don't do business with yet — company, website, commodity, who you spoke to and notes — so anyone looking for a new source can start there",
+      "Open it from its own card on the Dashboard, the Cold Call Log button on the Suppliers list, or Departments → Supply Chain; anyone can add, edit or remove an entry",
+    ],
+  },
+  {
+    version: "0.233.0",
+    date: "2026-11-24",
+    changes: [
+      "Keep a task, EIR, build request or any other record open: press Keep open at the top of its page, and it joins a row of tabs under the header so you can switch between the records you're working on",
+      "Drag a tab to move it, or press Ctrl+Shift+← / → on it; × closes a tab without changing the record",
+      "Up to 10 records can be kept open; on a phone they're an Open menu",
+      "The tabs are kept in this browser, so they're still there after a refresh",
+    ],
+  },
+  {
+    version: "0.232.0",
+    date: "2026-11-24",
+    changes: [
+      "Insourcing Quotes: statuses now match the SharePoint list — Draft is gone, and Waiting on labor, Waiting on customer, Waiting on material quotes, Revisiting COGS and Engineering Task in process are offered. A new quote starts with no status",
+      "Insourcing Quotes: the quotes list shows Annual Revenue (price × estimated EAU) in place of Total, and no longer shows Created, Expires or the Assemblies count",
+      "Insourcing Quotes: a line's customer target is entered in USD or EUR — in EUR it is converted to dollars at the EUR → USD rate, which starts at 1.12 (the 2026 average) and can be changed",
+      "Insourcing Quotes: Target & volume shows each part on its own, with its own target, price, EAU and annual revenue, instead of quote totals",
+      "Insourcing Quotes: the customer PDF leads each line with the customer's part number, and the quantity and subtotal no longer wrap",
+      "Insourcing Quotes: a line's Altronic part number is optional — a line needs the customer's part number or an Altronic one, and is shown by the customer's number first",
+      "Insourcing Quotes: each quote has a Project folder in General / IC Quotes on the Altronic_PMO site — name and create it from the quote, or link one already there, then open subfolders, create subfolders and upload files without leaving the quote. Every revision of the quote shares it",
+      "Insourcing Quotes: field labels on a quote are shown in red, so a label and its value are easier to tell apart",
+      "Insourcing Quotes: sections on a quote are shaded so they stand apart — totals and the quoted quantity in green, Target & volume in blue, Alternates in yellow",
+    ],
+  },
+  {
+    version: "0.231.0",
+    date: "2026-11-23",
+    changes: [
+      "Tasks: a Category filter on the task List and Kanban shows only tasks filed under the categories you pick — Label Change or Drawing, say — rather than every task that mentions the word",
+      "Operations tasks: the same filter, as Task Type",
+      "Tasks: New Child Task now starts with the parent task's watchers, and you can add or remove anyone before creating it",
+    ],
+  },
+  {
+    version: "0.230.0",
+    date: "2026-11-23",
+    changes: [
+      "Admin: the Admin page is now a set of buttons grouped by department, with a search box, in place of the long list of links on the Admins page",
+      "Admin: the Admin link on every admin screen now goes back to the Admin page, rather than to the list of admins",
+      "Parts List: a datasheet chosen on the New Part form now uploads even if the PDF is renamed, moved or saved again before the part is added — it used to fail, and had to be uploaded again from the part's page",
+      "If the chosen PDF can't be read, the New Part form says so straight away, so you can choose it again before the part is added",
+      "Report issue now includes why a new part's datasheet didn't upload, and no longer lists a part with no datasheet yet as an error",
+    ],
+  },
+  {
+    version: "0.229.1",
+    date: "2026-11-23",
+    changes: [
+      "Pricing: the Tour's demo screens now match the real Requests list, form and request page, step by step",
+      "Pricing: the customer is optional on a new request, for a generic price request; a customer PDF of one prints with no customer",
+    ],
+  },
+  {
+    version: "0.229.0",
+    date: "2026-11-23",
+    changes: [
+      "Pricing is open: everyone on the Pricing Roles list can use it, and it is no longer shown as Coming soon",
+      "Pricing: a Tour on the Pricing bar walks you through requesting a price and what happens on the pricing side, on demo screens, with every email it sends",
+      "Pricing now reads all of its SAP figures live, comparable parts included, so nothing needs typing in while SAP has it",
+      "Parts SAP is still setting up (new parts not yet released) are found in SAP instead of reading as not in SAP",
+      "New Product Pricing: a button on each component and part pulls SAP's current cost into its base cost",
+      "Pricing: a new request needs only the customer's name — the sold-to number is optional, for a prospect or a new account",
+    ],
+  },
+  {
+    version: "0.228.0",
+    date: "2026-11-23",
+    changes: [
+      "Parts List: list 722 is now called Controlled Parts instead of SIL — every 722 part is controlled, and only some of them are SIL",
+      "723 is a new Controlled Parts list linked to 722: once 722 is full, New part takes the next free 723 number, and a search on either list covers both",
+      "On a new controlled part, the SIL category dropdown is now Control category, with an Other choice for a controlled part that isn't SIL; Other saves the description as CONTROLLED - CAPACITOR - CERAMIC",
+    ],
+  },
+  {
+    version: "0.227.0",
+    date: "2026-11-23",
+    changes: [
+      "Quality Control: the Quality Fixture Log — every custom QC fixture, tester and gauge (QF numbers), with where it's kept, what it tests, a comment and its attachments, readable and searchable by everyone",
+      "Fixture Log editors add fixtures (the next free QF number is filled in), edit them, attach photos and drawings, and retire a fixture taken out of service; a retired fixture stays on the log and its number is never reused",
+      "Who can edit is the new Quality Fixture Roles list, under Roles on the log, managed by a Fixture Log admin or an ARC admin",
+    ],
+  },
+  {
+    version: "0.226.0",
+    date: "2026-11-23",
+    changes: [
+      "Build Requests: a Create Build Request button on EIRs, Gray Market requests and FAITs raises a build request from that record — its title, project and part are filled in, its comments are copied across, and the two are linked",
+      "The new build request picks the record's linked task for you when there is one (an EIR's promoted task, or the task of the EIR a Gray Market request or FAIT names); you can still change it or create a new task",
+      "The record's part is added as the build request's first part — from a Gray Market request with its Qty of Parts for BR — and you can change or clear it before creating",
+      "EIRs, Gray Market requests and FAITs show the build requests raised from them; a build request shows the record it was raised from",
+      "Link existing, beside Create Build Request, links a build request that already exists to the EIR, Gray Market request or FAIT; it asks first if that build request is linked to another one, and each linked build request has an Unlink button",
+      "A build request raised from a Gray Market request writes its number into that request's Build Request No",
     ],
   },
   {
