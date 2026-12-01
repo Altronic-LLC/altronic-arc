@@ -11,6 +11,7 @@ import {
 import { SFB_AREAS_AVAILABLE } from "@/api/shopFloorAreas";
 import { useOpenSfbClaims } from "@/hooks/useShopFloorClaims";
 import { usePlantClock, useShopFloorWorkCenters } from "@/hooks/useShopFloor";
+import { useWorkCenterCapacity } from "@/hooks/useShopFloorRisk";
 import {
   useReleaseSfbClaim,
   useRemoveSfbSetting,
@@ -59,7 +60,13 @@ import {
   shiftsText,
   shiftTimeProblem,
   shiftTimeText,
+  workCenterHoursFor,
+  workCenterHoursText,
+  type JobsAtOnceRule,
+  type SapCapacity,
+  type SapWorkCenterCapacity,
   type ShiftTime,
+  type WorkCenterHours,
 } from "@/lib/shopFloorShifts";
 import {
   areaDraftProblem,
@@ -83,7 +90,8 @@ import { cn } from "@/lib/cn";
 //      DEFAULT (on, 16 h) and each work center that differs, since a few run
 //      jobs longer than 16 hours — and how many shifts a day each runs (for
 //      the at-risk rule). SFB Work Center Settings; the kiosks re-read it
-//      every few minutes.
+//      every few minutes. Beside it, SAP's own shift per work center
+//      (wc_capacity) and which hours at risk uses for each.
 //   2. Areas: groups of work centers and their supervisors (SFB Areas).
 //   3. Every open job, how long it has been open against its limit, and a
 //      Release button (supervisor release).
@@ -153,6 +161,7 @@ function SettingsScreen() {
         </div>
       </header>
       <CleanupSettingsSection />
+      <SapShiftHoursSection />
       <AreasSection />
       <OpenJobsSection areas={access.areas} scope={null} />
     </div>
@@ -162,6 +171,185 @@ function SettingsScreen() {
 // ---------------------------------------------------------------------------
 // 1. Cleanup settings
 // ---------------------------------------------------------------------------
+
+/** "2", "2 (default)", "SAP shift 6:00 AM – 3:30 PM, 50 min breaks" — the hours at risk uses. */
+function hoursCellText(h: WorkCenterHours): string {
+  if (h.source === "sap") return workCenterHoursText(h);
+  const n = String(h.shiftsPerDay);
+  return h.source === "workCenter" ? n : `${n} (default)`;
+}
+
+/** "4", "4 (SAP)", "1 (default)". */
+function jobsCellText(j: JobsAtOnceRule): string {
+  const n = String(j.jobsAtOnce);
+  if (j.source === "workCenter") return n;
+  return j.source === "sap" ? `${n} (SAP)` : `${n} (default)`;
+}
+
+/** SAP's shift for the table: its times, or why there are none to use. */
+function sapShiftCellText(c: SapWorkCenterCapacity | null): string {
+  if (c?.shift) return shiftTimeText(c.shift.window);
+  return c?.unusableShift ? "Under an hour's work — not used" : "No shift in SAP";
+}
+
+/** "8 h 40 min" for SAP's working minutes a day. */
+function workMinutesText(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = Math.round(minutes % 60);
+  return m === 0 ? `${h} h` : h === 0 ? `${m} min` : `${h} h ${m} min`;
+}
+
+/** What at risk judges on, in words: whose hours, and which. */
+function hoursUsedText(h: WorkCenterHours): string {
+  if (h.source === "sap") return "SAP's shift";
+  const shifts = shiftsText(h.shiftsPerDay ?? BUILT_IN_SHIFTS_PER_DAY);
+  return h.source === "workCenter" ? `Set here: ${shifts}` : `Default: ${shifts}`;
+}
+
+interface SapHoursRow {
+  /** Position in the work center list — the table's tie-break key. */
+  id: number;
+  workCenter: string;
+  name: string;
+  hours: WorkCenterHours;
+  jobs: JobsAtOnceRule;
+  shift: SapWorkCenterCapacity | null;
+}
+
+/**
+ * SAP's shift per work center (Fabric wc_capacity) beside the hours at risk
+ * actually uses — so an admin can see which work centers SAP has no shift for,
+ * or an odd one (under an hour's work), and set those here. Read-only: SAP's
+ * capacity is changed in SAP (CR02).
+ */
+function SapShiftHoursSection() {
+  const capacityQ = useWorkCenterCapacity();
+  const settingsQ = useSfbSettings();
+  const workCenters = useShopFloorWorkCenters();
+  const settings = useMemo(() => settingsQ.data ?? [], [settingsQ.data]);
+  const capacity = capacityQ.data ?? null;
+  const rows = useMemo<SapHoursRow[]>(
+    () =>
+      (workCenters.data ?? []).map((w, id) => ({
+        id,
+        workCenter: w.code,
+        name: w.name,
+        hours: workCenterHoursFor(settings, capacity, w.code),
+        jobs: jobsAtOnceRuleFor(settings, w.code, capacity),
+        shift: capacity?.get(w.code) ?? null,
+      })),
+    [workCenters.data, settings, capacity],
+  );
+  const columns = useMemo<SortColumn<SapHoursRow>[]>(
+    () => [
+      { key: "workCenter", label: "Work center", value: (r) => r.workCenter, noFilter: true },
+      { key: "name", label: "Name", value: (r) => r.name, noFilter: true },
+      {
+        key: "sap",
+        label: "SAP shift",
+        value: (r) => sapShiftCellText(r.shift),
+      },
+      {
+        key: "breaks",
+        label: "Breaks",
+        kind: "number",
+        value: (r) => (r.shift?.shift ? `${Math.round(r.shift.shift.breakMinutes)} min` : ""),
+        sortValue: (r) => r.shift?.shift?.breakMinutes ?? null,
+        noFilter: true,
+      },
+      {
+        key: "work",
+        label: "Working time a day",
+        kind: "number",
+        value: (r) => (r.shift?.shift ? workMinutesText(r.shift.shift.workMinutesPerDay) : ""),
+        sortValue: (r) => r.shift?.shift?.workMinutesPerDay ?? null,
+        noFilter: true,
+      },
+      {
+        key: "people",
+        label: "People",
+        kind: "number",
+        value: (r) => (r.shift?.people != null ? String(r.shift.people) : ""),
+        sortValue: (r) => r.shift?.people ?? null,
+      },
+      { key: "used", label: "At risk uses", value: (r) => hoursUsedText(r.hours) },
+      {
+        key: "jobs",
+        label: "Jobs at once",
+        kind: "number",
+        value: (r) => jobsCellText(r.jobs),
+        sortValue: (r) => r.jobs.jobsAtOnce,
+      },
+    ],
+    [],
+  );
+  const table = useSortableTable({ rows, columns, stableKey: (r) => r.id, initialKey: "workCenter" });
+  const withShift = rows.filter((r) => r.shift?.shift).length;
+
+  return (
+    <section className="flex flex-col gap-3" data-testid="sap-shift-hours">
+      <div>
+        <h2 className="font-display text-base font-semibold text-fg">Shift hours from SAP</h2>
+        <p className="text-xs text-fg-muted">
+          Each work center's shift, breaks and people from its labor capacity in SAP (CR02), refreshed with SAP's
+          schedule. At risk uses SAP's shift unless the work center has its own shifts a day above; where SAP has
+          none — or one giving under an hour's work a day — it uses the default. Change SAP's hours in SAP.
+        </p>
+      </div>
+      {capacityQ.isError ? (
+        <div className="rounded-lg border border-cooper-red/40 bg-cooper-red/10 p-3 text-xs text-fg">
+          Couldn't read SAP's shift hours, so at risk uses the plant shift times.{" "}
+          <button className="font-semibold underline" onClick={() => void capacityQ.refetch()}>
+            Try again
+          </button>
+        </div>
+      ) : capacityQ.isPending || workCenters.isPending ? (
+        <LoadingTasks noun="SAP's shift hours" />
+      ) : (
+        <details className="rounded-lg border border-border bg-surface">
+          <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-fg">
+            {withShift} of {rows.length} work centers have a shift in SAP — show all
+          </summary>
+          <div className="scroll-elegant overflow-x-auto border-t border-border">
+            <table className="w-full min-w-[900px] border-collapse text-sm">
+              <thead>
+                <tr className="border-b border-border bg-surface-2 text-left">
+                  {columns.map((c) => (
+                    <SortableHeader key={c.key} label={c.label} {...table.headerProps(c.key)} />
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {table.rows.map((r) => (
+                  <tr key={r.workCenter} className="border-b border-border last:border-0">
+                    <td className="whitespace-nowrap px-3 py-2 font-mono text-[12px] font-semibold">{r.workCenter}</td>
+                    <td className="px-3 py-2">{r.name || <span className="text-fg-muted">—</span>}</td>
+                    <td className="whitespace-nowrap px-3 py-2">
+                      {r.shift?.shift ? (
+                        shiftTimeText(r.shift.shift.window)
+                      ) : (
+                        <span className="text-fg-muted">{sapShiftCellText(r.shift)}</span>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 tabular-nums">
+                      {r.shift?.shift ? `${Math.round(r.shift.shift.breakMinutes)} min` : ""}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 tabular-nums">
+                      {r.shift?.shift ? workMinutesText(r.shift.shift.workMinutesPerDay) : ""}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 tabular-nums">{r.shift?.people ?? ""}</td>
+                    <td className="whitespace-nowrap px-3 py-2">{hoursUsedText(r.hours)}</td>
+                    <td className="whitespace-nowrap px-3 py-2 tabular-nums">{jobsCellText(r.jobs)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
+    </section>
+  );
+}
 
 interface EditorState {
   /** The row being edited; null = adding (a work center, or a missing default). */
@@ -173,6 +361,7 @@ interface EditorState {
 function CleanupSettingsSection() {
   const settingsQ = useSfbSettings();
   const workCenters = useShopFloorWorkCenters();
+  const capacity = useWorkCenterCapacity().data ?? null;
   const remove = useRemoveSfbSetting();
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [editingTimes, setEditingTimes] = useState(false);
@@ -207,21 +396,19 @@ function CleanupSettingsSection() {
       },
       {
         key: "shifts",
-        label: "Shifts a day",
-        kind: "number",
-        value: (s) => String(shiftsRuleFor(settings, s.workCenter).shiftsPerDay),
-        sortValue: (s) => shiftsRuleFor(settings, s.workCenter).shiftsPerDay,
+        label: "Shifts",
+        value: (s) => hoursCellText(workCenterHoursFor(settings, capacity, s.workCenter)),
       },
       {
         key: "jobs",
         label: "Jobs at once",
         kind: "number",
-        value: (s) => String(jobsAtOnceRuleFor(settings, s.workCenter).jobsAtOnce),
-        sortValue: (s) => jobsAtOnceRuleFor(settings, s.workCenter).jobsAtOnce,
+        value: (s) => jobsCellText(jobsAtOnceRuleFor(settings, s.workCenter, capacity)),
+        sortValue: (s) => jobsAtOnceRuleFor(settings, s.workCenter, capacity).jobsAtOnce,
       },
       { key: "note", label: "Note", value: (s) => s.note, noFilter: true },
     ],
-    [nameOf, settings],
+    [nameOf, settings, capacity],
   );
   const table = useSortableTable({ rows, columns, stableKey: (s) => s.id, initialKey: "workCenter" });
 
@@ -248,13 +435,15 @@ function CleanupSettingsSection() {
           until it's finished or released. Changes reach the boards within five minutes.
         </p>
         <p className="mt-1 text-xs text-fg-muted">
-          Shifts a day: how many shifts each work center runs, 1 to 3, at the plant's shift times. With SAP's factory
-          calendar they give the working time left before an order is due, which the boards use to flag jobs at risk.
+          Shifts: with SAP's factory calendar they give the working time left before an order is due, which the boards
+          use to flag jobs at risk. A work center uses its own shifts a day here if it has one (1 to 3, at the plant's
+          shift times), else SAP's shift for it, breaks taken off, else the default below.
         </p>
         <p className="mt-1 text-xs text-fg-muted">
           Jobs at once: how many jobs the work center works on side by side — 1 for a machine, 5 for a bench area with
-          five technicians. One job is always one person, so this doesn't make a job faster; it sets how quickly the
-          queue in front of a job clears, which also counts towards at risk.
+          five technicians; SAP's number of people is used where it isn't set here. One job is always one person, so
+          this doesn't make a job faster; it sets how quickly the queue in front of a job clears, which also counts
+          towards at risk.
         </p>
         {shiftsMissing && (
           <p role="status" className="mt-1 text-xs font-medium text-fg">
@@ -290,11 +479,12 @@ function CleanupSettingsSection() {
               </div>
               <div className="text-xs text-fg-muted">
                 {shiftsText(defaultShifts.shiftsPerDay)}
-                {defaultShifts.source === "builtIn" && " (not set yet — assumed)"}
+                {defaultShifts.source === "builtIn" && " (not set yet — assumed)"} where SAP has no shift for the work
+                center
               </div>
               <div className="text-xs text-fg-muted">
                 {jobsAtOnceText(defaultJobs.jobsAtOnce)}
-                {defaultJobs.source === "builtIn" && " (not set yet — assumed)"}
+                {defaultJobs.source === "builtIn" && " (not set yet — assumed)"} where SAP has no number of people
               </div>
             </div>
             <button
@@ -371,8 +561,8 @@ function CleanupSettingsSection() {
                 <tbody>
                   {table.rows.map((s) => {
                     const rule = cleanupRuleFor(settings, s.workCenter);
-                    const shifts = shiftsRuleFor(settings, s.workCenter);
-                    const jobs = jobsAtOnceRuleFor(settings, s.workCenter);
+                    const shifts = workCenterHoursFor(settings, capacity, s.workCenter);
+                    const jobs = jobsAtOnceRuleFor(settings, s.workCenter, capacity);
                     return (
                       <tr key={s.id} className="border-b border-border last:border-0">
                         <td className="whitespace-nowrap px-3 py-2 font-mono text-[12px] font-semibold">{s.workCenter}</td>
@@ -382,13 +572,23 @@ function CleanupSettingsSection() {
                           {hoursText(rule.closeAfterHours)}
                           {s.closeAfterHours === null && <span className="text-fg-muted"> (default)</span>}
                         </td>
-                        <td className="whitespace-nowrap px-3 py-2 tabular-nums">
-                          {shifts.shiftsPerDay}
-                          {shifts.source !== "workCenter" && <span className="text-fg-muted"> (default)</span>}
+                        <td className="px-3 py-2 tabular-nums">
+                          {shifts.source === "sap" ? (
+                            <span className="text-fg-muted">{workCenterHoursText(shifts)}</span>
+                          ) : (
+                            <>
+                              {shifts.shiftsPerDay}
+                              {shifts.source !== "workCenter" && <span className="text-fg-muted"> (default)</span>}
+                            </>
+                          )}
                         </td>
                         <td className="whitespace-nowrap px-3 py-2 tabular-nums">
                           {jobs.jobsAtOnce}
-                          {jobs.source !== "workCenter" && <span className="text-fg-muted"> (default)</span>}
+                          {jobs.source === "sap" ? (
+                            <span className="text-fg-muted"> (SAP)</span>
+                          ) : (
+                            jobs.source !== "workCenter" && <span className="text-fg-muted"> (default)</span>
+                          )}
                         </td>
                         <td className="px-3 py-2 text-fg-muted">{s.note}</td>
                         <td className="whitespace-nowrap px-3 py-2 text-right">
@@ -433,6 +633,7 @@ function CleanupSettingsSection() {
           row={editor.row}
           isDefault={editor.isDefault}
           settings={settings}
+          capacity={capacity}
           shiftsMissing={shiftsMissing}
           jobsMissing={jobsMissing}
           workCenterOptions={(workCenters.data ?? []).map((w) => ({ value: w.code, label: `${w.code} · ${w.name}` }))}
@@ -577,6 +778,7 @@ function SettingEditor({
   row,
   isDefault: editingDefault,
   settings,
+  capacity,
   shiftsMissing,
   jobsMissing,
   workCenterOptions,
@@ -585,6 +787,7 @@ function SettingEditor({
   row: WorkCenterCleanupSetting | null;
   isDefault: boolean;
   settings: WorkCenterCleanupSetting[];
+  capacity: SapCapacity | null;
   shiftsMissing: boolean;
   jobsMissing: boolean;
   workCenterOptions: { value: string; label: string }[];
@@ -611,6 +814,10 @@ function SettingEditor({
     row?.jobsAtOnce != null ? String(row.jobsAtOnce) : editingDefault ? String(defaultJobs) : "",
   );
   const [tried, setTried] = useState(false);
+  // What a blank follows for THIS work center: SAP's value where it has one, else the default.
+  const sap = !editingDefault && workCenter ? (capacity?.get(workCenter) ?? null) : null;
+  const inheritedShifts = sap?.shift ? `SAP (${shiftTimeText(sap.shift.window)})` : `Default (${defaultShifts})`;
+  const inheritedJobs = sap?.people != null ? { n: sap.people, from: "SAP" } : { n: defaultJobs, from: "default" };
 
   const taken = new Set(settings.filter((s) => s.id !== row?.id).map((s) => s.workCenter));
   const options = workCenterOptions.filter((o) => !taken.has(o.value));
@@ -716,8 +923,13 @@ function SettingEditor({
               value={shifts}
               onChange={setShifts}
               allowUnset={!editingDefault}
-              unsetLabel={`Default (${defaultShifts})`}
+              unsetLabel={inheritedShifts}
             />
+            <span className="text-[11px] text-fg-muted">
+              {editingDefault
+                ? "At the plant's shift times. Used where a work center has no shifts of its own here and no shift in SAP."
+                : "At the plant's shift times. Not set follows SAP's shift for this work center, or the default."}
+            </span>
           </div>
         )}
         {jobsMissing ? (
@@ -732,12 +944,14 @@ function SettingEditor({
               inputMode="numeric"
               value={jobs}
               onChange={(e) => setJobs(e.target.value)}
-              placeholder={editingDefault ? "" : `${defaultJobs} (default)`}
+              placeholder={editingDefault ? "" : `${inheritedJobs.n} (${inheritedJobs.from})`}
             />
             <span className="text-[11px] text-fg-muted">
               How many jobs run side by side: 1 for a machine, the number of technicians for a bench area. Whole
               number, 1 to {MAX_JOBS_AT_ONCE}
-              {editingDefault ? "." : `; leave blank to use the default (${defaultJobs}).`}
+              {editingDefault
+                ? ". Used where SAP has no number of people."
+                : `; leave blank to use ${inheritedJobs.from === "SAP" ? "SAP's" : "the default"} (${inheritedJobs.n}).`}
             </span>
           </label>
         )}

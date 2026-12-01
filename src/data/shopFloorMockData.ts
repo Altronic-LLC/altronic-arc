@@ -4,6 +4,7 @@ import type {
   ShopFloorScheduleRow,
   ShopFloorWorkCenterRow,
 } from "@/lib/shopFloor";
+import type { SapCapacityRow } from "@/lib/shopFloorShifts";
 
 // =============================================================================
 // Shop Floor Management — demo data. ALL INVENTED: work centers, orders,
@@ -23,6 +24,21 @@ export const MOCK_SHOP_FLOOR_WORK_CENTERS: ShopFloorWorkCenterRow[] = [
   { WORK_CENTER: "90300001", WORK_CENTER_NAME: "TEST & INSPECTION" },
   { WORK_CENTER: "90400001", WORK_CENTER_NAME: "COIL WINDING" },
   { WORK_CENTER: "90500001", WORK_CENTER_NAME: "HAND ASSEMBLY" },
+];
+
+/**
+ * SAP's work center capacity (wc_capacities), LABOR rows plus one machine
+ * row — invented, shaped like the live table: minutes after midnight, an
+ * overnight shift past 1440, a work center with no times, an odd 1-hour one.
+ */
+export const MOCK_SHOP_FLOOR_CAPACITY: SapCapacityRow[] = [
+  { WORK_CENTER: "90100001", IS_LABOR_CAPACITY: 1, SHIFT_START_MIN: 360, SHIFT_END_MIN: 930, IS_24H: 0, BREAK_MIN: 50, WORK_MIN_PER_DAY: 520, NUM_CAPACITIES: 2, HAS_SHIFT_TIMES: 1 },
+  { WORK_CENTER: "90100001", IS_LABOR_CAPACITY: 0, SHIFT_START_MIN: 0, SHIFT_END_MIN: 1440, IS_24H: 1, BREAK_MIN: 0, WORK_MIN_PER_DAY: 1440, NUM_CAPACITIES: 1, HAS_SHIFT_TIMES: 1 },
+  { WORK_CENTER: "90100002", IS_LABOR_CAPACITY: 1, SHIFT_START_MIN: 360, SHIFT_END_MIN: 870, IS_24H: 0, BREAK_MIN: 30, WORK_MIN_PER_DAY: 480, NUM_CAPACITIES: 1, HAS_SHIFT_TIMES: 1 },
+  { WORK_CENTER: "90200001", IS_LABOR_CAPACITY: 1, SHIFT_START_MIN: 420, SHIFT_END_MIN: 1650, IS_24H: 0, BREAK_MIN: 50, WORK_MIN_PER_DAY: 1180, NUM_CAPACITIES: 3, HAS_SHIFT_TIMES: 1 },
+  { WORK_CENTER: "90300001", IS_LABOR_CAPACITY: 1, SHIFT_START_MIN: null, SHIFT_END_MIN: null, IS_24H: 0, BREAK_MIN: 0, WORK_MIN_PER_DAY: 0, NUM_CAPACITIES: 4, HAS_SHIFT_TIMES: 0 },
+  { WORK_CENTER: "90400001", IS_LABOR_CAPACITY: 1, SHIFT_START_MIN: 360, SHIFT_END_MIN: 990, IS_24H: 0, BREAK_MIN: 50, WORK_MIN_PER_DAY: 580, NUM_CAPACITIES: 1, HAS_SHIFT_TIMES: 1 },
+  { WORK_CENTER: "90500001", IS_LABOR_CAPACITY: 1, SHIFT_START_MIN: 360, SHIFT_END_MIN: 420, IS_24H: 0, BREAK_MIN: 50, WORK_MIN_PER_DAY: 10, NUM_CAPACITIES: 1, HAS_SHIFT_TIMES: 1 },
 ];
 
 /** An instant as Fabric returns a plant-local time: wall clock + a stray Z. */

@@ -3089,8 +3089,9 @@ const SECTIONS: ManualSection[] = [
             <strong>At risk</strong> (red outline): the job isn't late yet, but its
             order has more standard work left — this step and every later step,
             wherever it's done — than its work center has working time before the
-            order is due. Working days come from SAP's factory calendar; hours from the
-            work center's shifts a day and the plant's shift times, with time two shifts
+            order is due. Working days come from SAP's factory calendar. Hours come from
+            the work center's own shifts a day if an admin has set them, else its shift
+            in SAP with breaks taken off, else the default — with time two shifts
             overlap counted once. The jobs queued ahead of it at its work center, and
             the ones running there, count too — cleared as many at a time as the work
             center runs at once. Hover the chip for the work needed, the work ahead and
@@ -3212,10 +3213,18 @@ const SECTIONS: ManualSection[] = [
           </LI>
           <LI>
             The same settings say how many <strong>shifts a day</strong> each work
-            center runs: 1, 2 or 3. Set it for every work center (the default) and for
-            each one that differs; one that isn't set follows the default. With SAP's
-            factory calendar it gives the working time left before an order is due,
-            which the boards will use to flag jobs at risk.
+            center runs: 1, 2 or 3, at the plant's shift times. With SAP's factory
+            calendar it gives the working time left before an order is due, which the
+            boards use to flag jobs at risk. A work center that isn't set here uses its
+            shift in SAP (with its breaks taken off), and the default only where SAP has
+            none; set one here only where SAP's hours are wrong.
+          </LI>
+          <LI>
+            <strong>Shift hours from SAP</strong> on the settings page lists every work
+            center's shift, breaks and people from its capacity in SAP, and which hours
+            At risk uses for it. SAP's number of people is also used as{" "}
+            <strong>jobs at once</strong> where that isn't set here. A shift in SAP giving
+            under an hour's work a day isn't used. SAP's hours are changed in SAP.
           </LI>
           <LI>
             <strong>Shift times</strong> are plant-wide: shift 1, 2 and 3, each a start

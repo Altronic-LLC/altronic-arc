@@ -27,6 +27,7 @@ import {
   listShopFloorWorkCenterOps,
   listShopFloorOrderOps,
   listShopFloorWorkCenters,
+  listWorkCenterCapacity,
   listWorkdayCalendar,
 } from "./shopFloor";
 
@@ -195,6 +196,27 @@ describe("listWorkdayCalendar", () => {
   });
 });
 
+describe("SAP's work center capacity", () => {
+  it("reads `wc_capacities` and keeps each work center's LABOR shift", async () => {
+    fabricQuery.mockResolvedValue({
+      wc_capacities: {
+        items: [
+          { WORK_CENTER: "90100001", IS_LABOR_CAPACITY: 0, HAS_SHIFT_TIMES: 1, SHIFT_START_MIN: 0, SHIFT_END_MIN: 1440, IS_24H: 1, WORK_MIN_PER_DAY: 1440, NUM_CAPACITIES: 1 },
+          { WORK_CENTER: "90100001", IS_LABOR_CAPACITY: 1, HAS_SHIFT_TIMES: 1, SHIFT_START_MIN: 420, SHIFT_END_MIN: 1650, IS_24H: 0, BREAK_MIN: 50, WORK_MIN_PER_DAY: 1180, NUM_CAPACITIES: 3 },
+        ],
+        endCursor: null,
+        hasNextPage: false,
+      },
+    });
+    const cap = await listWorkCenterCapacity();
+    const query = fabricQuery.mock.calls[0][0] as string;
+    expect(query).toContain("wc_capacities(first: 5000, after: $after)");
+    for (const f of ["SHIFT_START_MIN", "SHIFT_END_MIN", "WORK_MIN_PER_DAY", "NUM_CAPACITIES", "HAS_SHIFT_TIMES", "IS_LABOR_CAPACITY"]) {
+      expect(query).toContain(f);
+    }
+    expect(cap.get("90100001")).toMatchObject({ people: 3, shift: { window: { start: 420, end: 210 }, breakMinutes: 50 } });
+  });
+});
 describe("work centers and status", () => {
   it("reads `work_centers`", async () => {
     fabricQuery.mockResolvedValue({

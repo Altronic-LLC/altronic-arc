@@ -82,31 +82,34 @@ describe("ShopFloorSettingsView", () => {
     );
   });
 
-  it("shows each work center's shifts a day, and the default's", async () => {
-    // Demo: DEFAULT 1 shift, COIL WINDING 3, FINAL ASSEMBLY follows the default.
+  it("shows each work center's shifts: its own, else SAP's, else the default's", async () => {
+    // Demo: DEFAULT 1 shift; COIL WINDING 3 of its own (SAP's shift is ignored);
+    // FINAL ASSEMBLY follows SAP's overnight shift; TEST & INSPECTION has no
+    // shift in SAP, so the default.
     open();
     const defaultCard = (await screen.findByText("Every other work center")).parentElement!;
-    expect(within(defaultCard).getByText("1 shift a day")).toBeInTheDocument();
+    expect(within(defaultCard).getByText(/^1 shift a day where SAP has no shift for the work center$/)).toBeInTheDocument();
     const table = (await screen.findAllByRole("table"))[0];
     const headers = within(table).getAllByRole("columnheader").map((h) => h.textContent ?? "");
-    const at = headers.findIndex((h) => h.includes("Shifts a day"));
+    const at = headers.findIndex((h) => h.includes("Shifts"));
     const cell = (wc: string) => within(within(table).getByText(wc).closest("tr")!).getAllByRole("cell")[at];
+    await waitFor(() => expect(cell("90200001").textContent).toBe("SAP shift 7:00 AM – 3:30 AM next day, 50 min breaks"));
     expect(cell("90400001").textContent).toBe("3");
-    expect(cell("90200001").textContent).toBe("1 (default)");
+    expect(cell("90300001").textContent).toBe("1 (default)");
   });
 
   it("shows and sets each work center's jobs at once", async () => {
-    // Demo: DEFAULT 1, TEST & INSPECTION 5 (benches), COIL WINDING follows the default.
+    // Demo: DEFAULT 1, TEST & INSPECTION 5 (benches), COIL WINDING follows SAP's people (1).
     const user = userEvent.setup();
     open();
     const defaultCard = (await screen.findByText("Every other work center")).parentElement!;
-    expect(within(defaultCard).getByText("1 job at a time")).toBeInTheDocument();
+    expect(within(defaultCard).getByText(/^1 job at a time where SAP has no number of people$/)).toBeInTheDocument();
     const table = (await screen.findAllByRole("table"))[0];
     const headers = within(table).getAllByRole("columnheader").map((h) => h.textContent ?? "");
     const at = headers.findIndex((h) => h.includes("Jobs at once"));
     const cell = (wc: string) => within(within(table).getByText(wc).closest("tr")!).getAllByRole("cell")[at];
     expect(cell("90300001").textContent).toBe("5");
-    expect(cell("90400001").textContent).toBe("1 (default)");
+    await waitFor(() => expect(cell("90400001").textContent).toBe("1 (SAP)"));
 
     await user.click(screen.getByRole("button", { name: "Edit 90400001" }));
     const dialog = screen.getByRole("dialog", { name: "Edit 90400001" });
@@ -122,7 +125,7 @@ describe("ShopFloorSettingsView", () => {
     );
   });
 
-  it("sets a work center's shifts a day, and back to the default", async () => {
+  it("sets a work center's shifts a day, and back to SAP's shift", async () => {
     const user = userEvent.setup();
     open();
     await user.click(await screen.findByRole("button", { name: "Edit 90200001" }));
@@ -136,7 +139,8 @@ describe("ShopFloorSettingsView", () => {
     await user.click(await screen.findByRole("button", { name: "Edit 90200001" }));
     dialog = screen.getByRole("dialog", { name: "Edit 90200001" });
     expect(within(dialog).getByRole("radio", { name: "2" })).toBeChecked();
-    await user.click(within(dialog).getByRole("radio", { name: "Default (1)" }));
+    // FINAL ASSEMBLY has a shift in SAP, so "not set" follows it, not the default.
+    await user.click(within(dialog).getByRole("radio", { name: "SAP (7:00 AM – 3:30 AM next day)" }));
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(async () =>
       expect((await listSfbSettings()).find((s) => s.workCenter === "90200001")?.shiftsPerDay).toBeNull(),
@@ -155,6 +159,27 @@ describe("ShopFloorSettingsView", () => {
     await waitFor(async () =>
       expect((await listSfbSettings()).find((s) => s.workCenter === "DEFAULT")?.shiftsPerDay).toBe(2),
     );
+  });
+
+  it("lists SAP's shift per work center beside the hours at risk uses", async () => {
+    // Demo SAP capacity: SMT LINE 1 06:00–15:30, 50 min breaks, 2 people;
+    // HAND ASSEMBLY's is 06:00–07:00 (10 min of work), which doesn't count.
+    open();
+    const section = await screen.findByTestId("sap-shift-hours");
+    expect(await within(section).findByText(/^4 of 6 work centers have a shift in SAP/)).toBeInTheDocument();
+    const row = (wc: string) => within(section).getByText(wc).closest("tr")!;
+    const smt = row("90100001");
+    expect(within(smt).getByText("6:00 AM – 3:30 PM")).toBeInTheDocument();
+    expect(within(smt).getByText("50 min")).toBeInTheDocument();
+    expect(within(smt).getByText("8 h 40 min")).toBeInTheDocument();
+    expect(within(smt).getByText("SAP's shift")).toBeInTheDocument();
+    expect(within(smt).getByText("2 (SAP)")).toBeInTheDocument();
+    const hand = row("90500001");
+    expect(within(hand).getByText("Under an hour's work — not used")).toBeInTheDocument();
+    expect(within(row("90300001")).getByText("No shift in SAP")).toBeInTheDocument();
+    expect(within(hand).getByText("Default: 1 shift a day")).toBeInTheDocument();
+    // COIL WINDING's own 3 shifts win over SAP's.
+    expect(within(row("90400001")).getByText("Set here: 3 shifts a day")).toBeInTheDocument();
   });
 
   it("shows the plant's three shift times", async () => {

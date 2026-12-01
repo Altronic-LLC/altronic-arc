@@ -17,6 +17,11 @@ import {
   shiftsText,
   shiftTimeProblem,
   shiftTimeText,
+  sapCapacityByWorkCenter,
+  sapShiftFromRow,
+  workCenterHoursFor,
+  workCenterHoursText,
+  type SapCapacityRow,
 } from "./shopFloorShifts";
 
 // Shifts a day per work center (Tim, 2026-11-18) — on SFB Work Center
@@ -130,5 +135,94 @@ describe("jobs at once", () => {
     expect(jobsAtOnceProblem("", { allowBlank: false })).toMatch(/1 to 50/);
     expect(jobsAtOnceProblem(" 6 ", { allowBlank: false })).toBeNull();
     for (const bad of ["0", "51", "2.5", "five", "-1"]) expect(jobsAtOnceProblem(bad, { allowBlank: true })).toMatch(/1 to 50/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// SAP's shift per work center (wc_capacity) — rows shaped like the live table.
+
+describe("SAP's work center shift", () => {
+  const labor = (over: Partial<SapCapacityRow>): SapCapacityRow => ({
+    WORK_CENTER: "WC1",
+    IS_LABOR_CAPACITY: 1,
+    HAS_SHIFT_TIMES: 1,
+    SHIFT_START_MIN: 360,
+    SHIFT_END_MIN: 930,
+    IS_24H: 0,
+    BREAK_MIN: 50,
+    WORK_MIN_PER_DAY: 520,
+    NUM_CAPACITIES: 4,
+    ...over,
+  });
+
+  it("reads a day shift, with its breaks as a ratio", () => {
+    expect(sapShiftFromRow(labor({}))).toEqual({
+      window: { start: 360, end: 930 },
+      workRatio: 520 / 570,
+      breakMinutes: 50,
+      workMinutesPerDay: 520,
+    });
+  });
+
+  it("wraps an overnight shift (end past 1440) and keeps a 24 h one whole", () => {
+    const night = sapShiftFromRow(labor({ SHIFT_START_MIN: 420, SHIFT_END_MIN: 1650, WORK_MIN_PER_DAY: 1180 }))!;
+    expect(night.window).toEqual({ start: 420, end: 210 });
+    expect(shiftLengthMinutes(night.window)).toBe(1230);
+    const allDay = sapShiftFromRow(labor({ SHIFT_START_MIN: 0, SHIFT_END_MIN: 1440, IS_24H: 1, BREAK_MIN: 0, WORK_MIN_PER_DAY: 1440 }))!;
+    expect(shiftLengthMinutes(allDay.window)).toBe(1440);
+    expect(allDay.workRatio).toBe(1);
+    // Ending at midnight is a same-day shift.
+    expect(shiftLengthMinutes(sapShiftFromRow(labor({ SHIFT_START_MIN: 240, SHIFT_END_MIN: 1440, WORK_MIN_PER_DAY: 1150 }))!.window)).toBe(1200);
+  });
+
+  it("no times, or an odd shift under an hour's work, is no shift", () => {
+    expect(sapShiftFromRow(labor({ HAS_SHIFT_TIMES: 0, SHIFT_START_MIN: null, SHIFT_END_MIN: null }))).toBeNull();
+    expect(sapShiftFromRow(labor({ SHIFT_START_MIN: 360, SHIFT_END_MIN: 420, WORK_MIN_PER_DAY: 10 }))).toBeNull();
+    expect(sapShiftFromRow(labor({ SHIFT_END_MIN: 300 }))).toBeNull(); // ends before it starts
+  });
+
+  it("keeps labor rows only; people out of range are not said", () => {
+    const m = sapCapacityByWorkCenter([
+      labor({ WORK_CENTER: "M", IS_LABOR_CAPACITY: 0 }),
+      labor({ WORK_CENTER: "A" }),
+      labor({ WORK_CENTER: "B", HAS_SHIFT_TIMES: 0, SHIFT_START_MIN: null, NUM_CAPACITIES: 94 }),
+    ]);
+    expect([...m.keys()]).toEqual(["A", "B"]);
+    expect(m.get("A")?.people).toBe(4);
+    expect(m.get("B")).toEqual({ workCenter: "B", shift: null, unusableShift: false, people: null });
+    // SAP has times, but under an hour's work: no shift, and said so.
+    expect(sapCapacityByWorkCenter([labor({ SHIFT_END_MIN: 420, WORK_MIN_PER_DAY: 10 })]).get("WC1")).toMatchObject({ shift: null, unusableShift: true });
+  });
+
+  const def = (over: Partial<WorkCenterCleanupSetting> = {}): WorkCenterCleanupSetting => ({
+    id: 1,
+    workCenter: "DEFAULT",
+    cleanupOn: true,
+    closeAfterHours: 16,
+    shiftsPerDay: 2,
+    shiftTimes: "",
+    jobsAtOnce: 1,
+    note: "",
+    ...over,
+  });
+  const own = (over: Partial<WorkCenterCleanupSetting>): WorkCenterCleanupSetting => ({ ...def(), id: 2, workCenter: "A", shiftsPerDay: null, jobsAtOnce: null, ...over });
+  const cap = sapCapacityByWorkCenter([labor({ WORK_CENTER: "A" }), labor({ WORK_CENTER: "NOTIMES", HAS_SHIFT_TIMES: 0, NUM_CAPACITIES: 3 })]);
+
+  it("a work center's hours: its own row, then SAP's shift, then the default, then one", () => {
+    expect(workCenterHoursFor([def(), own({ shiftsPerDay: 3 })], cap, "A")).toMatchObject({ source: "workCenter", shiftsPerDay: 3, workRatio: 1 });
+    const sap = workCenterHoursFor([def(), own({})], cap, "A");
+    expect(sap).toMatchObject({ source: "sap", windows: [{ start: 360, end: 930 }] });
+    expect(workCenterHoursText(sap)).toBe("SAP shift 6:00 AM – 3:30 PM, 50 min breaks");
+    expect(workCenterHoursFor([def()], cap, "NOTIMES")).toMatchObject({ source: "default", shiftsPerDay: 2 });
+    expect(workCenterHoursFor([def()], null, "A")).toMatchObject({ source: "default" }); // capacity not read
+    expect(workCenterHoursFor([], null, "A")).toMatchObject({ source: "builtIn", shiftsPerDay: 1 });
+    expect(workCenterHoursText(workCenterHoursFor([def()], cap, "NOTIMES"))).toBe("2 shifts a day");
+  });
+
+  it("jobs at once: its own row, then SAP's people, then the default", () => {
+    expect(jobsAtOnceRuleFor([def(), own({ jobsAtOnce: 5 })], "A", cap)).toEqual({ jobsAtOnce: 5, source: "workCenter" });
+    expect(jobsAtOnceRuleFor([def()], "A", cap)).toEqual({ jobsAtOnce: 4, source: "sap" });
+    expect(jobsAtOnceRuleFor([def()], "NOTIMES", cap)).toEqual({ jobsAtOnce: 3, source: "sap" });
+    expect(jobsAtOnceRuleFor([def()], "ELSE", cap)).toEqual({ jobsAtOnce: 1, source: "default" });
   });
 });

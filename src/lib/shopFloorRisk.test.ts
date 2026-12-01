@@ -8,7 +8,7 @@ import {
   type BoardClaim,
   type ShopFloorScheduleRow,
 } from "./shopFloor";
-import { BUILT_IN_SHIFT_TIMES, serializeShiftTimes } from "./shopFloorShifts";
+import { BUILT_IN_SHIFT_TIMES, sapCapacityByWorkCenter, serializeShiftTimes } from "./shopFloorShifts";
 import type { WorkCenterCleanupSetting } from "./shopFloorCleanup";
 import { buildAtRiskContext, plantMinuteIndex, queueWaits, workingMinutesBetween, type WorkdayCalendar } from "./shopFloorRisk";
 
@@ -148,7 +148,7 @@ describe("at risk", () => {
       jobsAtOnce: 1,
       haveMinutes: 23 * H,
       dueDate: "2026-11-20",
-      shiftsPerDay: 1,
+      hoursText: "1 shift a day",
     });
     // The later op alone fits in its own time: not at risk.
     expect(jobTiming(ops[1], NOW, undefined, ctx)).toBeNull();
@@ -333,5 +333,68 @@ describe("at risk, with the queue ahead", () => {
     const { ops: built, ctx } = ctxFor(ops, NOW, 1, { claims: [claim("RUN", started)] });
     const t = jobTiming(me(built), NOW, new Set(["RUN"]), ctx);
     expect(t?.risk).toMatchObject({ waitMinutes: 14 * H, jobsAhead: 1 }); // 14 + 10 > 23
+  });
+});
+
+// ---------------------------------------------------------------------------
+// SAP's shift per work center (wc_capacity, 2026-12-01)
+
+describe("at risk on SAP's shift for the work center", () => {
+  // SAP: WC1 works 06:00–15:30 with 50 min of breaks (520 of 570 min), 2 people.
+  const capacity = sapCapacityByWorkCenter([
+    { WORK_CENTER: "WC1", IS_LABOR_CAPACITY: 1, HAS_SHIFT_TIMES: 1, SHIFT_START_MIN: 360, SHIFT_END_MIN: 930, IS_24H: 0, BREAK_MIN: 50, WORK_MIN_PER_DAY: 520, NUM_CAPACITIES: 2 },
+  ]);
+  const ratio = 520 / 570;
+
+  function sapCtx(rows: ShopFloorScheduleRow[], own: Partial<WorkCenterCleanupSetting> | null = null, withQueue = false) {
+    const ops = rows.map(toShopFloorOp);
+    const s = settings(3); // the DEFAULT row says 3 shifts — SAP's shift must win over it
+    if (own) s.push({ id: 2, workCenter: "WC1", cleanupOn: true, closeAfterHours: null, shiftsPerDay: null, shiftTimes: "", jobsAtOnce: null, note: "", ...own });
+    const ctx = buildAtRiskContext({
+      calendar: calendar() as WorkdayCalendar,
+      settings: s,
+      capacity,
+      workLeft: orderWorkLeft(ops),
+      now: NOW,
+      queue: withQueue ? { ops, claims: [] } : null,
+    });
+    return { ops, ctx };
+  }
+
+  it("breaks come off pro rata", () => {
+    const cal = calendar();
+    const byIndex = new Map([...cal].map(([k, v]) => [Math.round(Date.parse(`${k}T00:00:00Z`) / 86_400_000), v]));
+    const window = capacity.get("WC1")!.shift!.window;
+    // Wed 10:00 → end of Thu: 5.5 h + 9.5 h of window.
+    expect(workingMinutesBetween(at(18, 10), at(20, 0), (d) => byIndex.get(d), [window], ratio)).toBeCloseTo(15 * H * ratio, 6);
+  });
+
+  it("judges on SAP's shift, not the DEFAULT row's three, and says so", () => {
+    // Due Fri 20: 5.5 + 9.5 + 9.5 = 24.5 h of window, 22.35 h of work. Three plant shifts would give 62 h.
+    const { ops, ctx } = sapCtx([row({ STD_MIN_REMAINING: 23 * H })]);
+    const t = jobTiming(ops[0], NOW, undefined, ctx);
+    expect(t?.kind).toBe("atRisk");
+    expect(t?.risk?.haveMinutes).toBeCloseTo(24.5 * H * ratio, 6);
+    expect(t?.risk?.hoursText).toBe("SAP shift 6:00 AM – 3:30 PM, 50 min breaks");
+    expect(t?.risk?.jobsAtOnce).toBe(2); // SAP's people
+  });
+
+  it("a work center's own shifts a day win over SAP's shift", () => {
+    const { ops, ctx } = sapCtx([row({ STD_MIN_REMAINING: 23 * H })], { shiftsPerDay: 3 });
+    expect(jobTiming(ops[0], NOW, undefined, ctx)).toBeNull();
+  });
+
+  it("SAP's people clear the queue ahead, unless the work center sets its own jobs at once", () => {
+    const rows = () => [
+      row({ ORDER_NO: "A1", ORDER_OP_KEY: "A1", SAP_QUEUE_SEQ: 1, STD_MIN_REMAINING: 10 * H }),
+      row({ ORDER_NO: "A2", ORDER_OP_KEY: "A2", SAP_QUEUE_SEQ: 2, STD_MIN_REMAINING: 10 * H }),
+      row({ ORDER_NO: "ME", ORDER_OP_KEY: "ME", SAP_QUEUE_SEQ: 3, STD_MIN_REMAINING: 3 * H }),
+    ];
+    const two = sapCtx(rows(), null, true);
+    const me2 = two.ops.find((o) => o.key === "ME")!;
+    expect(jobTiming(me2, NOW, undefined, two.ctx)).toBeNull(); // waits 10 h, needs 3: 13 ≤ 22.35; one at a time it waits 20: 23 > 22.35
+    const one = sapCtx(rows(), { jobsAtOnce: 1 }, true);
+    const me1 = one.ops.find((o) => o.key === "ME")!;
+    expect(jobTiming(me1, NOW, undefined, one.ctx)?.risk).toMatchObject({ waitMinutes: 20 * H, jobsAtOnce: 1 });
   });
 });

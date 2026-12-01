@@ -9736,10 +9736,9 @@ limit is per work center. Rules in `lib/shopFloorCleanup.ts`, settings in
   IS_WORKDAY / WORKDAY_SEQ, a year back and two ahead, refreshed with the
   30-minute load); HOW MANY hours a day is this. `shiftsRuleFor`
   (lib/shopFloorShifts) is the one rule: own row (1–3) → DEFAULT row → **1**,
-  the cautious guess (fewest hours, so at risk errs towards flagging). SAP's
-  work center capacity tables (CRCA / KAKO / KAPA: times, breaks, number of
-  capacities, shift sequences) were requested from Fabric 2026-11-18 and may
-  REPLACE this column if they turn out to be maintained.
+  the cautious guess (fewest hours, so at risk errs towards flagging). Since
+  2026-12-01 SAP's own shift per work center sits BETWEEN the own row and the
+  DEFAULT row — see "SAP's shift per work center" below.
   - **The column is added by re-running `create-shop-floor-lists.ps1`**,
     separately from a deploy, so the read asks for it and on a 400 reads
     without it and remembers (`sfbShiftsColumnAvailable`, the MRB Watchers
@@ -9783,7 +9782,51 @@ limit is per work center. Rules in `lib/shopFloorCleanup.ts`, settings in
   never split — so this never makes a job faster; it decides how fast the
   QUEUE in front of it clears. It is the newest of the three tiered optional
   columns (a 400 drops it first), the script adds it and fills DEFAULT's = 1
-  only where blank, and it is left out of a write while missing.
+  only where blank, and it is left out of a write while missing. Since
+  2026-12-01 SAP's people count sits between the own row and the DEFAULT
+  (below).
+- **SAP's shift per work center** (Tim, 2026-12-01) — Fabric
+  `shopfloor.wc_capacity`, GraphQL `wc_capacities` (proven live that day:
+  100 rows, 59 LABOR, one read ~2.5 s), from SAP's work center capacity
+  header (CR02). `listWorkCenterCapacity` → `sapCapacityByWorkCenter`
+  (lib/shopFloorShifts), re-read every 6 h like the calendar. Rules:
+  - **LABOR rows only** (`IS_LABOR_CAPACITY = 1`; machine rows ignored).
+    `SHIFT_START_MIN` / `SHIFT_END_MIN` are minutes after midnight of the
+    start day, end > start; an end past 1440 is overnight (07:00–03:30 =
+    420–1650) and is wrapped into a `ShiftTime`. Never the `SHIFT_START` /
+    `SHIFT_FINISH` time columns (midnight reads 00:00).
+  - **Unusable = no shift**: `HAS_SHIFT_TIMES = 0`, nonsense bounds, or
+    under `MIN_SAP_WORK_MINUTES` (60) of work a day (live: 43230006 is
+    06:00–07:00, 10 min). `unusableShift` says SAP HAD times, so the
+    settings screen says "Under an hour's work — not used", not "No shift".
+  - **Order (`workCenterHoursFor`): own row's shifts a day → SAP's shift →
+    DEFAULT row → 1.** A blank own row now follows SAP, not the DEFAULT. Live,
+    46 of 59 labor rows have times; ALTGIR, COILS, COILHARN, FADG/FADI/FAOEM,
+    MACHSHOP, PCB, PCBOTHER, QCDIG, RA-DI, REWORK and 47320002 have none and
+    use the DEFAULT.
+  - **Breaks pro rata**: `workingMinutesBetween`'s `workRatio` =
+    `WORK_MIN_PER_DAY` ÷ window minutes, applied to the unioned total.
+    Utilization % is NOT applied, and **people are NOT multiplied in** — one
+    job is one person (the contract says the same).
+  - **People → jobs at once**: `jobsAtOnceRuleFor(settings, wc, capacity)` =
+    own row → SAP `NUM_CAPACITIES` (1–50; ALTGIR's 94 is ignored) →
+    DEFAULT → 1. Used only for how fast the queue ahead clears.
+  - **SAP that can't be read** falls back to the plant shift times and the
+    screens say so (`useAtRiskContext`'s `problem`); the at-risk context
+    waits for the read otherwise, so flags don't flip a second later.
+  - The hover names the hours (`AtRisk.hoursText`: "SAP shift 6:00 AM – 3:30
+    PM, 50 min breaks" or "2 shifts a day").
+  - Settings: the work center table's Shifts / Jobs at once columns say
+    "(SAP)" / "(default)"; the editor's "not set" option names what it
+    follows; **Shift hours from SAP** (`SapShiftHoursSection`) lists every
+    work center's SAP shift, breaks, working time, people and what at risk
+    uses, sortable, behind a `<details>`. Read-only — change SAP's hours in
+    SAP.
+  - Only ONE shift is mirrored: SAP's 2- and 3-shift sequences aren't. A
+    two-shift work center needs its shifts a day set in ARC.
+  - Demo: invented capacity in `MOCK_SHOP_FLOOR_CAPACITY` — SMT 06:00–15:30
+    (so the demo's at-risk hover reads the SAP shift), FINAL ASSEMBLY overnight,
+    TEST no times, HAND ASSEMBLY the odd 1-hour one.
 
 #### At risk (built 2026-11-19)
 
@@ -9810,8 +9853,9 @@ the calendar, the settings and whole orders.
   the kiosk its own ops less what was just finished. Without `queue` no wait
   is counted (the old rule).
 - **Working minutes**: SAP's factory calendar (Fabric `workday_calendars`,
-  `listWorkdayCalendar`, re-read every 6 h) says which days; shifts a day
-  (`shiftsRuleFor`) and the plant's shift times say which hours. The windows
+  `listWorkdayCalendar`, re-read every 6 h) says which days;
+  `workCenterHoursFor` says which hours (own shifts a day → SAP's shift,
+  breaks pro rata → DEFAULT shifts a day). The windows
   are UNIONED (overlap counts once). An overnight shift belongs to the day it
   starts, so the scan begins the day before now. A day not in the calendar
   means it can't be judged (null) — never flagged.
@@ -9825,7 +9869,8 @@ the calendar, the settings and whole orders.
   jobs. `JobTiming.risk` carries the figures; `atRiskDetail` is the chip's
   hover ("Order needs 10 h of work · about 15 h of work ahead of it here (2
   jobs, one at a time) · 23 h of working time left before it's due Fri, Nov 20
-  (1 shift a day)" — the middle part only when something is ahead).
+  (SAP shift 6:00 AM – 3:30 PM, 50 min breaks)" — the middle part only when
+  something is ahead).
 - **Wall-clock minutes, memoised.** The loop works in plant day index × 1440 +
   minutes, with ONE time-zone conversion for `now`; `have` is memoised per due
   date and shifts a day, so the overview's thousands of ops cost a few hundred

@@ -1,7 +1,15 @@
 import { plantDayKey, plantWallClock } from "./plantTime";
 import { isBoardOp, shopFloorStatus, type BoardClaim, type OrderWorkLeft, type ShopFloorOp } from "./shopFloor";
 import type { WorkCenterCleanupSetting } from "./shopFloorCleanup";
-import { jobsAtOnceRuleFor, plantShiftTimes, shiftLengthMinutes, shiftsRuleFor, type ShiftTime } from "./shopFloorShifts";
+import {
+  jobsAtOnceRuleFor,
+  shiftLengthMinutes,
+  workCenterHoursFor,
+  workCenterHoursText,
+  type SapCapacity,
+  type ShiftTime,
+  type WorkCenterHours,
+} from "./shopFloorShifts";
 
 // =============================================================================
 // At risk (Tim, 2026-11-18/19): a queued job that isn't late yet, but whose
@@ -15,7 +23,7 @@ import { jobsAtOnceRuleFor, plantShiftTimes, shiftLengthMinutes, shiftsRuleFor, 
 //   wait = how long the job waits for THIS work center (Tim, 2026-11-19):
 //          the jobs running now and the queued jobs ahead of it, cleared
 //          N at a time, N = the work center's jobs at once (own row →
-//          DEFAULT → 1). A whole order is one person, so a job is never
+//          SAP's people → DEFAULT → 1). A whole order is one person, so a job is never
 //          split; N only decides how fast the queue in front clears. Worked
 //          out by handing each job, in queue order, to whichever of the N
 //          places frees first. Started in SAP, waiting and missing-parts
@@ -25,10 +33,13 @@ import { jobsAtOnceRuleFor, plantShiftTimes, shiftLengthMinutes, shiftsRuleFor, 
 //          (the order's basic finish — the date "late" uses; due today isn't
 //          late, so today's shifts count), on THIS op's work center:
 //            which days    SAP's factory calendar (shopfloor.workday_calendar)
-//            how many      its shifts a day (own row → DEFAULT → 1)
-//            which hours   the plant's shift times, shifts 1..N
+//            which hours   its own shifts a day at the plant's shift times;
+//                          else SAP's shift for it (shopfloor.wc_capacity,
+//                          breaks off pro rata); else the DEFAULT row's
+//                          shifts a day; else one (workCenterHoursFor)
 //          Shifts overlap; time covered counts once — one job at a time.
-//          An overnight shift belongs to the day it STARTS.
+//          An overnight shift belongs to the day it STARTS. SAP's people
+//          count is NOT multiplied in: one job is one person.
 //
 // at risk ⇔ wait + need > have.
 //
@@ -61,7 +72,8 @@ export interface AtRisk {
   haveMinutes: number;
   /** The due date judged against, `yyyy-mm-dd`. */
   dueDate: string;
-  shiftsPerDay: number;
+  /** The hours judged on: "2 shifts a day", "SAP shift 6:00 AM – 3:30 PM, 50 min breaks". */
+  hoursText: string;
 }
 
 export interface AtRiskContext {
@@ -84,12 +96,14 @@ export function plantMinuteIndex(instant: Date): number {
  * Working minutes on the given shifts between two wall-clock minute indexes,
  * or null when a day in between isn't in the calendar. Starts the day BEFORE
  * `from`, so an overnight shift that began yesterday counts its last hours.
+ * `workRatio` takes breaks off pro rata (working ÷ window minutes).
  */
 export function workingMinutesBetween(
   from: number,
   to: number,
   isWorkday: (dayIndex: number) => boolean | undefined,
   shifts: readonly ShiftTime[],
+  workRatio = 1,
 ): number | null {
   if (to <= from) return 0;
   const intervals: [number, number][] = [];
@@ -116,7 +130,7 @@ export function workingMinutesBetween(
       end = b;
     }
   }
-  return total;
+  return total * workRatio;
 }
 
 /** What the work center's queue gives one job: how long it waits, behind how many. */
@@ -138,6 +152,7 @@ export function queueWaits(
   claims: readonly BoardClaim[],
   settings: WorkCenterCleanupSetting[],
   workedSince: (startedAt: Date, workCenter: string) => number,
+  capacity?: SapCapacity | null,
 ): Map<string, QueueWait> {
   const claimed = new Set(claims.map((c) => c.orderOpKey));
   const startedAt = new Map(claims.map((c) => [c.orderOpKey, c.startedAt]));
@@ -152,7 +167,7 @@ export function queueWaits(
   }
   const out = new Map<string, QueueWait>();
   for (const [workCenter, { running, queued }] of byWc) {
-    const jobsAtOnce = jobsAtOnceRuleFor(settings, workCenter).jobsAtOnce;
+    const jobsAtOnce = jobsAtOnceRuleFor(settings, workCenter, capacity).jobsAtOnce;
     const places = new Array<number>(jobsAtOnce).fill(0);
     const take = (minutes: number) => {
       let i = 0;
@@ -191,9 +206,12 @@ export function buildAtRiskContext({
   workLeft,
   now,
   queue,
+  capacity = null,
 }: {
   calendar: WorkdayCalendar;
   settings: WorkCenterCleanupSetting[];
+  /** SAP's shift and people per work center; null = not read (plant shifts only). */
+  capacity?: SapCapacity | null;
   workLeft: ReadonlyMap<string, OrderWorkLeft>;
   now: Date;
   queue?: { ops: ShopFloorOp[]; claims: readonly BoardClaim[] } | null;
@@ -203,15 +221,26 @@ export function buildAtRiskContext({
   const isWorkday = (d: number) => byIndex.get(d);
   const nowIndex = plantMinuteIndex(now);
   const today = plantDayKey(now);
-  const plantTimes = plantShiftTimes(settings).times;
   const haveMemo = new Map<string, number | null>();
-  const shiftsFor = (workCenter: string) => plantTimes.slice(0, shiftsRuleFor(settings, workCenter).shiftsPerDay);
+  const hoursMemo = new Map<string, WorkCenterHours>();
+  const hoursFor = (workCenter: string) => {
+    let h = hoursMemo.get(workCenter);
+    if (!h) hoursMemo.set(workCenter, (h = workCenterHoursFor(settings, capacity, workCenter)));
+    return h;
+  };
   const waits = queue
-    ? queueWaits(queue.ops, queue.claims, settings, (startedAt, workCenter) => {
-        const from = plantMinuteIndex(startedAt);
-        // Past the calendar: count the clock, never more than has passed.
-        return workingMinutesBetween(from, nowIndex, isWorkday, shiftsFor(workCenter)) ?? Math.max(0, nowIndex - from);
-      })
+    ? queueWaits(
+        queue.ops,
+        queue.claims,
+        settings,
+        (startedAt, workCenter) => {
+          const from = plantMinuteIndex(startedAt);
+          const h = hoursFor(workCenter);
+          // Past the calendar: count the clock, never more than has passed.
+          return workingMinutesBetween(from, nowIndex, isWorkday, h.windows, h.workRatio) ?? Math.max(0, nowIndex - from);
+        },
+        capacity,
+      )
     : null;
 
   return {
@@ -220,15 +249,19 @@ export function buildAtRiskContext({
       if (!due || due < today) return null; // late is its own flag
       const need = workLeft.get(op.key)?.minutes ?? null;
       if (need === null || need <= 0) return null;
-      const shiftsPerDay = shiftsRuleFor(settings, op.workCenter).shiftsPerDay;
-      const memoKey = `${due}|${shiftsPerDay}`;
+      const hours = hoursFor(op.workCenter);
+      const memoKey = `${due}|${hours.key}`;
       let have = haveMemo.get(memoKey);
       if (have === undefined) {
         const deadline = (dayIndex(due) + 1) * DAY_MINUTES; // the end of the due date
-        have = workingMinutesBetween(nowIndex, deadline, isWorkday, plantTimes.slice(0, shiftsPerDay));
+        have = workingMinutesBetween(nowIndex, deadline, isWorkday, hours.windows, hours.workRatio);
         haveMemo.set(memoKey, have);
       }
-      const wait = waits?.get(op.key) ?? { minutes: 0, ahead: 0, jobsAtOnce: jobsAtOnceRuleFor(settings, op.workCenter).jobsAtOnce };
+      const wait = waits?.get(op.key) ?? {
+        minutes: 0,
+        ahead: 0,
+        jobsAtOnce: jobsAtOnceRuleFor(settings, op.workCenter, capacity).jobsAtOnce,
+      };
       if (have === null || wait.minutes + need <= have) return null;
       return {
         needMinutes: need,
@@ -237,7 +270,7 @@ export function buildAtRiskContext({
         jobsAtOnce: wait.jobsAtOnce,
         haveMinutes: have,
         dueDate: due,
-        shiftsPerDay,
+        hoursText: workCenterHoursText(hours),
       };
     },
   };

@@ -136,9 +136,9 @@ describe("ShopFloorWorkCenterView — one work center's queue", () => {
     });
     const row = (await screen.findByText("1009100107 · 0020")).closest("tr")!;
     const chip = await within(row).findByText("At risk");
-    // The hover says why: 500 pcs × 3 min against one shift a day.
+    // The hover says why: 500 pcs × 3 min against SAP's shift for SMT LINE 1 (the demo's).
     expect(chip.closest("[title]")?.getAttribute("title")).toMatch(
-      /^Order needs 25 h of work · .* left before it's due .* \(1 shift a day\)$/,
+      /^Order needs 25 h of work · .* left before it's due .* \(SAP shift 6:00 AM – 3:30 PM, 50 min breaks\)$/,
     );
     const tile = screen.getByText("At risk", { selector: "span.uppercase" }).closest("div")!;
     expect(within(tile).getByText("1")).toBeInTheDocument();

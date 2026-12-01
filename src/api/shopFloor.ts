@@ -5,6 +5,7 @@ import {
   buildMockWorkdayCalendar,
   buildMockShopFloorSchedule,
   buildMockShopFloorStatus,
+  MOCK_SHOP_FLOOR_CAPACITY,
   MOCK_SHOP_FLOOR_EMPLOYEES,
   MOCK_SHOP_FLOOR_WORK_CENTERS,
 } from "@/data/shopFloorMockData";
@@ -25,6 +26,7 @@ import {
 } from "@/lib/shopFloor";
 import { fabricDateOnly } from "@/lib/plantTime";
 import type { WorkdayCalendar } from "@/lib/shopFloorRisk";
+import { SAP_CAPACITY_FIELDS, sapCapacityByWorkCenter, type SapCapacity, type SapCapacityRow } from "@/lib/shopFloorShifts";
 
 // =============================================================================
 // Shop Floor Management — SAP's open operations, READ-ONLY, through Fabric.
@@ -235,6 +237,21 @@ export async function listWorkdayCalendar(): Promise<WorkdayCalendar> {
     if (day) out.set(day, r.IS_WORKDAY === 1 || r.IS_WORKDAY === true);
   }
   return out;
+}
+
+/** SAP's work center capacity (shopfloor.wc_capacity) — shift, breaks, people. */
+export const SHOP_FLOOR_CAPACITY_TABLE = "wc_capacities";
+
+/**
+ * Each work center's LABOR capacity: SAP's shift window (or none), breaks
+ * and people. 100 rows (59 labor) in one read, ~2.5 s — checked live
+ * 2026-12-01.
+ */
+export async function listWorkCenterCapacity(): Promise<SapCapacity> {
+  const rows: SapCapacityRow[] = SHOP_FLOOR_LIVE
+    ? await readAll<SapCapacityRow>(SHOP_FLOOR_CAPACITY_TABLE, SAP_CAPACITY_FIELDS)
+    : await mockDelay(MOCK_SHOP_FLOOR_CAPACITY);
+  return sapCapacityByWorkCenter(rows);
 }
 
 /** `tbl_arc_employee` — the kiosk's badge check. EMPLOYEE_NUMBER IS the badge number (Tim, 2026-11-12). */
