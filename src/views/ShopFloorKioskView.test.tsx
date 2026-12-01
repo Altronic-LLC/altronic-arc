@@ -226,6 +226,51 @@ describe("ShopFloorKioskView", () => {
   });
 });
 
+describe("ShopFloorKioskView — Performance tab", () => {
+  // Demo confirmations (data/shopFloorMockData.ts) at SMT LINE 1 today, by
+  // 2:47 PM: four entered (7:15, 9:40, 11:05, 1:30) — 28 good, 1 scrapped.
+  it("shows today's and this week's confirmed output from SAP, and what waits on FOB data", async () => {
+    board();
+    await screen.findByRole("button", { name: /Next up: order 1009100103/ });
+    await userEvent.click(screen.getByRole("button", { name: "PERFORMANCE" }));
+    const perf = await screen.findByTestId("kiosk-performance");
+    const card = (title: string) => within(perf).getByText(title).parentElement!;
+    await waitFor(() => expect(within(card("GOOD PIECES · TODAY")).getByText("28")).toBeInTheDocument());
+    expect(within(card("GOOD PIECES · TODAY")).getByText("4 confirmations so far · last 1:30 PM")).toBeInTheDocument();
+    expect(within(card("FIRST-PASS YIELD · TODAY")).getByText("96.6%")).toBeInTheDocument();
+    expect(within(card("FIRST-PASS YIELD · TODAY")).getByText("Scrapped today: 1")).toBeInTheDocument();
+    expect(within(card("EFFICIENCY")).getByText("After FOB data")).toBeInTheDocument();
+    expect(within(perf).getByRole("list", { name: "Earned hours by day" })).toBeInTheDocument();
+    expect(within(perf).getByText(/^LATE AND AT RISK HERE · \d+$/)).toBeInTheDocument();
+    // The Schedule is gone while Performance shows, and comes back.
+    expect(screen.queryByText("Tap a job to select it")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "SCHEDULE" }));
+    expect(screen.getByText("Tap a job to select it")).toBeInTheDocument();
+  });
+
+  it("a work center whose jobs have no standard time says earned hours can't be counted, never 0 h", async () => {
+    board("90500001");
+    await userEvent.click(await screen.findByRole("button", { name: "PERFORMANCE" }));
+    const perf = await screen.findByTestId("kiosk-performance");
+    await waitFor(() =>
+      expect(within(perf).getByText(/have no standard time in SAP, so earned hours can't be counted/)).toBeInTheDocument(),
+    );
+    expect(within(within(perf).getByText("EARNED HOURS · TODAY").parentElement!).getByText("—")).toBeInTheDocument();
+  });
+
+  it("goes back to the Schedule after a minute untouched", async () => {
+    board();
+    const tab = await screen.findByRole("button", { name: "PERFORMANCE" });
+    // Loaded with real timers; take over setTimeout BEFORE the tab starts the idle timer.
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(new Date("2026-11-10T19:47:00Z"));
+    fireEvent.click(tab);
+    expect(screen.getByTestId("kiosk-performance")).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(KIOSK_IDLE_RESET_MS + 100));
+    expect(screen.queryByTestId("kiosk-performance")).toBeNull();
+    expect(screen.getByRole("button", { name: "SCHEDULE" })).toHaveAttribute("aria-pressed", "true");
+  });
+});
 describe("moreRowsText", () => {
   it("is empty for nothing", () => {
     expect(moreRowsText([])).toBe("");

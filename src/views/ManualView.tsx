@@ -3189,6 +3189,23 @@ const SECTIONS: ManualSection[] = [
             The badge and the selection clear after a minute untouched, so the next
             person never acts under your badge.
           </LI>
+          <LI>
+            <strong>Performance</strong> (bottom right, beside Schedule) shows what SAP's
+            confirmations say the work center turned out: good pieces, first-pass yield
+            (good ÷ good + scrap) and earned hours (good pieces × their standard time),
+            today and since Monday, and earned hours for each of the last working days.
+            Today counts what's confirmed in SAP so far, and work confirmed late shows on
+            the day it's posted. Where the jobs have no standard time in SAP, earned hours
+            say they can't be counted. It also lists the late and at-risk jobs in this
+            work center's queue. Figures are for the work center only, never for a
+            person.
+          </LI>
+          <LI>
+            Efficiency, utilization, job performance, on-time operations and who's
+            clocked in need time on the job from badge scans, which the boards don't
+            record yet; Performance says so rather than guess. After a minute untouched
+            the board goes back to Schedule.
+          </LI>
         </UL>
         <H3>Jobs left running</H3>
         <UL>

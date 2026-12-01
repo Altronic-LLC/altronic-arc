@@ -22,6 +22,8 @@ import type { AtRiskContext } from "@/lib/shopFloorRisk";
 import { SFB_SETTINGS_AVAILABLE } from "@/api/shopFloorSettings";
 import { claimOpenHours, cleanupRuleFor, hoursText, type CleanupRule } from "@/lib/shopFloorCleanup";
 import { Wordmark } from "@/components/brand/Wordmark";
+import { ShopFloorKioskPerformance } from "@/components/ShopFloorKioskPerformance";
+import { KIOSK_COLORS, KIOSK_FONT, KIOSK_LABEL } from "@/components/shopFloorKioskStyle";
 import { formatPlantDate, formatPlantTime, formatPlantWhen } from "@/lib/plantTime";
 import {
   formatQty,
@@ -56,7 +58,11 @@ import {
 // 1920×1080 stage — the handoff mockup's canvas — scaled to whatever screen
 // it's on, so a TV and a small panel PC show the same board.
 //
-// The board is the mockup's Schedule view. Start / Finish write operator
+// Two tabs at the bottom right, as in the mockup: Schedule (the board) and
+// Performance (SAP's confirmations — components/ShopFloorKioskPerformance).
+// Left untouched, the board goes back to Schedule with the idle reset.
+//
+// The Schedule view is the mockup's. Start / Finish write operator
 // claims to SFB Claims (api/shopFloorClaims.ts): the job and the badge are
 // checked first (lib/shopFloorKiosk.ts), the badge against tbl_arc_employees,
 // and SharePoint's unique columns are the lock — proven 50/50 on 2026-11-12.
@@ -75,29 +81,9 @@ const STAGE_W = 1920;
 const STAGE_H = 1080;
 
 /** The mockup's palette (design sheet §3–4). The kiosk is always dark. */
-const C = {
-  bg: "#0B0B0C",
-  panel: "#161617",
-  line: "#2B2B2D",
-  lineStrong: "#6B6B70",
-  tile: "#232325",
-  text: "#F5F5F5",
-  text2: "#DADADD",
-  muted: "#A3A3A6",
-  running: "#1F5C32",
-  runningBtn: "#2E7D3E",
-  next: "#F5B400",
-  late: "#B3261E",
-  mspt: "#5E5E63",
-  waiting: "#1C3F6E",
-  /** Started in SAP, nobody on it at a board — a dimmed running green. */
-  sapStarted: "#2F4A3A",
-  message: "#FFD166",
-};
-
-const FONT = "'Manrope', 'Segoe UI', system-ui, sans-serif";
-
-const label: CSSProperties = { fontSize: 20, fontWeight: 600, letterSpacing: "0.14em", color: C.muted };
+const C = KIOSK_COLORS;
+const FONT = KIOSK_FONT;
+const label = KIOSK_LABEL;
 
 export function ShopFloorKioskView() {
   const [params] = useSearchParams();
@@ -228,6 +214,7 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
   const [message, setMessage] = useState("");
   const [messageOk, setMessageOk] = useState(false);
   const [runningListOpen, setRunningListOpen] = useState(false);
+  const [view, setView] = useState<KioskView>("schedule");
   const badgeRef = useRef<HTMLInputElement>(null);
   const employee = useShopFloorEmployee(badgeNumber);
 
@@ -277,14 +264,15 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
   // Anything untouched for a minute is cleared — the next person must never
   // act under the previous badge (handoff open item 2).
   useEffect(() => {
-    if (!badgeText && !badgeNumber && !selectedKey && !message && !runningListOpen) return;
+    if (!badgeText && !badgeNumber && !selectedKey && !message && !runningListOpen && view === "schedule") return;
     const t = setTimeout(() => {
       setRunningListOpen(false);
       setSelectedKey(null);
+      setView("schedule");
       clearAll();
     }, KIOSK_IDLE_RESET_MS);
     return () => clearTimeout(t);
-  }, [badgeText, badgeNumber, selectedKey, message, runningListOpen]);
+  }, [badgeText, badgeNumber, selectedKey, message, runningListOpen, view]);
 
   function select(op: { key: string }) {
     setSelectedKey(op.key);
@@ -383,7 +371,9 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
             fontFamily: FONT,
             display: "flex",
             flexDirection: "column",
-            gap: 28,
+            // 20, not the mockup's 28: the tab row at the bottom is taller than
+            // the legend alone, and the queue column is exactly full.
+            gap: 20,
           }}
         >
           {/* Header ------------------------------------------------------- */}
@@ -460,6 +450,15 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
           </div>
 
           {/* Main ----------------------------------------------------------- */}
+          {view === "performance" ? (
+            <ShopFloorKioskPerformance
+              workCenter={workCenter}
+              now={now}
+              ops={queue.ops}
+              claimed={claimed}
+              risk={risk}
+            />
+          ) : (
           <div
             style={{
               display: "grid",
@@ -680,6 +679,7 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
               </div>
             </div>
           </div>
+          )}
 
           {runningListOpen && (
             <RunningListDialog
@@ -698,9 +698,12 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
             />
           )}
 
-          {/* Legend ----------------------------------------------------------- */}
-          <div style={{ flex: "none", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 20, color: "#C8C8CB" }}>
-            {/* Each item on one line: nine of them only just fit the 1920 stage. */}
+          {/* Legend and tabs -------------------------------------------------- */}
+          <div style={{ flex: "none", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 24, fontSize: 20, color: "#C8C8CB" }}>
+            {view === "performance" ? (
+              <span>Work center figures only, from SAP confirmations, refreshed with the schedule.</span>
+            ) : (
+            /* Each item on one line: nine of them only just fit the 1920 stage. */
             <div style={{ display: "flex", gap: 20, alignItems: "center", whiteSpace: "nowrap" }}>
               <LegendItem color={C.runningBtn}>Running</LegendItem>
               <LegendItem color={C.next}>Next up</LegendItem>
@@ -715,8 +718,16 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
               <LegendItem color={C.mspt}>Missing parts</LegendItem>
               <LegendItem color={C.waiting}>Waiting</LegendItem>
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 28, whiteSpace: "nowrap" }}>
-              <span>Tap a job, scan badge, press Start</span>
+            )}
+            <div style={{ display: "flex", alignItems: "center", gap: 24, whiteSpace: "nowrap" }}>
+              <div role="group" aria-label="Board view" style={{ display: "flex", gap: 10 }}>
+                <ViewTab current={view} value="schedule" onPick={setView}>
+                  SCHEDULE
+                </ViewTab>
+                <ViewTab current={view} value="performance" onPick={setView}>
+                  PERFORMANCE
+                </ViewTab>
+              </div>
               <Wordmark className="h-[26px] w-auto" />
             </div>
           </div>
@@ -749,6 +760,45 @@ export function moreRowsText(ops: ShopFloorOp[]): string {
   ]
     .filter(Boolean)
     .join(", ");
+}
+
+type KioskView = "schedule" | "performance";
+
+/** A Schedule / Performance tab — a toggle button, the pressed one filled. */
+function ViewTab({
+  current,
+  value,
+  onPick,
+  children,
+}: {
+  current: KioskView;
+  value: KioskView;
+  onPick: (v: KioskView) => void;
+  children: ReactNode;
+}) {
+  const on = current === value;
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={() => onPick(value)}
+      style={{
+        height: 46,
+        padding: "0 22px",
+        borderRadius: 12,
+        border: `2px solid ${on ? C.text : C.lineStrong}`,
+        background: on ? C.text : "transparent",
+        color: on ? C.bg : C.text,
+        fontSize: 18,
+        fontWeight: 800,
+        letterSpacing: "0.1em",
+        fontFamily: FONT,
+        cursor: "pointer",
+      }}
+    >
+      {children}
+    </button>
+  );
 }
 
 function Tile({ n, label: text, bg, border, fg }: { n: number; label: string; bg: string; border: string; fg: string }) {

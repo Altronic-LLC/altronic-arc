@@ -4,6 +4,7 @@ import { isRetryableFabricFailure } from "@/api/fabric";
 import {
   findShopFloorEmployee,
   getShopFloorBoardStatus,
+  listShopFloorConfirmations,
   listShopFloorSchedule,
   listShopFloorWorkCenterOps,
   listShopFloorWorkCenters,
@@ -95,6 +96,24 @@ export function useShopFloorWorkCenterOps(workCenter: string) {
     // The last load's copy while the next is read (a kiosk must not flash
     // "loading" every 30 minutes) — but only for the SAME work center, never
     // another one's jobs under this one's name.
+    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[2] === workCenter ? prev : undefined),
+    retry,
+  });
+}
+
+/**
+ * One work center's SAP confirmations for the Performance tab, from
+ * `sinceDay` on. Keyed on the SAP load like the schedule (confirmations
+ * arrive with it), and on the day, so a new day reads afresh. Only read when
+ * the tab is open (`enabled`); once read it stays cached for that load.
+ */
+export function useShopFloorConfirmations(workCenter: string, sinceDay: string, enabled: boolean) {
+  const loadKey = useShopFloorLoadKey();
+  return useQuery({
+    queryKey: [...SHOP_FLOOR_KEY, "confirmations", workCenter, sinceDay, loadKey],
+    queryFn: () => listShopFloorConfirmations(workCenter, sinceDay),
+    enabled: enabled && loadKey !== null && workCenter !== "",
+    staleTime: Infinity,
     placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[2] === workCenter ? prev : undefined),
     retry,
   });

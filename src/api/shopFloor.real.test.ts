@@ -27,6 +27,7 @@ import {
   listShopFloorWorkCenterOps,
   listShopFloorOrderOps,
   listShopFloorWorkCenters,
+  listShopFloorConfirmations,
   listWorkCenterCapacity,
   listWorkdayCalendar,
 } from "./shopFloor";
@@ -196,6 +197,26 @@ describe("listWorkdayCalendar", () => {
   });
 });
 
+describe("SAP's confirmations", () => {
+  it("reads `confirmations` for one work center from a day on — the day as a DateTime, no PERNR", async () => {
+    fabricQuery.mockResolvedValue({
+      confirmations: {
+        items: [
+          { CONF_NO: "70000001", CONF_COUNTER: "00000001", WORK_CENTER: "90100001", YIELD_QTY: 6, SCRAP_QTY: 1, POSTING_DATE: "2026-11-30T00:00:00Z", ENTERED_AT: "2026-11-30T09:40:00Z", EARNED_MIN: 72, IS_NO_STD_TIME: 0 },
+        ],
+        endCursor: null,
+        hasNextPage: false,
+      },
+    });
+    const rows = await listShopFloorConfirmations("90100001", "2026-11-17");
+    const [query, vars] = fabricQuery.mock.calls[0] as [string, Record<string, unknown>];
+    expect(query).toContain("confirmations(first: 5000, after: $after, filter: { WORK_CENTER: { eq: $wc }, POSTING_DATE: { gte: $since } })");
+    expect(query).toContain("$since: DateTime");
+    expect(query).not.toContain("PERNR");
+    expect(vars).toMatchObject({ wc: "90100001", since: "2026-11-17T00:00:00Z" });
+    expect(rows[0]).toMatchObject({ key: "70000001-00000001", good: 6, scrap: 1, postingDate: "2026-11-30", earnedMinutes: 72 });
+  });
+});
 describe("SAP's work center capacity", () => {
   it("reads `wc_capacities` and keeps each work center's LABOR shift", async () => {
     fabricQuery.mockResolvedValue({

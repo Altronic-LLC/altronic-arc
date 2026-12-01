@@ -5,6 +5,7 @@ import {
   buildMockWorkdayCalendar,
   buildMockShopFloorSchedule,
   buildMockShopFloorStatus,
+  buildMockConfirmations,
   MOCK_SHOP_FLOOR_CAPACITY,
   MOCK_SHOP_FLOOR_EMPLOYEES,
   MOCK_SHOP_FLOOR_WORK_CENTERS,
@@ -27,6 +28,12 @@ import {
 import { fabricDateOnly } from "@/lib/plantTime";
 import type { WorkdayCalendar } from "@/lib/shopFloorRisk";
 import { SAP_CAPACITY_FIELDS, sapCapacityByWorkCenter, type SapCapacity, type SapCapacityRow } from "@/lib/shopFloorShifts";
+import {
+  SHOP_FLOOR_CONFIRMATION_FIELDS,
+  toShopFloorConfirmation,
+  type ShopFloorConfirmation,
+  type ShopFloorConfirmationRow,
+} from "@/lib/shopFloorPerformance";
 
 // =============================================================================
 // Shop Floor Management — SAP's open operations, READ-ONLY, through Fabric.
@@ -252,6 +259,32 @@ export async function listWorkCenterCapacity(): Promise<SapCapacity> {
     ? await readAll<SapCapacityRow>(SHOP_FLOOR_CAPACITY_TABLE, SAP_CAPACITY_FIELDS)
     : await mockDelay(MOCK_SHOP_FLOOR_CAPACITY);
   return sapCapacityByWorkCenter(rows);
+}
+
+/** SAP's confirmations (shopfloor.confirmation) — what was turned out. */
+export const SHOP_FLOOR_CONFIRMATION_TABLE = "confirmations";
+
+/**
+ * One work center's confirmations posted on or after `sinceDay`
+ * (`yyyy-mm-dd`), no personnel numbers. POSTING_DATE is a DateTime in the
+ * GraphQL schema (a Date variable is refused), so the day goes as midnight
+ * UTC — Fabric stamps the date that way. Two weeks at the pilot work center
+ * was 80 rows, ~4 s cold (checked live 2026-12-01).
+ */
+export async function listShopFloorConfirmations(workCenter: string, sinceDay: string): Promise<ShopFloorConfirmation[]> {
+  if (!SHOP_FLOOR_LIVE) {
+    return mockDelay(
+      buildMockConfirmations()
+        .filter((r) => r.WORK_CENTER === workCenter && (fabricDateOnly(r.POSTING_DATE) ?? "") >= sinceDay)
+        .map(toShopFloorConfirmation),
+    );
+  }
+  const rows = await readAll<ShopFloorConfirmationRow>(SHOP_FLOOR_CONFIRMATION_TABLE, SHOP_FLOOR_CONFIRMATION_FIELDS, {
+    varDefs: "$wc: String!, $since: DateTime",
+    filterArg: "filter: { WORK_CENTER: { eq: $wc }, POSTING_DATE: { gte: $since } }",
+    variables: { wc: workCenter, since: `${sinceDay}T00:00:00Z` },
+  });
+  return rows.map(toShopFloorConfirmation);
 }
 
 /** `tbl_arc_employee` — the kiosk's badge check. EMPLOYEE_NUMBER IS the badge number (Tim, 2026-11-12). */

@@ -957,7 +957,8 @@ src/
 │   ├── shopFloorLockTest.ts      The claim lock test's pass rule (pure) — exactly one winner every round, one refusal signature, restart after Finish
 │   ├── shopFloorCleanup.ts       When a claim is left running (pure) — each work center's rule (own row → DEFAULT → on/16 h), over the limit, which to close
 │   ├── shopFloorRisk.ts          At risk (pure) — working minutes from the calendar + shifts (overlap once), the queue ahead cleared N at a time, the order's work left against them
-│   ├── shopFloorShifts.ts        Shifts a day + jobs at once per work center (own row → DEFAULT → 1) + the plant's shift times (DEFAULT row, else 6–3 / 2–11 / 10 PM–9 AM) (pure)
+│   ├── shopFloorShifts.ts        Shifts a day + jobs at once per work center (own row → SAP's shift / people → DEFAULT → 1), SAP's wc_capacity rows, the plant's shift times (DEFAULT row, else 6–3 / 2–11 / 10 PM–9 AM) (pure)
+│   ├── shopFloorPerformance.ts   The kiosk's Performance tab (pure) — SAP confirmations → good, scrap, FPY, earned hours; today, Monday on, by working day; no PERNR
 │   ├── shopFloorAreas.ts         Shop floor areas (pure) — whose areas, ?area= selection + default, area totals, late & behind across an area, who may release
 │   ├── harnessPartRequest.ts     A harness part number request — new / retired / already listed, and its email (pure)
 │   ├── mcnFields.ts              MCN columns as DATA — the 10 Requires…/Incorporate lines, $select, scope JSON, people-as-lines
@@ -1172,6 +1173,8 @@ src/
 │   ├── HarnessPartRequestDialog.tsx  Request a new or retired harness part number — portalled, emails the part-request recipients
 │   ├── mcnAtoms.tsx              MCN status / priority chips, the Register / Settings nav, McnAccessGate (configured? pilot?)
 │   ├── shopFloorAtoms.tsx        Shop Floor status / late chips, the count tiles, the plant clock + "Schedule from SAP at …" stamp, the pilot + admin gates
+│   ├── shopFloorKioskStyle.ts    The kiosk's palette, font and label style — shared by its Schedule and Performance views
+│   ├── ShopFloorKioskPerformance.tsx The kiosk's Performance tab — confirmed output cards, earned hours by day, late + at risk here, what waits on FOB data
 │   ├── McnFields.tsx             MCN dialog shell, scope-line editor, single-person picker, distribution ticks
 │   ├── McnFormModal.tsx          New MCN — saved as a Draft, number previewed; staged attachments upload after the create
 │   ├── McnDialogs.tsx            MCN card editors (description, scope, items, distribution) + approve / reject-reopen / implement
@@ -9614,7 +9617,48 @@ Six things that are load-bearing:
   settings screen). After either, the badge and selection clear for the next
   person.
 - **Idle reset**: badge, selection and message clear after a minute untouched
-  (`KIOSK_IDLE_RESET_MS`), so nobody acts under the previous badge.
+  (`KIOSK_IDLE_RESET_MS`), so nobody acts under the previous badge — and the
+  board goes back to the Schedule tab.
+- **Schedule / Performance tabs sit in the BOTTOM bar**, right, beside the
+  wordmark (where the "Tap a job…" hint was), not in the header as in the
+  mockup: the queue column is exactly full (777 of 777 px measured), so the
+  section gap went from 28 to 20 to pay for the taller bottom row. Re-measure
+  before adding anything to the stage. The palette moved to
+  `components/shopFloorKioskStyle.ts` so both views share it.
+
+#### The Performance tab — SAP confirmations (2026-12-01)
+
+Handoff §3.4 / mockup page 3, wired ONLY to what exists:
+`components/ShopFloorKioskPerformance.tsx`, rules in
+`lib/shopFloorPerformance.ts`, read by `listShopFloorConfirmations` /
+`useShopFloorConfirmations` (only while the tab is open; keyed on the SAP load
+and the start day). Fabric `shopfloor.confirmation`, GraphQL `confirmations`
+(proven live 2026-12-01).
+
+- **Work center level only — `PERNR` is never selected** (HR review pending),
+  and the test pins that.
+- **`POSTING_DATE` is a DateTime in the GraphQL schema** — a `Date` variable
+  is refused ("not compatible"), so the day goes as `yyyy-mm-ddT00:00:00Z`.
+  It is the day a confirmation counts for; `ENTERED_AT` is plant-local with a
+  stray Z (the schedule's rule). `ACTUAL_START`/`FINISH` (= entry time on
+  most work centers) and `ACTUAL_LABOR_MIN` (SAP proposing the standard back)
+  are never read.
+- **FPY = good ÷ (good + scrap + rework)**, null when nothing was confirmed.
+  Live, a week plant-wide: 1,924 confirmations, scrap on 26, rework on none —
+  so it usually reads 100%.
+- **Earned hours = Σ `EARNED_MIN`** (good × labor standard) over ops WITH a
+  standard. When EVERY confirmation lacks one (`earnedUnknown`) it reads "—"
+  and the chart says it can't be counted — never "0 h", which reads as no
+  work.
+- Today = posting date today, "confirmed so far"; week = Monday to today; the
+  chart = the last 5 working days (SAP's factory calendar, else Mon–Fri) +
+  today (dashed). Read 14 days back.
+- **Late and at risk here** is `jobsNeedingAttention` over the board's own
+  queue — no new data.
+- **Efficiency, utilization, job performance, on-time %, on FOB now** need
+  time on the job (FOB / claims) and are shown as "after FOB data", never
+  estimated. Process checks and Raise task (mockup) aren't built.
+
 #### Operator claims — SFB Claims on PMO, and the lock test
 
 Tim, 2026-11-12: the claims list lives on **Altronic_PMO** (handoff D4).

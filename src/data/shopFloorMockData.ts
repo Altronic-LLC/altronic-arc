@@ -5,6 +5,7 @@ import type {
   ShopFloorWorkCenterRow,
 } from "@/lib/shopFloor";
 import type { SapCapacityRow } from "@/lib/shopFloorShifts";
+import type { ShopFloorConfirmationRow } from "@/lib/shopFloorPerformance";
 
 // =============================================================================
 // Shop Floor Management — demo data. ALL INVENTED: work centers, orders,
@@ -173,6 +174,51 @@ export function buildMockWorkdayCalendar(now: Date = new Date()): { CAL_DATE: st
     const weekday = d.getUTCDay();
     rows.push({ CAL_DATE: `${d.toISOString().slice(0, 10)}T00:00:00Z`, IS_WORKDAY: weekday === 0 || weekday === 6 ? 0 : 1 });
   }
+  return rows;
+}
+
+/**
+ * The demo's SAP confirmations — INVENTED. Two weeks back, Monday to Friday,
+ * a few confirmations a day per work center, entered at fixed plant times
+ * (today's only those already past). Some carry scrap; HAND ASSEMBLY's ops
+ * have no labor standard (pieces, no earned time). Shaped like the live
+ * table: plant-local times with a stray Z, POSTING_DATE stamped T00:00:00Z.
+ */
+export function buildMockConfirmations(now: Date = new Date()): ShopFloorConfirmationRow[] {
+  const w = plantWallClock(now);
+  const today = Date.UTC(w.year, w.month - 1, w.day);
+  const rows: ShopFloorConfirmationRow[] = [];
+  let n = 1;
+  MOCK_SHOP_FLOOR_WORK_CENTERS.forEach((wc, wcIndex) => {
+    for (let back = 13; back >= 0; back--) {
+      const day = new Date(today - back * DAY);
+      const weekday = day.getUTCDay();
+      if (weekday === 0 || weekday === 6) continue;
+      const key = day.toISOString().slice(0, 10);
+      // Entered at 7:15, 9:40, 11:05, 13:30 and 14:50 plant time.
+      [[7, 15], [9, 40], [11, 5], [13, 30], [14, 50]].forEach(([h, m], i) => {
+        if (back === 0 && (h > w.hour || (h === w.hour && m > w.minute))) return;
+        const good = 4 + ((wcIndex * 3 + i * 5 + back) % 9);
+        const scrap = (wcIndex + i + back) % 11 === 0 ? 1 : 0;
+        const noStd = wc.WORK_CENTER === "90500001";
+        const stdPerPc = 6 + wcIndex * 2 + (i % 3);
+        rows.push({
+          CONF_NO: String(70000000 + n++),
+          CONF_COUNTER: "00000001",
+          ORDER_OP_KEY: `00100910${String(wcIndex).padStart(2, "0")}${String(i)}-0000001${i}`,
+          WORK_CENTER: wc.WORK_CENTER,
+          YIELD_QTY: good,
+          SCRAP_QTY: scrap,
+          REWORK_QTY: 0,
+          IS_FINAL: i % 2,
+          POSTING_DATE: `${key}T00:00:00Z`,
+          ENTERED_AT: `${key}T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00Z`,
+          EARNED_MIN: noStd ? null : good * stdPerPc,
+          IS_NO_STD_TIME: noStd ? 1 : 0,
+        });
+      });
+    }
+  });
   return rows;
 }
 
