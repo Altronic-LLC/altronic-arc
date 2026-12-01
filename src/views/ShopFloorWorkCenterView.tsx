@@ -11,7 +11,8 @@ import {
 } from "@/hooks/useShopFloor";
 import { useOpenSfbClaims, useRecentlyFinishedKeys } from "@/hooks/useShopFloorClaims";
 import { useSortableTable } from "@/hooks/useSortableTable";
-import { useAtRiskContext } from "@/hooks/useShopFloorRisk";
+import { useAtRiskContext, useWithSapActivity } from "@/hooks/useShopFloorRisk";
+import { startedInSapLabel } from "@/lib/shopFloorSapActivity";
 import type { AtRiskContext } from "@/lib/shopFloorRisk";
 import { useIsPhone } from "@/hooks/useIsPhone";
 import { DetailTopBar } from "@/components/DetailTopBar";
@@ -65,7 +66,11 @@ const COLUMNS = (
     key: "board",
     label: "Status",
     kind: "number",
-    value: (o) => (o.stale ? "Old order" : SHOP_FLOOR_STATUS_LABEL[shopFloorStatus(o, claimed)]),
+    value: (o) => {
+      if (o.stale) return "Old order";
+      const status = shopFloorStatus(o, claimed);
+      return status === "sap-started" ? startedInSapLabel(o) : SHOP_FLOOR_STATUS_LABEL[status];
+    },
     sortValue: (o) => boardRank(o, claimed),
   },
   { key: "order", label: "Order · Op", value: (o) => `${o.orderNo} · ${o.operation}`, noFilter: true },
@@ -158,9 +163,11 @@ function WorkCenterScreen() {
     [claimsQ.data, workCenter],
   );
   const claimed = useMemo(() => new Set(claimByKey.keys()), [claimByKey]);
+  // Started in SAP split into active and idle by the last confirmation.
+  const wcOps = useWithSapActivity(opsQ.data, now);
   const all = useMemo(
-    () => withoutRecentlyFinished((opsQ.data ?? []).filter(isBoardOp), finishedKeys, claimed),
-    [opsQ.data, finishedKeys, claimed],
+    () => withoutRecentlyFinished((wcOps ?? []).filter(isBoardOp), finishedKeys, claimed),
+    [wcOps, finishedKeys, claimed],
   );
   // An order's later ops sit at other work centers, so its total needs the
   // whole schedule: the overview's read, shared through the cache.
@@ -329,9 +336,14 @@ function StatusCell({ op, isNext, who }: { op: ShopFloorOp; isNext: boolean; who
   const status = shopFloorStatus(op, claimed);
   return (
     <span className="inline-flex flex-col gap-0.5">
-      <ShopFloorStatusChip status={status} />
+      <ShopFloorStatusChip status={status} op={op} />
       {who && <span className="text-[11px] font-semibold text-fg">{who}</span>}
       {isNext && <span className="text-[11px] font-semibold text-fg">Next up</span>}
+      {status === "sap-started" && op.sapActivity && (
+        <span className="text-[11px] text-fg-muted">
+          {op.lastConfirmedAt ? `Last confirmed ${formatPlantWhen(op.lastConfirmedAt, new Date())}` : "No confirmation on record"}
+        </span>
+      )}
       {status === "waiting" && op.waitingOnOp && (
         <span className="text-[11px] text-fg-muted">Waiting on op {op.waitingOnOp}</span>
       )}

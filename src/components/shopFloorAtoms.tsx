@@ -13,8 +13,10 @@ import {
   SHOP_FLOOR_STATUS_LABEL,
   type ShopFloorBoardStatus,
   type ShopFloorCounts,
+  type ShopFloorOp,
   type ShopFloorStatus,
 } from "@/lib/shopFloor";
+import { startedInSapLabel } from "@/lib/shopFloorSapActivity";
 
 // =============================================================================
 // Shop Floor Management — the small pieces both screens (and, next, the kiosk
@@ -31,11 +33,20 @@ const STATUS_DOT: Record<ShopFloorStatus, string> = {
   other: "bg-border",
 };
 
-export function ShopFloorStatusChip({ status }: { status: ShopFloorStatus }) {
+/**
+ * A job's status. Pass the op so Started in SAP reads Active or Idle in SAP
+ * once its last confirmation is known (lib/shopFloorSapActivity).
+ */
+export function ShopFloorStatusChip({ status, op }: { status: ShopFloorStatus; op?: ShopFloorOp }) {
+  const sap = status === "sap-started" && op;
+  const idle = sap && op.sapActivity === "idle";
   return (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-fg">
-      <span className={cn("h-2 w-2 shrink-0 rounded-full", STATUS_DOT[status])} />
-      {SHOP_FLOOR_STATUS_LABEL[status]}
+    <span
+      title={sap && op.lastConfirmedAt ? `Last confirmed in SAP ${formatPlantDate(op.lastConfirmedAt)}, ${formatPlantTime(op.lastConfirmedAt)}` : undefined}
+      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-fg"
+    >
+      <span className={cn("h-2 w-2 shrink-0 rounded-full", idle ? "border border-cooper-green/50" : STATUS_DOT[status])} />
+      {sap ? startedInSapLabel(op) : SHOP_FLOOR_STATUS_LABEL[status]}
     </span>
   );
 }
@@ -150,7 +161,16 @@ export function ShopFloorCountTiles({ counts }: { counts: ShopFloorCounts }) {
     },
     { label: "At risk", value: counts.atRisk, sub: "more work than time before due", dot: "border-2 border-cooper-red" },
     { label: "Behind", value: counts.behind, sub: "past op start, order not due", dot: "bg-ajax-yellow" },
-    { label: "Started in SAP", value: counts.sapStarted, sub: "nobody on it at a board", dot: "bg-cooper-green/40" },
+    {
+      label: "Started in SAP",
+      value: counts.sapStarted,
+      // Split once every one's last confirmation is known.
+      sub:
+        counts.sapStarted > 0 && counts.sapActive + counts.sapIdle === counts.sapStarted
+          ? `${counts.sapActive.toLocaleString()} active · ${counts.sapIdle.toLocaleString()} idle 3+ working days`
+          : "nobody on it at a board",
+      dot: "bg-cooper-green/40",
+    },
     { label: "Missing parts", value: counts.missingParts, dot: "bg-cooper-gray" },
     { label: "Waiting", value: counts.waiting, sub: "on an earlier step", dot: "bg-superior-blue" },
   ];

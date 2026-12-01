@@ -3104,8 +3104,13 @@ const SECTIONS: ManualSection[] = [
           </LI>
           <LI>
             <strong>Started in SAP</strong>: SAP shows the work as partly confirmed, but
-            nobody is on it at a board. It's listed after the queue; scanning in at the
-            board makes it Running.
+            nobody is on it at a board. Scanning in at the board makes it Running. Once
+            ARC has looked up its last confirmation it reads{" "}
+            <strong>Active in SAP</strong> — confirmed today or on the two working days
+            before (some work centers confirm a day or two late) — and is listed after
+            the queue, or <strong>Idle in SAP</strong>, with how many days since, and is
+            listed last. Hover the status on a work center's page for when it was last
+            confirmed.
           </LI>
           <LI>
             <strong>Missing parts</strong>: the order has SAP's missing parts status

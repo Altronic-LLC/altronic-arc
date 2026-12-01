@@ -76,13 +76,15 @@ interface Seed {
   noStd?: boolean;
   /** Hours from now to the order's due date (default: a week after the start). */
   dueIn?: number;
+  /** Started in SAP: hours since its last confirmation (none = no confirmation on record). */
+  confirmedAgo?: number;
   repair?: boolean;
 }
 
 const SEEDS: Seed[] = [
   // SMT LINE 1 — a busy line: two running, a queue in every late band.
-  { wc: "90100001", order: "1009100101", op: "0020", text: "PLACE COMPONENTS", material: "9100-0101-00", desc: "PCB ASSY, IGNITION MODULE", qty: 300, startIn: -4, partial: true },
-  { wc: "90100001", order: "1009100102", op: "0030", text: "PLACE COMPONENTS", material: "9100-0102-00", desc: "PCB ASSY, RELAY OUTPUT", qty: 200, startIn: -2, partial: true },
+  { wc: "90100001", order: "1009100101", op: "0020", text: "PLACE COMPONENTS", material: "9100-0101-00", desc: "PCB ASSY, IGNITION MODULE", qty: 300, startIn: -4, partial: true, confirmedAgo: 20 },
+  { wc: "90100001", order: "1009100102", op: "0030", text: "PLACE COMPONENTS", material: "9100-0102-00", desc: "PCB ASSY, RELAY OUTPUT", qty: 200, startIn: -2, partial: true, confirmedAgo: 12 * 24 },
   { wc: "90100001", order: "1009100103", op: "0020", text: "PLACE COMPONENTS", material: "9100-0103-00", desc: "PCB ASSY, CONTROLLER REV C", qty: 240, startIn: -9 * 24, seq: 1, control: "ZP03" },
   { wc: "90100001", order: "1009100104", op: "0010", text: "PRINT PASTE", material: "9100-0104-00", desc: "PCB ASSY, SENSOR INTERFACE", qty: 120, startIn: -2 * 24, seq: 2 },
   { wc: "90100001", order: "1009100105", op: "0010", text: "PRINT PASTE", material: "9100-0105-00", desc: "PCB ASSY, DISPLAY DRIVER", qty: 80, startIn: -0.5, seq: 3 },
@@ -95,7 +97,7 @@ const SEEDS: Seed[] = [
   { wc: "90100001", order: "1009100050", op: "0020", text: "PLACE COMPONENTS", material: "9100-0050-00", desc: "PCB ASSY, OBSOLETE REV A", qty: 25, startIn: -140 * 24, stale: true },
 
   // WAVE SOLDER — on time, one running.
-  { wc: "90100002", order: "1009100201", op: "0030", text: "WAVE SOLDER", material: "9100-0201-00", desc: "PCB ASSY, TERMINAL BOARD", qty: 90, startIn: -1, partial: true },
+  { wc: "90100002", order: "1009100201", op: "0030", text: "WAVE SOLDER", material: "9100-0201-00", desc: "PCB ASSY, TERMINAL BOARD", qty: 90, startIn: -1, partial: true, confirmedAgo: 3 },
   { wc: "90100002", order: "1009100202", op: "0030", text: "WAVE SOLDER", material: "9100-0202-00", desc: "PCB ASSY, HARNESS INTERFACE", qty: 45, startIn: 2, seq: 1 },
   { wc: "90100002", order: "1009100203", op: "0030", text: "WAVE SOLDER", material: "9100-0203-00", desc: "PCB ASSY, PICKUP CONDITIONER", qty: 30, startIn: 30, seq: 2 },
 
@@ -111,15 +113,27 @@ const SEEDS: Seed[] = [
 
   // HAND ASSEMBLY — more running than the kiosk has room for (live, one
   // work center had 10), plus one queued job.
-  { wc: "90500001", order: "1009100501", op: "0010", text: "HAND ASSEMBLY", material: "9100-0501-00", desc: "HARNESS ASSY, 8 CYL", qty: 20, startIn: -6, partial: true },
-  { wc: "90500001", order: "1009100502", op: "0010", text: "HAND ASSEMBLY", material: "9100-0502-00", desc: "HARNESS ASSY, 12 CYL", qty: 20, startIn: -5, partial: true },
-  { wc: "90500001", order: "1009100503", op: "0010", text: "HAND ASSEMBLY", material: "9100-0503-00", desc: "HARNESS ASSY, 16 CYL", qty: 10, startIn: -4, partial: true },
-  { wc: "90500001", order: "1009100504", op: "0010", text: "HAND ASSEMBLY", material: "9100-0504-00", desc: "PICKUP LEAD KIT", qty: 50, startIn: -3, partial: true },
+  { wc: "90500001", order: "1009100501", op: "0010", text: "HAND ASSEMBLY", material: "9100-0501-00", desc: "HARNESS ASSY, 8 CYL", qty: 20, startIn: -6, partial: true, confirmedAgo: 30 },
+  { wc: "90500001", order: "1009100502", op: "0010", text: "HAND ASSEMBLY", material: "9100-0502-00", desc: "HARNESS ASSY, 12 CYL", qty: 20, startIn: -5, partial: true, confirmedAgo: 9 * 24 },
+  { wc: "90500001", order: "1009100503", op: "0010", text: "HAND ASSEMBLY", material: "9100-0503-00", desc: "HARNESS ASSY, 16 CYL", qty: 10, startIn: -4, partial: true, confirmedAgo: 40 * 24 },
+  { wc: "90500001", order: "1009100504", op: "0010", text: "HAND ASSEMBLY", material: "9100-0504-00", desc: "PICKUP LEAD KIT", qty: 50, startIn: -3, partial: true, confirmedAgo: 4 },
   { wc: "90500001", order: "1009100505", op: "0010", text: "HAND ASSEMBLY", material: "9100-0505-00", desc: "PRIMARY HARNESS", qty: 15, startIn: -2, partial: true },
   { wc: "90500001", order: "1009100506", op: "0010", text: "HAND ASSEMBLY", material: "9100-0506-00", desc: "SECONDARY LEADS", qty: 30, startIn: 4, seq: 1 },
 
   // COIL WINDING — nothing open (shows only with "Show all work centers").
 ];
+
+/**
+ * The demo's last confirmation per Started-in-SAP op (shape of the live
+ * `confirmations` rows: ORDER_OP_KEY + a plant-local ENTERED_AT with a stray
+ * Z). PRIMARY HARNESS has none on record.
+ */
+export function buildMockLastConfirmations(now: Date = new Date()): { ORDER_OP_KEY: string; ENTERED_AT: string }[] {
+  return SEEDS.filter((s) => s.partial && s.confirmedAgo !== undefined).map((s) => ({
+    ORDER_OP_KEY: `00${s.order}-0000${s.op}`,
+    ENTERED_AT: asPlantLocal(new Date(now.getTime() - (s.confirmedAgo as number) * HOUR)),
+  }));
+}
 
 export function buildMockShopFloorSchedule(now: Date = new Date()): ShopFloorScheduleRow[] {
   return SEEDS.map((s) => {

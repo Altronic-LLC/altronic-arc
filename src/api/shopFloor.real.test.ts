@@ -27,6 +27,7 @@ import {
   listShopFloorWorkCenterOps,
   listShopFloorOrderOps,
   listShopFloorWorkCenters,
+  listLastConfirmations,
   listShopFloorConfirmations,
   listWorkCenterCapacity,
   listWorkdayCalendar,
@@ -215,6 +216,32 @@ describe("SAP's confirmations", () => {
     expect(query).not.toContain("PERNR");
     expect(vars).toMatchObject({ wc: "90100001", since: "2026-11-17T00:00:00Z" });
     expect(rows[0]).toMatchObject({ key: "70000001-00000001", good: 6, scrap: 1, postingDate: "2026-11-30", earnedMinutes: 72 });
+  });
+});
+describe("last confirmation per op", () => {
+  it("asks `confirmations` 100 keys at a time for ORDER_OP_KEY and ENTERED_AT, keeping each op's latest as plant time", async () => {
+    fabricQuery.mockImplementation(async (_q: string, vars: { k: string[] }) => ({
+      confirmations: {
+        items: vars.k.includes("K1")
+          ? [
+              { ORDER_OP_KEY: "K1", ENTERED_AT: "2026-11-09T14:00:00Z" },
+              { ORDER_OP_KEY: "K1", ENTERED_AT: "2026-11-02T09:00:00Z" },
+            ]
+          : [],
+        endCursor: null,
+        hasNextPage: false,
+      },
+    }));
+    const keys = ["K1", ...Array.from({ length: 150 }, (_, i) => `Z${i}`)];
+    const last = await listLastConfirmations(keys);
+    expect(fabricQuery).toHaveBeenCalledTimes(2); // 151 keys → two requests
+    const [query, vars] = fabricQuery.mock.calls[0] as [string, { k: string[] }];
+    expect(query).toContain("confirmations(first: 5000, after: $after, filter: { ORDER_OP_KEY: { in: $k } })");
+    expect(query).toContain("items { ORDER_OP_KEY ENTERED_AT }");
+    expect(vars.k).toHaveLength(100);
+    // 2:00 PM in Girard is 19:00 UTC, whatever the stray Z says.
+    expect(last.get("K1")?.toISOString()).toBe("2026-11-09T19:00:00.000Z");
+    expect(last.has("Z0")).toBe(false);
   });
 });
 describe("SAP's work center capacity", () => {

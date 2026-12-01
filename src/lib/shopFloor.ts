@@ -1,4 +1,5 @@
 import { fabricDateOnly, plantDayKey, plantDaysBetween, plantLocalToInstant } from "./plantTime";
+import type { SapActivity } from "./shopFloorSapActivity";
 import type { AtRisk, AtRiskContext } from "./shopFloorRisk";
 
 // =============================================================================
@@ -139,6 +140,13 @@ export interface ShopFloorOp {
    * never "no work". Shown as "No std time" and never judged at risk.
    */
   noStdTime: boolean;
+  /**
+   * Started in SAP only, once its confirmations are looked up
+   * (lib/shopFloorSapActivity): when it was last confirmed, and whether that
+   * makes it active or idle. Absent / null = not looked up.
+   */
+  lastConfirmedAt?: Date | null;
+  sapActivity?: SapActivity | null;
   repairOrder: boolean;
   missingParts: boolean;
   partiallyConfirmed: boolean;
@@ -508,10 +516,12 @@ const GROUP_ORDER: Record<ShopFloorStatus, number> = {
  * The board's own order as ONE number, so the sortable table can open on it:
  * running, then the queue by SAP_QUEUE_SEQ, then Started in SAP (after the
  * queue, Tim — dozens of stalled jobs must not bury Next up), waiting, missing
- * parts, unscheduled; within those by scheduled start. Old (stale) ops last.
+ * parts, unscheduled, then Started in SAP but IDLE (no confirmation in three
+ * working days); within those by scheduled start. Old (stale) ops last.
  */
 export function boardRank(op: ShopFloorOp, claimed?: ReadonlySet<string>): number {
-  const group = op.stale ? 6 : GROUP_ORDER[shopFloorStatus(op, claimed)];
+  const status = shopFloorStatus(op, claimed);
+  const group = op.stale ? 7 : status === "sap-started" && op.sapActivity === "idle" ? 6 : GROUP_ORDER[status];
   const within =
     !op.stale && op.queueSeq !== null && group === 1
       ? op.queueSeq
@@ -539,6 +549,9 @@ export interface ShopFloorCounts {
   behind: number;
   /** Partly confirmed in SAP, nobody on it at a board. */
   sapStarted: number;
+  /** Of those, last confirmed recently / not (lib/shopFloorSapActivity) — only where looked up. */
+  sapActive: number;
+  sapIdle: number;
   missingParts: number;
   waiting: number;
   other: number;
@@ -564,6 +577,8 @@ export function emptyCounts(): ShopFloorCounts {
     atRisk: 0,
     behind: 0,
     sapStarted: 0,
+    sapActive: 0,
+    sapIdle: 0,
     missingParts: 0,
     waiting: 0,
     other: 0,
@@ -588,7 +603,11 @@ export function countOps(
     if (status === "running") c.running++;
     else if (status === "missing-parts") c.missingParts++;
     else if (status === "waiting") c.waiting++;
-    else if (status === "sap-started") c.sapStarted++;
+    else if (status === "sap-started") {
+      c.sapStarted++;
+      if (op.sapActivity === "active") c.sapActive++;
+      else if (op.sapActivity === "idle") c.sapIdle++;
+    }
     else if (status === "other") c.other++;
     else {
       c.queued++;

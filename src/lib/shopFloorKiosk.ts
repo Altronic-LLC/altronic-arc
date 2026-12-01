@@ -44,9 +44,12 @@ export interface KioskBoard {
   /**
    * Partly confirmed in SAP, nobody on it at a board — listed AFTER the queue
    * (Tim, 2026-11-12) so dozens of stalled jobs can't bury Next up. Scanning
-   * one in with Start makes it Running.
+   * one in with Start makes it Running. Active ones (or not yet looked up)
+   * only; the idle ones are `sapIdle`.
    */
   sapStarted: ShopFloorOp[];
+  /** Started in SAP but no confirmation in three working days — listed LAST. */
+  sapIdle: ShopFloorOp[];
   /** Behind an earlier milestone step — "coming next", can't be started. */
   waiting: ShopFloorOp[];
   /** Can't be started: the order is missing parts. */
@@ -117,7 +120,13 @@ export function buildKioskBoard(
     queue: of("queued")
       .filter((o) => o.key !== next?.key)
       .sort((a, b) => (a.queueSeq as number) - (b.queueSeq as number)),
-    sapStarted: of("sap-started").sort(byStart),
+    sapStarted: of("sap-started")
+      .filter((o) => o.sapActivity !== "idle")
+      .sort(byStart),
+    // Longest idle last: they're the least likely to be picked up.
+    sapIdle: of("sap-started")
+      .filter((o) => o.sapActivity === "idle")
+      .sort((a, b) => (b.lastConfirmedAt?.getTime() ?? 0) - (a.lastConfirmedAt?.getTime() ?? 0)),
     waiting: of("waiting").sort(byStart),
     missingParts: of("missing-parts").sort(byStart),
     other: of("other").sort(byStart),

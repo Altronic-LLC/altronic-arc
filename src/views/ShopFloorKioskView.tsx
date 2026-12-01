@@ -17,7 +17,8 @@ import {
   useShopFloorWorkCenters,
 } from "@/hooks/useShopFloor";
 import { useSfbSettings, useStaleClaimSweep } from "@/hooks/useShopFloorSettings";
-import { useAtRiskContext, useShopFloorOrderOps } from "@/hooks/useShopFloorRisk";
+import { useAtRiskContext, useShopFloorOrderOps, useWithSapActivity } from "@/hooks/useShopFloorRisk";
+import { ACTIVE_IN_SAP_LABEL, idleInSapText } from "@/lib/shopFloorSapActivity";
 import type { AtRiskContext } from "@/lib/shopFloorRisk";
 import { SFB_SETTINGS_AVAILABLE } from "@/api/shopFloorSettings";
 import { claimOpenHours, cleanupRuleFor, hoursText, type CleanupRule } from "@/lib/shopFloorCleanup";
@@ -160,6 +161,8 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
   const now = usePlantClock(15_000);
   const status = useShopFloorBoardStatus();
   const opsQ = useShopFloorWorkCenterOps(workCenter);
+  // Started in SAP split into active and idle by the last confirmation.
+  const wcOps = useWithSapActivity(opsQ.data, now);
   const workCenters = useShopFloorWorkCenters();
 
   const claimsQ = useOpenSfbClaims();
@@ -177,13 +180,13 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
   // The jobs ahead of each one: this work center's queue (less what was just
   // finished here) and who's running now.
   const queue = useMemo(
-    () => ({ ops: withoutRecentlyFinished(opsQ.data ?? [], finishedKeys, claimed), claims: wcClaims }),
-    [opsQ.data, finishedKeys, claimed, wcClaims],
+    () => ({ ops: withoutRecentlyFinished(wcOps ?? [], finishedKeys, claimed), claims: wcClaims }),
+    [wcOps, finishedKeys, claimed, wcClaims],
   );
   const risk = useAtRiskContext(workLeft, now, queue).ctx;
   const board = useMemo(
-    () => buildKioskBoard(opsQ.data ?? [], now, wcClaims, finishedKeys, risk),
-    [opsQ.data, now, wcClaims, finishedKeys, risk],
+    () => buildKioskBoard(wcOps ?? [], now, wcClaims, finishedKeys, risk),
+    [wcOps, now, wcClaims, finishedKeys, risk],
   );
   // Jobs left running: close them past their work center's limit (only with
   // the settings list read — useStaleClaimSweep), and mark this work center's
@@ -226,6 +229,7 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
       ...board.waiting,
       ...board.missingParts,
       ...board.other,
+      ...board.sapIdle,
     ],
     [board],
   );
@@ -338,7 +342,15 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
   }
 
   const stale = status.data ? isLoadStale(status.data, now) : false;
-  const rows = [...board.queue, ...board.sapStarted, ...board.waiting, ...board.missingParts, ...board.other];
+  // Idle in SAP last: the jobs least likely to be picked up.
+  const rows = [
+    ...board.queue,
+    ...board.sapStarted,
+    ...board.waiting,
+    ...board.missingParts,
+    ...board.other,
+    ...board.sapIdle,
+  ];
   const shownRows = rows.length > MAX_ROWS ? rows.slice(0, MAX_ROWS - 1) : rows;
   const moreRows = rows.length - shownRows.length;
   const moreText = moreRowsText(rows.slice(shownRows.length));
@@ -743,10 +755,11 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
 
 /** What the rows that didn't fit are: "3 queued, 1 waiting, 2 missing parts". */
 export function moreRowsText(ops: ShopFloorOp[]): string {
-  const n = { queued: 0, sapStarted: 0, waiting: 0, missing: 0, other: 0 };
+  const n = { queued: 0, sapStarted: 0, sapIdle: 0, waiting: 0, missing: 0, other: 0 };
   for (const o of ops) {
     if (o.missingParts) n.missing++;
     else if (o.waitingOnPrevOp) n.waiting++;
+    else if (o.partiallyConfirmed && o.sapActivity === "idle") n.sapIdle++;
     else if (o.partiallyConfirmed) n.sapStarted++;
     else if (o.queueSeq === null) n.other++;
     else n.queued++;
@@ -757,6 +770,7 @@ export function moreRowsText(ops: ShopFloorOp[]): string {
     n.waiting && `${n.waiting} waiting`,
     n.missing && `${n.missing} missing parts`,
     n.other && `${n.other} not scheduled`,
+    n.sapIdle && `${n.sapIdle} idle in SAP`,
   ]
     .filter(Boolean)
     .join(", ");
@@ -965,8 +979,13 @@ function QueueRow({
       ? { text: "Missing parts", style: { fontSize: 19, background: C.mspt, color: "#fff" } }
       : status === "waiting"
         ? { text: "Waiting", style: { background: C.waiting, color: "#fff" } }
-        : status === "sap-started"
-          ? { text: "Started in SAP", style: { fontSize: 18, background: C.sapStarted, color: "#D5E8DB" } }
+        : status === "sap-started" && op.sapActivity === "idle"
+          ? { text: idleInSapText(op, now), style: { ...neutral, fontSize: 17, color: C.muted } }
+          : status === "sap-started"
+            ? {
+                text: op.sapActivity === "active" ? ACTIVE_IN_SAP_LABEL : "Started in SAP",
+                style: { fontSize: 18, background: C.sapStarted, color: "#D5E8DB" },
+              }
           : status === "other"
             ? { text: "No date", style: neutral }
             : timing?.kind === "late"
@@ -976,7 +995,11 @@ function QueueRow({
                 : timing
                 ? { text: timing.text, style: { background: "transparent", color: "#F5DFA0", border: `2px solid ${C.next}` } }
                 : { text: "Queued", style: neutral };
-  const dimmed = status === "missing-parts" || status === "waiting" || status === "other";
+  const dimmed =
+    status === "missing-parts" ||
+    status === "waiting" ||
+    status === "other" ||
+    (status === "sap-started" && op.sapActivity === "idle");
   return (
     <button
       type="button"

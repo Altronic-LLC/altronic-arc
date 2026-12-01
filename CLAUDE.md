@@ -959,6 +959,7 @@ src/
 │   ├── shopFloorRisk.ts          At risk (pure) — working minutes from the calendar + shifts (overlap once), the queue ahead cleared N at a time, the order's work left against them
 │   ├── shopFloorShifts.ts        Shifts a day + jobs at once per work center (own row → SAP's shift / people → DEFAULT → 1), SAP's wc_capacity rows, the plant's shift times (DEFAULT row, else 6–3 / 2–11 / 10 PM–9 AM) (pure)
 │   ├── shopFloorPerformance.ts   The kiosk's Performance tab (pure) — SAP confirmations → good, scrap, FPY, earned hours; today, Monday on, by working day; no PERNR
+│   ├── shopFloorSapActivity.ts   Started in SAP split by the last confirmation (pure) — active = today or the two working days before, attached to the op; labels
 │   ├── shopFloorAreas.ts         Shop floor areas (pure) — whose areas, ?area= selection + default, area totals, late & behind across an area, who may release
 │   ├── harnessPartRequest.ts     A harness part number request — new / retired / already listed, and its email (pure)
 │   ├── mcnFields.ts              MCN columns as DATA — the 10 Requires…/Incorporate lines, $select, scope JSON, people-as-lines
@@ -9481,8 +9482,29 @@ Six things that are load-bearing:
   running, 390 of them weeks past their start, 47 on one work center. They're
   "Started in SAP" now — their own count, listed AFTER the queue on the kiosk
   (86 at one work center would bury Next up), never late, and Start is allowed
-  on one (scanning in takes it over). The confirmation date (AFRU ENTERED_AT)
-  could later split "active in SAP" from idle; AFRU isn't mirrored yet.
+  on one (scanning in takes it over).
+- **Started in SAP is split into ACTIVE and IDLE** (Tim, 2026-12-01) by the
+  op's LAST confirmation — `lib/shopFloorSapActivity.ts`,
+  `listLastConfirmations` (Fabric `confirmations`, `ORDER_OP_KEY in` 100 at a
+  time, latest `ENTERED_AT`, plant-local with a stray Z), `useWithSapActivity`
+  (keyed on the SAP load + the keys; ops come back unchanged until it lands, or
+  if it fails, and read plain "Started in SAP"). Live that day: 457 on the
+  boards, all with a confirmation — 78 within two days, 33 in 3–7 days, 88 in
+  1–2 weeks, 255 from two weeks to three months.
+  - **Active = last confirmed today or on the two previous working days**
+    (`activeInSapSince`, SAP's factory calendar, else Mon–Fri) — three, not
+    one, because some work centers confirm 1–3 days late. Older, or none on
+    record, is idle.
+  - **The reading is ATTACHED TO THE OP** (`lastConfirmedAt`, `sapActivity`,
+    optional on `ShopFloorOp`) by `withSapActivity` before the screens build
+    anything, so `countOps` (`sapActive` / `sapIdle`), `boardRank` (idle after
+    unscheduled, before old) and the kiosk (`sapIdle`, listed LAST, longest
+    idle at the bottom) read it with no new parameter. Status stays
+    `sap-started`; only the label changes (`startedInSapLabel`).
+  - Screens: kiosk pill "Active in SAP" / "Idle in SAP · 12 d" (dimmed);
+    overview tile "N active · M idle 3+ working days" (only once every one is
+    known) and table "2 · 1 idle"; work center page chip + "Last confirmed …"
+    (hover for the exact time).
 - **Late is the ORDER's due date** (Tim, 2026-11-12), red; **Behind** is the
   op's scheduled start passed but the order not due yet, amber (`jobTiming`).
   Queued jobs only, live from the clock (never `DAYS_PAST_SCHED_START`). Late

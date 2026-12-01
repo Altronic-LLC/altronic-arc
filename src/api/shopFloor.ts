@@ -6,6 +6,7 @@ import {
   buildMockShopFloorSchedule,
   buildMockShopFloorStatus,
   buildMockConfirmations,
+  buildMockLastConfirmations,
   MOCK_SHOP_FLOOR_CAPACITY,
   MOCK_SHOP_FLOOR_EMPLOYEES,
   MOCK_SHOP_FLOOR_WORK_CENTERS,
@@ -25,7 +26,7 @@ import {
   type ShopFloorWorkCenter,
   type ShopFloorWorkCenterRow,
 } from "@/lib/shopFloor";
-import { fabricDateOnly } from "@/lib/plantTime";
+import { fabricDateOnly, plantLocalToInstant } from "@/lib/plantTime";
 import type { WorkdayCalendar } from "@/lib/shopFloorRisk";
 import { SAP_CAPACITY_FIELDS, sapCapacityByWorkCenter, type SapCapacity, type SapCapacityRow } from "@/lib/shopFloorShifts";
 import {
@@ -285,6 +286,44 @@ export async function listShopFloorConfirmations(workCenter: string, sinceDay: s
     variables: { wc: workCenter, since: `${sinceDay}T00:00:00Z` },
   });
   return rows.map(toShopFloorConfirmation);
+}
+
+/**
+ * When each op was LAST confirmed in SAP — the latest ENTERED_AT per
+ * ORDER_OP_KEY, for splitting Started in SAP into active and idle
+ * (lib/shopFloorSapActivity). 100 keys a request (Fabric's `in` limit), sent
+ * together. Plant-wide, ~460 Started-in-SAP ops took ~5 s (live 2026-12-01).
+ * An op with no confirmation on record is simply absent from the map.
+ */
+export async function listLastConfirmations(orderOpKeys: readonly string[]): Promise<Map<string, Date>> {
+  const keys = [...new Set(orderOpKeys.filter(Boolean))].sort();
+  const out = new Map<string, Date>();
+  const keep = (key: string | null | undefined, entered: string | null | undefined) => {
+    const at = plantLocalToInstant(entered);
+    const k = (key ?? "").trim();
+    if (!k || !at) return;
+    const seen = out.get(k);
+    if (!seen || at > seen) out.set(k, at);
+  };
+  if (keys.length === 0) return out;
+  if (!SHOP_FLOOR_LIVE) {
+    const wanted = new Set(keys);
+    for (const r of await mockDelay(buildMockLastConfirmations())) if (wanted.has(r.ORDER_OP_KEY)) keep(r.ORDER_OP_KEY, r.ENTERED_AT);
+    return out;
+  }
+  const chunks: string[][] = [];
+  for (let i = 0; i < keys.length; i += IN_FILTER_MAX) chunks.push(keys.slice(i, i + IN_FILTER_MAX));
+  const pages = await Promise.all(
+    chunks.map((k) =>
+      readAll<{ ORDER_OP_KEY?: string | null; ENTERED_AT?: string | null }>(
+        SHOP_FLOOR_CONFIRMATION_TABLE,
+        ["ORDER_OP_KEY", "ENTERED_AT"],
+        { varDefs: "$k: [String!]", filterArg: "filter: { ORDER_OP_KEY: { in: $k } }", variables: { k } },
+      ),
+    ),
+  );
+  for (const r of pages.flat()) keep(r.ORDER_OP_KEY, r.ENTERED_AT);
+  return out;
 }
 
 /** `tbl_arc_employee` — the kiosk's badge check. EMPLOYEE_NUMBER IS the badge number (Tim, 2026-11-12). */

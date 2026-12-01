@@ -32,6 +32,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "Areas: ARC admins group work centers into areas with supervisors. A supervisor's screen opens on their areas, with a Late and behind list across them; All work centers shows each area's totals, and the area is in the link",
       "Shop floor settings (ARC admins): for each work center the automatic close and its limit, shifts a day and jobs at once where SAP's hours and people are wrong; the plant's shift times; the areas; and every open job, which an admin or the area's supervisor can release",
       "Shop floor settings lists every work center's shift, breaks and people from SAP, and which hours At risk uses for it",
+      "Started in SAP is split into Active in SAP (confirmed in SAP today or on the two working days before) and Idle in SAP (how many days since); idle jobs go to the end of the board",
       "A Performance tab on each kiosk board: good pieces, first-pass yield and earned hours confirmed in SAP, today and this week, earned hours by day, and the work center's late and at-risk jobs; efficiency and utilization follow once badge time is recorded",
       "Shop Floor Management is in a pilot with ARC admins and area supervisors; everyone else sees it as coming soon. The kiosk boards work for everyone",
     ],

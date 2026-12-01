@@ -74,13 +74,14 @@ describe("ShopFloorKioskView", () => {
     expect(screen.getByText("38 m")).toBeInTheDocument();
     expect(screen.queryByText("SAP partial")).toBeNull();
     expect(screen.queryByRole("button", { name: /more running/ })).toBeNull();
-    // The queue: Behind is amber (op start passed, order not due); Started in
-    // SAP comes after the queue; the rest is summed up.
+    // The queue: Behind is amber (op start passed, order not due); a job
+    // Started in SAP and confirmed yesterday is Active, after the queue; the
+    // one idle for 12 days goes to the very end, summed up with the rest.
     expect(screen.getByText("Behind 2 d")).toBeInTheDocument();
-    // Each also in the legend.
-    expect(screen.getAllByText("Behind")).toHaveLength(2);
-    expect(screen.getAllByText("Started in SAP")).toHaveLength(2);
-    expect(screen.getByText(/\+ 3 more: 1 started in SAP, 1 waiting, 1 missing parts/)).toBeInTheDocument();
+    expect(screen.getAllByText("Behind")).toHaveLength(2); // and the legend
+    expect(await screen.findByText("Active in SAP")).toBeInTheDocument();
+    expect(screen.getAllByText("Started in SAP")).toHaveLength(1); // the legend
+    expect(screen.getByText(/\+ 3 more: 1 waiting, 1 missing parts, 1 idle in SAP/)).toBeInTheDocument();
   });
 
   it("marks a job At risk when its order has more work left than the time before it's due", async () => {

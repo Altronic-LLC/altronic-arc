@@ -180,6 +180,9 @@ describe("countOps", () => {
       atRisk: 0,
       behind: 1,
       sapStarted: 1,
+      // Not looked up: neither active nor idle.
+      sapActive: 0,
+      sapIdle: 0,
       missingParts: 1,
       waiting: 1,
       other: 1,

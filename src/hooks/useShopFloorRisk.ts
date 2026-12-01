@@ -2,7 +2,9 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { isRetryableFabricFailure } from "@/api/fabric";
 import { SFB_SETTINGS_AVAILABLE } from "@/api/shopFloorSettings";
-import { listShopFloorOrderOps, listWorkCenterCapacity, listWorkdayCalendar } from "@/api/shopFloor";
+import { listLastConfirmations, listShopFloorOrderOps, listWorkCenterCapacity, listWorkdayCalendar } from "@/api/shopFloor";
+import { plantDayKey } from "@/lib/plantTime";
+import { activeInSapSince, needsSapActivity, withSapActivity } from "@/lib/shopFloorSapActivity";
 import type { BoardClaim, OrderWorkLeft, ShopFloorOp } from "@/lib/shopFloor";
 import { buildAtRiskContext, type AtRiskContext } from "@/lib/shopFloorRisk";
 import { SHOP_FLOOR_KEY, useShopFloorLoadKey } from "./useShopFloor";
@@ -59,6 +61,32 @@ export function useShopFloorOrderOps(orderNos: readonly string[]) {
     placeholderData: (prev) => prev,
     retry: (count, err) => isRetryableFabricFailure(err) && count < 1,
   });
+}
+
+/**
+ * The ops with Started-in-SAP split into active and idle
+ * (lib/shopFloorSapActivity): each one's last confirmation, looked up once
+ * per SAP load. Until the lookup lands — or if it fails — the ops come back
+ * as they are, and those jobs show as plain "Started in SAP".
+ */
+export function useWithSapActivity(ops: ShopFloorOp[] | undefined, now: Date): ShopFloorOp[] | undefined {
+  const loadKey = useShopFloorLoadKey();
+  const calendar = useWorkdayCalendar();
+  const keys = useMemo(() => [...new Set((ops ?? []).filter(needsSapActivity).map((o) => o.key))].sort(), [ops]);
+  const last = useQuery({
+    queryKey: [...SHOP_FLOOR_KEY, "lastConfirmed", loadKey, keys.join(",")],
+    queryFn: () => listLastConfirmations(keys),
+    enabled: loadKey !== null && keys.length > 0,
+    staleTime: Infinity,
+    placeholderData: (prev) => prev,
+    retry: (count, err) => isRetryableFabricFailure(err) && count < 1,
+  });
+  const today = plantDayKey(now);
+  const since = useMemo(() => activeInSapSince(today, calendar.data ?? null), [today, calendar.data]);
+  return useMemo(
+    () => (ops && last.data ? withSapActivity(ops, last.data, since) : ops),
+    [ops, last.data, since],
+  );
 }
 
 export interface AtRiskState {

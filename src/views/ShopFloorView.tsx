@@ -10,7 +10,7 @@ import {
 } from "@/hooks/useShopFloor";
 import { useOpenSfbClaims, useRecentlyFinishedKeys } from "@/hooks/useShopFloorClaims";
 import { useShopFloorPageAccess } from "@/hooks/useShopFloorAreas";
-import { useAtRiskContext } from "@/hooks/useShopFloorRisk";
+import { useAtRiskContext, useWithSapActivity } from "@/hooks/useShopFloorRisk";
 import { useSortableTable } from "@/hooks/useSortableTable";
 import { useIsPhone } from "@/hooks/useIsPhone";
 import { LoadingTasks } from "@/components/LoadingTasks";
@@ -178,9 +178,11 @@ function ShopFloorOverview() {
     setSearchParams(params, { replace: true });
   };
 
+  // Started in SAP split into active and idle by the last confirmation.
+  const scheduleOps = useWithSapActivity(schedule.data, now);
   const ops = useMemo(
-    () => withoutRecentlyFinished(schedule.data ?? [], finishedKeys, claimed),
-    [schedule.data, finishedKeys, claimed],
+    () => withoutRecentlyFinished(scheduleOps ?? [], finishedKeys, claimed),
+    [scheduleOps, finishedKeys, claimed],
   );
   // At risk needs each order's later ops — this whole-plant read has them all.
   const workLeft = useMemo(() => (schedule.data ? orderWorkLeft(ops) : null), [schedule.data, ops]);
@@ -325,8 +327,9 @@ function ShopFloorOverview() {
             its due date; At risk means it isn't late yet, but its order has more standard work left than its work
             center has working time before the due date; Behind means it's past its scheduled start but the order
             isn't due yet. Started in SAP is
-            work SAP shows as partly confirmed with nobody on it at a board. Jobs finished at a board are hidden
-            until SAP confirms them.
+            work SAP shows as partly confirmed with nobody on it at a board — active if it was last confirmed today
+            or on the two working days before, idle if not. Jobs finished at a board are hidden until SAP confirms
+            them.
             {totals.old > 0 &&
               ` ${totals.old.toLocaleString()} operation${totals.old === 1 ? " is" : "s are"} on old orders (scheduled over 90 days ago and never closed) and left out of these counts.`}
             {selection.kind === "all" &&
@@ -434,7 +437,11 @@ function ShopFloorOverview() {
                       <Num n={w.late} />
                       <Num n={w.atRisk} />
                       <Num n={w.behind} />
-                      <Num n={w.sapStarted} />
+                      {/* Started in SAP, and how many of them are idle (no confirmation in 3 working days). */}
+                      <td className={cn("whitespace-nowrap px-3 py-2 text-right tabular-nums", w.sapStarted === 0 && "text-fg-muted")}>
+                        {w.sapStarted === 0 ? "—" : w.sapStarted.toLocaleString()}
+                        {w.sapIdle > 0 && <span className="text-[12px] text-fg-muted"> · {w.sapIdle.toLocaleString()} idle</span>}
+                      </td>
                       <Num n={w.missingParts} />
                       <Num n={w.waiting} />
                       <td className="whitespace-nowrap px-3 py-2">
