@@ -23,16 +23,16 @@ describe("SuppliersView", () => {
   it("lists suppliers alphabetically", async () => {
     await renderList();
     const rows = screen.getAllByRole("row").slice(1);
-    expect(within(rows[0]).getByText("103832-Arrow Electronics")).toBeInTheDocument();
+    expect(within(rows[0]).getByText("Arrow Electronics – 103832")).toBeInTheDocument();
   });
 
   it("searches by company name and BP number", async () => {
     await renderList();
     await userEvent.type(screen.getByPlaceholderText(/company name, bp number/i), "103836");
     await waitFor(() =>
-      expect(screen.queryByText("103832-Arrow Electronics")).not.toBeInTheDocument(),
+      expect(screen.queryByText("Arrow Electronics – 103832")).not.toBeInTheDocument(),
     );
-    expect(screen.getByText("103836-Avnet Inc")).toBeInTheDocument();
+    expect(screen.getByText("Avnet Inc – 103836")).toBeInTheDocument();
   });
 
   it("filters by Status", async () => {
@@ -40,15 +40,15 @@ describe("SuppliersView", () => {
     await userEvent.click(filterTrigger("Status"));
     await userEvent.click(await screen.findByRole("option", { name: "Phase Out" }));
     await waitFor(() =>
-      expect(screen.queryByText("103832-Arrow Electronics")).not.toBeInTheDocument(),
+      expect(screen.queryByText("Arrow Electronics – 103832")).not.toBeInTheDocument(),
     );
-    expect(screen.getByText("103836-Avnet Inc")).toBeInTheDocument();
+    expect(screen.getByText("Avnet Inc – 103836")).toBeInTheDocument();
   });
 
   it("keeps the status filter in the URL so a view can be shared", async () => {
     await renderList("?status=Phase+Out");
-    expect(screen.getByText("103836-Avnet Inc")).toBeInTheDocument();
-    expect(screen.queryByText("103832-Arrow Electronics")).not.toBeInTheDocument();
+    expect(screen.getByText("Avnet Inc – 103836")).toBeInTheDocument();
+    expect(screen.queryByText("Arrow Electronics – 103832")).not.toBeInTheDocument();
   });
 
   it("says so when nothing matches", async () => {

@@ -2878,7 +2878,38 @@ export interface SupplierContactInput {
  * BusinessIT#80, 2026-11-24). Only the FALLBACK — screens offer the column's
  * live choices (`listSupplierContactCategoryChoices`).
  */
-export const SUPPLIER_CONTACT_CATEGORIES = ["Quality", "Accounting", "Customer Service"] as const;
+/**
+ * A supplier's document slots (Teresa Yurcich-Shannon, 2026-12-01) — one
+ * folder each inside the supplier's folder in the Supplier Documents library
+ * (lib/supplierDocuments.ts). A slot is found by its FOLDER NAME, so renaming
+ * one here leaves the old folders as "other folders" on every supplier.
+ * Miscellaneous is where files put straight into a supplier's folder show.
+ */
+export const SUPPLIER_DOCUMENT_LABELS = [
+  "NDA",
+  "W-9",
+  "Liability Certification",
+  "Quality Certifications",
+  "Miscellaneous",
+] as const;
+
+// The last nine are Teresa Yurcich-Shannon's (2026-12-01). The FALLBACK
+// only: ARC reads the column's live choices, so this list and the script's
+// must change together with the SharePoint column.
+export const SUPPLIER_CONTACT_CATEGORIES = [
+  "Quality",
+  "Accounting",
+  "Customer Service",
+  "Sales",
+  "Operations",
+  "Shipping",
+  "Project Manager",
+  "Quoting",
+  "Purchasing",
+  "General Manager",
+  "Administration",
+  "General Inbox",
+] as const;
 
 /**
  * "Supplier Issue Tracker" — `Status` and `Severity` are UNCONFIGURED

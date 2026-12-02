@@ -90,6 +90,8 @@ interface AttachmentsSectionProps {
    * gating only the controls is what lets everyone get at it.
    */
   readOnly?: boolean;
+  /** The card's heading — "Attachments" unless a page has another card for documents. */
+  title?: string;
 }
 
 /**
@@ -99,7 +101,12 @@ interface AttachmentsSectionProps {
  * (admin hasn't granted the API permission yet) the section degrades
  * to a friendly notice instead of crashing the detail view.
  */
-export function AttachmentsSection({ parent, itemId, readOnly = false }: AttachmentsSectionProps) {
+export function AttachmentsSection({
+  parent,
+  itemId,
+  readOnly = false,
+  title = "Attachments",
+}: AttachmentsSectionProps) {
   const fileInput = useRef<HTMLInputElement>(null);
   const { data: rawAttachments = [], isLoading, error, refetch } = useAttachments(parent, itemId);
   // A SharePoint "Image" column's hidden backing file (e.g. Suppliers List's
@@ -220,7 +227,7 @@ export function AttachmentsSection({ parent, itemId, readOnly = false }: Attachm
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 font-display text-sm font-semibold uppercase tracking-wider text-fg-muted">
           <Paperclip className="h-4 w-4" />
-          Attachments
+          {title}
           {attachments.length > 0 && (
             <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[10px] font-bold tabular-nums text-fg">
               {attachments.length}

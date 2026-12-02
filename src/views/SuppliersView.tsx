@@ -21,6 +21,7 @@ import { SupplierClassChip } from "@/components/SupplierClassChip";
 import { useSupplierPerformanceIndex } from "@/hooks/useSupplierPerformance";
 import { supplierPerformanceFor, type SupplierPerformance } from "@/lib/supplierPerformance";
 import { cn } from "@/lib/cn";
+import { supplierDisplayName } from "@/lib/supplierMapper";
 
 // =============================================================================
 // SRM Tool — Suppliers List. This is the anchor screen: open a supplier, see
@@ -47,9 +48,10 @@ type PerformanceOf = (s: Supplier) => SupplierPerformance | null;
  */
 function supplierColumns(performanceOf: PerformanceOf): SortColumn<Supplier>[] {
   return [
-    // `title` is SharePoint's own display convention,
-    // "{BusinessPartnerNumber}-{CompanyName}" — the same string the cell shows.
-    { key: "name", label: "Supplier", value: (s) => s.title },
+    // "Company – BP", the same string the cell shows, so the column sorts
+    // alphabetically by company (Teresa Yurcich-Shannon, 2026-12-01) rather
+    // than by the BP number SharePoint's Title starts with.
+    { key: "name", label: "Supplier", value: (s) => supplierDisplayName(s) },
     { key: "status", label: "Status", value: (s) => s.status ?? "" },
     {
       key: "coreCompetency",
@@ -310,10 +312,10 @@ function Row({
   const pct = performance?.supplierPct ?? null;
   return (
     <tr onClick={onOpen} className={cn("cursor-pointer border-t border-border transition-colors hover:bg-surface-2")}>
-      <td className="max-w-[18rem] truncate px-4 py-2 font-medium text-fg" title={supplier.title}>
+      <td className="max-w-[18rem] truncate px-4 py-2 font-medium text-fg" title={supplierDisplayName(supplier)}>
         <span className="inline-flex items-center gap-2">
           <SupplierLogo supplierId={supplier.id} logo={supplier.logo} className="h-6 w-6 shrink-0 p-0.5" />
-          {supplier.title || `#${supplier.id}`}
+          {supplierDisplayName(supplier)}
           {supplier.comments.length > 0 && (
             <span
               className="inline-flex items-center gap-0.5 text-[10px] text-fg-muted"

@@ -548,6 +548,8 @@ src/
 │   ├── supplierIssues.ts         SRM Tool — Supplier Issue Tracker CRUD + comments + watchers, scoped to a Supplier
 │   ├── supplierPerformance.ts    SRM Tool — SAP supplier performance from Fabric (`tbl_arc_supplier_performance`), the whole table in one paged read
 │   ├── supplierColdCalls.ts      SRM Tool — Supplier Cold Call Log CRUD (PMO site), diffed edits; anyone adds, edits and deletes
+│   ├── supplierDocuments.ts      SRM Tool — the Supplier Documents LIBRARY (PMO): drive looked up from its list id, `/drives/{id}` on the driveLibrary engine; folders made on first add
+│   ├── supplierQmNotifications.ts SRM Tool — SAP quality notifications from Fabric (`tbl_arc_vendor_qm_notifications`, same GraphQL name), the whole table in one paged read
 │   ├── costImpactNotices.ts      Cost Impact Notices CRUD + comments (Supply Chain, salesTeam site) — no delete
 │   ├── scns.ts                   SCNs — Supply Chain Notices CRUD + comments + watchers (Supply Chain, scn subsite of salesTeam) — DIFFED edits, no delete
 │   ├── scnDocuments.ts           SCN Documents library (the scn subsite's default drive) — list/breadcrumb/create folder/upload/download/rename/delete (recycle bin)
@@ -697,6 +699,8 @@ src/
 │   ├── useSupplierIssues.ts      SRM Tool — Supplier Issue Tracker queries, mutations + comments + watchers
 │   ├── useSupplierPerformance.ts SRM Tool — SAP's performance table keyed by BP number, one cached read for the list and every supplier page
 │   ├── useSupplierColdCalls.ts   SRM Tool — Cold Call Log query + create / edit / delete (no gate)
+│   ├── useSupplierDocuments.ts   SRM Tool — a supplier's documents query + add (one at a time) / move / rename / delete
+│   ├── useSupplierQmNotifications.ts SRM Tool — SAP quality notifications keyed by BP number, one cached read for every supplier page
 │   ├── useCostImpactNotices.ts   Cost Impact Notices queries, mutations + comment thread + intake alert
 │   ├── useScns.ts                SCN queries, mutations (diffed against the cached row), watchers + comment thread
 │   ├── useScnDocuments.ts        SCN Documents folder listing + breadcrumb, create folder, one-at-a-time multi-file upload with progress
@@ -885,6 +889,7 @@ src/
 │   ├── supplierContactMapper.ts  Graph item → SupplierContact
 │   ├── supplierIssueMapper.ts    Graph item → SupplierIssue
 │   ├── supplierPerformance.ts    SAP performance rows → by BP number; supplierPerformanceFor = SAP first, ARC's typed scores as the fallback (pure)
+│   ├── supplierMrb.ts            SRM Tool — MRB entries matched to a supplier (leading BP number, else the name key), split Vendor / other categories (pure)
 │   ├── supplierColdCalls.ts      Cold Call Log columns, Graph item ⇄ entry, diffed write, search, websiteHref (bare domain → https, nothing else linked) (pure)
 │   ├── costImpactNoticeMapper.ts Graph item → CostImpactNotice, and back
 │   ├── costImpactAlerts.ts       Cost Impact Notice intake alert (new notice → the config list)
@@ -990,6 +995,8 @@ src/
 │   ├── emailContext.ts           A task / EIR / build request email's context — parent or linked task, description, details — drawn as three blocks (pure)
 │   ├── pottingSampleAlerts.ts    The coil potting sample out-of-limit email — subject + the pieces the shared layout draws (pure)
 │   ├── graphFields.ts            multiPersonField / multiLookupField / multiChoiceField
+│   ├── supplierDocuments.ts      SRM Tool — Supplier Documents rules (pure): "{BP} - {Company}" folders found by BP number, the five slot folders, loose files go to Miscellaneous
+│   ├── supplierQmNotifications.ts SRM Tool — QM notification rows (pure): DATE columns as days, dashed material, by BP number, overdue → open → closed
 │   ├── sanitiseHtml.ts           DOMPurify wrapper for stored HTML
 │   ├── linkify.ts               Bare URL → <a>; two entry points (escaped vs markup)
 │   ├── richText.ts               Plain text ⇄ HTML for the EIR rich-text columns
@@ -1102,6 +1109,9 @@ src/
 │   ├── SupplierIssueFormModal.tsx    SRM Tool — log an issue, scoped to a supplier (create-only)
 │   ├── SupplierIssueCard.tsx         SRM Tool — one issue, inline expandable card (comments/watchers/attachments)
 │   ├── SupplierClassChip.tsx         SRM Tool — SAP's A / B / C supplier class (letter + dot, colour never on the text)
+│   ├── SupplierMrbCard.tsx           SRM Tool — a supplier's MRB entries: Where Caused Vendor first, every other category below for reference; read-only, sortable
+│   ├── SupplierDocumentsCard.tsx     SRM Tool — a supplier's Documents: NDA / W-9 / Liability / Quality / Miscellaneous slots, add, drop, download, rename, move, remove
+│   ├── SupplierQmCard.tsx            SRM Tool — a supplier's SAP quality notifications: counts, sortable table, cards on a phone; read-only
 │   ├── SupplierLogo.tsx              SRM Tool — resolves and renders a supplier's Logo image column
 │   ├── SupplierLogoEditor.tsx        SRM Tool — Change/Remove links over SupplierLogo (detail page only)
 │   ├── SupplierColdCallFormModal.tsx SRM Tool — add / edit a Cold Call Log entry; Remove (after a confirm) in edit mode
@@ -4502,7 +4512,9 @@ this list.
 
 **Contact Category** (BusinessIT#80, Katie Fleming, 2026-11-24) —
 `ContactCategory`, a single strict choice (Quality / Accounting / Customer
-Service), added by the same `add-supplier-contact-columns.ps1` (which also
+Service, plus Teresa Yurcich-Shannon's nine of 2026-12-01: Sales, Operations,
+Shipping, Project Manager, Quoting, Purchasing, General Manager,
+Administration, General Inbox — re-run the script to add them), added by the same `add-supplier-contact-columns.ps1` (which also
 tops up the choices on an existing column and write/read-back checks a
 throwaway contact). A drop-down beside Status on the contact card and the
 Add contact form, a chip on the collapsed row. Four rules:
@@ -4604,6 +4616,107 @@ their own inner `<div>` (full-width on mobile, `flex flex-col` container)
 and the two buttons into a second inner `<div>` means each row only ever
 sizes against its own content — a new button next to New Supplier should go
 in that second `<div>`, not back onto one shared row with the title block.
+
+#### Teresa's SRM changes (2026-12-01)
+
+Teresa Yurcich-Shannon (Supply Chain) sent seven requests. Built:
+
+- **A supplier is NAMED "Company – BP"** (`supplierDisplayName`,
+  `lib/supplierMapper.ts`) on the list, the page, the keep-open tab and the
+  contact form's picker, and `compareSuppliers` sorts by it, case-blind —
+  so the list is alphabetical by company. **Display only**: SharePoint's
+  `Title` stays "{BP}-{Company}" (the Medius flow and SharePoint's views use
+  it), and EMAILS keep `supplierLabel`, because a subject change splits every
+  open supplier conversation in Outlook.
+- **Two Edit buttons.** The header's (`Edit Supplier`) edits company name,
+  BP number, address and website, and the address now shows under the name.
+  The side panel's (`Edit Details`) edits Primary Supply Focus, Panels Only,
+  Supplier Score and Supplier Identifier, which now SHOW in the side panel
+  (they used to be editable but shown nowhere). Status, Core Competency,
+  Buyer, Point of Contact and Watchers still save on pick.
+- **The Class key** (`SUPPLIER_CLASS_KEY` in `lib/supplierPerformance.ts`,
+  `SupplierClassKey`): A ≥ 85%, B 70–84%, C < 70% on SAP's SUPPLIER_PCT.
+  Read off SAP's own rows on 2026-12-01 (all 331 agree; A 85–100, B 70–84,
+  C 30–63), NOT a document — confirm with Supply Chain, and change the const
+  if SAP's rule changes. Shown only beside a class; the key's chips carry no
+  tooltip (`inKey`) so the real chip's title stays unique.
+- **Supplier documents in a LIBRARY** (Tim chose a library over
+  file-name labels on list-item attachments, which can't move or version a
+  file). See "Supplier Documents" below.
+- **Nine more contact categories** (above).
+
+NOT built, waiting on decisions:
+
+- **Category / Sub-Category** (rename Core Competency, add a multi-select
+  Sub-Category). Teresa is breaking down the choices by Category and
+  Sub-Category. Today's Core Competency choices are SAP material-group names
+  — sub-category-like ("Capacitors") — so whether CoreCompetency becomes
+  Category or Sub-Category, and whether Sub-Category is limited to the
+  chosen Categories, needs her list first. The core-competency fill
+  (`backfill-supplier-core-competency.ps1`) should wait for it.
+- **Tenure.** SAP can't say it: LFA1 ERDAT (and BUT000 CRDAT) start on
+  2017-02-10, the move to S/4 — 1,679 of the 3,050 vendors were created in
+  2017 — and purchase orders begin in 2014. Options: a "Vendor since" column filled once from SAP's first PO
+  (reading "2014 or earlier" at the floor) and editable, or a Fabric table.
+
+#### Supplier Documents — a document library, one folder per supplier
+
+`SupplierDocumentsCard` on the supplier page; rules in
+`lib/supplierDocuments.ts`, reads/writes in `api/supplierDocuments.ts`,
+hooks in `hooks/useSupplierDocuments.ts`. The library is **Supplier
+Documents** on `SITES.pmo` (`VITE_SP_SUPPLIER_DOCUMENTS_LIST_ID`, the
+library's LIST id, **no default** — unset, the card says it isn't set up),
+created by `scripts/create-supplier-documents-library.ps1` (idempotent,
+`-WhatIf`, write/read-back check, makes the top-level W-9 folder, prints the id
+and the permission steps). Tim's defaults,
+2026-12-01:
+
+- **One folder per supplier, "{BP} - {Company}"** (`supplierFolderName`,
+  characters SharePoint refuses replaced), **found by the BP number it
+  starts with** (`findSupplierFolder`, SAP padding ignored), so renaming the
+  company or the folder loses nothing. A supplier WITH a BP number is never
+  matched by name; one without is matched by the folder name it would get.
+- **Inside it, one folder per slot** — `SUPPLIER_DOCUMENT_LABELS`, matched by
+  folder NAME, case-blind. Files put straight into the supplier's folder show
+  under Miscellaneous; other subfolders are listed as links.
+- **Folders are made on the first add**, `conflictBehavior: fail`; a clash
+  re-reads and uses the folder somebody else just made (`ensureFolder`).
+  Uploads go one at a time (the first makes the folder) with `rename`;
+  rename and move refuse a clash; delete goes to the PMO recycle bin.
+- **It is NOT the site's default library**, so `createDriveLibrary` gained
+  `driveBase` (and a generic `move`): the drive is looked up once from the
+  list id and every request is **`/drives/{id}/…`, never
+  `/sites/{id}/drives/…`**. `lib/listAccess.ts` reads the second shape as the
+  SITE's library refused, which would lock Supply Chain Files for somebody
+  this library merely leaves out. Pinned in `listAccess.test.ts` and
+  `supplierDocuments.real.test.ts`.
+- **Its own permissions, set by hand** (Graph can't): everyone in PMO reads
+  the library, Supply Chain edits. A refused read shows "You don't have
+  access to the Supplier Documents library" on the card only. ARC gates
+  nothing itself.
+- **W-9s are in ONE top-level "W-9" folder, locked to Supply Chain and
+  Accounting** (Tim, 2026-12-02) — `W-9/{BP} - {Company}`, not
+  `{BP} - {Company}/W-9`. A folder ARC makes inherits the library's
+  permissions and nobody can lock each one as it appears (Graph can't stop
+  inheritance, and the uploader lacks Manage Permissions), so the lock is set
+  ONCE on the top-level folder and its supplier folders inherit it. Rules
+  (`RESTRICTED_SLOT`, `isRestrictedRoot`, `RestrictedDocuments`):
+  - **ARC NEVER creates the top-level W-9 folder** — one made by ARC would be
+    readable by all of PMO. The script makes it; a missing one refuses a W-9
+    upload or move (`RestrictedFolderUnavailableError`). Verified by making
+    ARC create it and watching `supplierDocuments.real.test.ts` fail.
+  - **SharePoint HIDES a folder you can't open**, so "not set up" and "not
+    allowed in" read the same: the slot is `available: false`, says W-9s are
+    restricted, and offers nothing to add (and isn't a move target).
+  - **A "W-9" folder inside a supplier's own folder is NOT the slot** — it is
+    readable by everyone, so it's listed with the other folders.
+  - **Moving a file out of W-9 asks first**: it becomes readable by all of PMO.
+- **The list-item attachments stay**, as "Other attachments" (the
+  `AttachmentsSection` `title` prop): files from before the library, and
+  comment files (`useCommentFileUpload` still targets them). Moving the old
+  files into the library would be a separate one-time script.
+- Demo: invented NDA, W-9 and ISO files on Arrow Electronics; the demo library
+  has the top-level W-9 folder.
 
 #### Supplier performance comes from SAP — Fabric first, ARC's scores as the fallback
 
@@ -4712,6 +4825,73 @@ opening in a new tab (`websiteHref` / `websiteLabel` in
 `lib/supplierColdCalls.ts`), plain text for a value that isn't an address
 (four live rows read "PERMANENTLY CLOSED"), and Add website — opening
 Details — when blank.
+
+#### SAP quality notifications on the supplier page (BusinessIT#84)
+
+The other half of Alex's request. `SupplierQmCard`, below Issues; rules in
+`lib/supplierQmNotifications.ts`, the read in
+`api/supplierQmNotifications.ts`, `hooks/useSupplierQmNotifications.ts`.
+Tim built the Fabric table on 2026-12-01: **`tbl_arc_vendor_qm_notifications`**
+in `Altronic_Business_IT`, and on the GraphQL API under the **SAME name** — no
+extra `s`, since it already ends in one (proven with a live query;
+`…notificationss` doesn't exist). Read access is the same Fabric group as
+supplier performance. **Reloaded nightly at 12:30 AM** (performance is
+weekly); the card says "refreshed nightly" and the latest `LOADED_AT` day.
+
+What the data held that day: 246 rows, 75 vendors, every row `NOTIF_TYPE`
+HV "HOE_Vendor Complaint" and a scorecard claim, 2020–2026; 153 open
+(Outstanding / In process), 111 overdue. Many from 2022–2025 are still open in
+SAP; ARC shows them as SAP has them. `CODE_GROUP`/`CODING` were blank on every
+row, so they aren't read. Rules:
+
+- **Matched on `VENDOR` = the BP number** (`supplierBpKey` both sides) — no
+  names. A supplier with no BP number says it can't be matched.
+- **Whole table, one read**, paged by `endCursor`, cached 30 minutes; a
+  cursor that never ends throws rather than showing a partial list.
+- **DATE columns arrive with a stray Z** ("2020-01-07T00:00:00Z") and are
+  read as the day they name (`qmDate`, midday UTC), shown with
+  `timeZone: "UTC"`.
+- **`MATERIAL` is undashed** — ten digits are shown ####-####-##; SAP's
+  piece unit `ST` reads "pc".
+- **Order: overdue, open, closed**, newest first in each (`compareQmNotifications`,
+  verified by breaking it). Status is words in a tinted chip, never colour
+  alone. Read-only; a notification is worked in SAP.
+- A refused read says why (`describeQmNotificationsFailure`), never "none".
+- Demo: invented rows, three on Arrow Electronics.
+
+#### MRB entries on the supplier page — matched by NAME (BusinessIT#84)
+
+Alex (Feature Request #58): does the SRM tool pull in MRB data? It does now:
+`SupplierMrbCard` below Issues, rules in `lib/supplierMrb.ts`. Tim's call
+(2026-12-01): **Where Caused = Vendor first**, then every other category
+below "for reference". Read-only; a row opens the entry. The other half of
+the request, SAP QM notifications, is the section above.
+
+**MRB Data has no link to the Suppliers List** — Vendor Name (`field_8`) is
+free text — and no SharePoint column was added. The match, measured live
+2026-12-01 (3,030 entries, 531 suppliers; 1,417 of 1,584 with a vendor
+matched, 109 of the 128 live ones):
+
+- **A leading 5–7 digit number is the BP number.** The legacy rows were
+  imported as "103536 Heartland Castings, Inc."; 1,233 of 1,320 such rows
+  match a supplier. A number that matches DECIDES — the name after it is
+  only tried when the number matches nobody.
+- **Otherwise the name, as a KEY** (`vendorNameKey`): upper case,
+  punctuation and company suffixes dropped, Mfg → Manufacturing, spaces
+  removed. Exact key first; then ONE supplier whose key starts with it (or
+  it with theirs), both at least 4 characters. **Two candidates match
+  nothing** — guessing between suppliers is worse than leaving it off.
+- A misspelling ("McCloone", "Thysennkrupp") still misses; "Altronic LLC"
+  correctly matches nobody. The card says how it matched and lists the
+  spellings it found.
+- **Going forward:** Vendor Name on the New MRB form and the Part card's
+  Edit offer the suppliers' names as suggestions (archived suppliers left
+  out), still free text. An MRB entry links to its matched supplier.
+
+If a supplier column on MRB Data is ever wanted, this is the decision to
+revisit; until then the matcher is the one place the rule lives. Pinned in
+`lib/supplierMrb.test.ts` and `components/SupplierMrbCard.test.tsx` (the
+ambiguity rule and the Vendor-first split verified by breaking them).
 
 #### The Cold Call Log — suppliers we don't do business with yet
 

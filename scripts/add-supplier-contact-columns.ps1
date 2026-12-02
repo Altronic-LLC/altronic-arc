@@ -10,7 +10,10 @@
     any other list.
 
     Contact Category (BusinessIT#80, Katie Fleming, 2026-11-24) is a single
-    choice: Quality / Accounting / Customer Service, strict (no fill-in). If
+    choice: Quality / Accounting / Customer Service, plus Sales, Operations,
+    Shipping, Project Manager, Quoting, Purchasing, General Manager,
+    Administration and General Inbox (Teresa Yurcich-Shannon, 2026-12-01),
+    strict (no fill-in). If
     the column already exists, any of those it is missing are ADDED - nothing
     is removed. More can be added in List settings; ARC reads the live
     choices. After the columns, a throwaway contact is written with a
@@ -75,7 +78,7 @@ $wanted = @(
         choice      = @{
             allowTextEntry = $false
             displayAs      = "dropDownMenu"
-            choices        = @("Quality", "Accounting", "Customer Service")
+            choices        = @("Quality", "Accounting", "Customer Service", "Sales", "Operations", "Shipping", "Project Manager", "Quoting", "Purchasing", "General Manager", "Administration", "General Inbox")
         }
     }
 )

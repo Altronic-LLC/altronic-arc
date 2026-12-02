@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { Archive, ClipboardX, Pencil, TriangleAlert } from "lucide-react";
 import {
   collectMrbPeople,
@@ -14,11 +14,13 @@ import { mrbWatchersAvailable } from "@/api/mrb";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useDirectoryPeople } from "@/hooks/useDirectory";
 import { useCommentFileUpload } from "@/hooks/useAttachments";
+import { useSuppliers } from "@/hooks/useSuppliers";
+import { supplierMatcher, supplierNameSuggestions } from "@/lib/supplierMrb";
 import { mergePeople } from "@/lib/people";
 import { CommentComposer } from "@/components/CommentComposer";
 import { CommentThread } from "@/components/CommentThread";
 import { PersonMultiField } from "@/components/PersonMultiField";
-import type { Comment, MrbEntry, MrbEntryInput, Person } from "@/types/task";
+import type { Comment, MrbEntry, MrbEntryInput, Person, Supplier } from "@/types/task";
 import { MRB_DISPOSITIONS, MRB_WHERE_CAUSED } from "@/types/task";
 import {
   expectedPricePerIssue,
@@ -70,6 +72,12 @@ export function MrbDetailView() {
   const entryId = id ? parseInt(id, 10) : null;
   const { data: entry, isLoading } = useMrbEntry(entryId);
   const { data: entries = [] } = useMrbEntries();
+  // The supplier this entry's vendor name matches, linked beside it
+  // (BusinessIT#84), and the suppliers' names offered as the vendor is typed.
+  // A Suppliers list that can't be read just means no link and no
+  // suggestions — the entry is still the entry.
+  const { data: suppliers = [] } = useSuppliers();
+  const vendorSuggestions = useMemo(() => supplierNameSuggestions(suppliers), [suppliers]);
   const update = useUpdateMrbEntry();
   const currentUser = useCurrentUser();
   const directory = useDirectoryPeople();
@@ -196,7 +204,10 @@ export function MrbDetailView() {
           <Row label={label("sapNumber")} value={entry.sapNumber} />
           <Row label={label("oldPartNumber")} value={entry.oldPartNumber} />
           <Row label={label("description")} value={entry.description} />
-          <Row label={label("vendorName")} value={entry.vendorName} />
+          <Row
+            label={label("vendorName")}
+            node={<VendorValue vendorName={entry.vendorName} suppliers={suppliers} />}
+          />
           <Row label={label("mrbDate")} value={formatSpDate(entry.mrbDate)} />
         </Card>
 
@@ -326,7 +337,7 @@ export function MrbDetailView() {
       {editing && (
         <FieldEditModal
           title={`Edit ${editing}`}
-          fields={editableFields(editing, entry)}
+          fields={editableFields(editing, entry, vendorSuggestions)}
           values={editableValues(editing, entry)}
           busy={update.isPending}
           onClose={() => setEditing(null)}
@@ -345,7 +356,11 @@ export function MrbDetailView() {
  * `"Unclassified (Legacy)"` — not one of its own column's declared choices —
  * shows as blank in the picker and gets silently reassigned on save.
  */
-function editableFields(card: CardId, entry: MrbEntry): EditableFieldSpec[] {
+function editableFields(
+  card: CardId,
+  entry: MrbEntry,
+  vendorSuggestions: string[] = [],
+): EditableFieldSpec[] {
   const spec = (key: string, extra: Partial<EditableFieldSpec> = {}): EditableFieldSpec => {
     const field = MRB_FIELD_BY_KEY[key];
     return {
@@ -367,7 +382,9 @@ function editableFields(card: CardId, entry: MrbEntry): EditableFieldSpec[] {
       spec("sapNumber"),
       spec("oldPartNumber"),
       spec("description"),
-      spec("vendorName"),
+      // Offered, not enforced — the suppliers' own spelling, so the entry
+      // shows on that supplier's page (lib/supplierMrb.ts).
+      spec("vendorName", { kind: "suggest", suggestions: vendorSuggestions }),
       spec("mrbDate"),
     ];
   }
@@ -520,5 +537,37 @@ function Row({
         {node ?? (value ? value : <span className="text-fg-muted">—</span>)}
       </dd>
     </div>
+  );
+}
+
+/**
+ * The vendor as typed, plus a link to the supplier it matches. Nothing is
+ * added when nothing matches — most archive vendors predate the Suppliers
+ * List, and "Altronic LLC" is us.
+ */
+function VendorValue({
+  vendorName,
+  suppliers,
+}: {
+  vendorName: string;
+  suppliers: Supplier[];
+}) {
+  const supplier = useMemo(() => {
+    const id = supplierMatcher(suppliers)(vendorName);
+    return id === null ? null : (suppliers.find((s) => s.id === id) ?? null);
+  }, [suppliers, vendorName]);
+  if (!vendorName.trim()) return <span className="text-fg-muted">—</span>;
+  return (
+    <span className="flex flex-wrap items-baseline gap-x-2">
+      <span>{vendorName}</span>
+      {supplier && (
+        <Link
+          to={`/supply-chain/supplier/${supplier.id}`}
+          className="text-xs font-medium text-accent underline-offset-2 hover:underline"
+        >
+          Supplier: {supplier.companyName || supplier.title}
+        </Link>
+      )}
+    </span>
   );
 }

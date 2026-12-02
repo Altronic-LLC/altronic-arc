@@ -266,7 +266,28 @@ export function supplierLabel(supplier: Supplier): string {
   return supplier.title || supplier.companyName || `Supplier #${supplier.id}`;
 }
 
-/** Alphabetical by title — this is a maintained register, not a work queue. */
+/**
+ * How a supplier is NAMED on screen: "Pulp Packaging – 103124", company name
+ * first so the list reads (and sorts) alphabetically (Teresa Yurcich-Shannon,
+ * 2026-12-01). SharePoint's Title stays "{BP}-{Company}" — the Medius flow
+ * and SharePoint's own views use it — so this is display only. Emails keep
+ * `supplierLabel`, because an email's subject IS its Outlook conversation
+ * and changing it would split every open supplier thread.
+ */
+export function supplierDisplayName(supplier: Supplier): string {
+  const name = supplier.companyName.trim();
+  const bp = supplier.businessPartnerNumber.trim();
+  if (name && bp) return `${name} – ${bp}`;
+  return name || supplier.title || bp || `Supplier #${supplier.id}`;
+}
+
+/**
+ * Alphabetical by company name — this is a maintained register, not a work
+ * queue. Case-insensitive, then the BP number for two of the same name.
+ */
 export function compareSuppliers(a: Supplier, b: Supplier): number {
-  return supplierLabel(a).localeCompare(supplierLabel(b));
+  return (
+    supplierDisplayName(a).localeCompare(supplierDisplayName(b), undefined, { sensitivity: "base" }) ||
+    a.id - b.id
+  );
 }
