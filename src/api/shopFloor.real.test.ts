@@ -31,6 +31,7 @@ import {
   listShopFloorConfirmations,
   listWorkCenterCapacity,
   listWorkdayCalendar,
+  listBuildRequestOps,
 } from "./shopFloor";
 
 beforeEach(() => {
@@ -313,5 +314,35 @@ describe("describeShopFloorFailure", () => {
       describeShopFloorFailure(new FabricRequestError("x", "http", { status: 403 })),
     ).toMatch(/ask an admin for access/);
     expect(describeShopFloorFailure(new Error("network"))).toBe("Couldn't reach SAP just now.");
+  });
+});
+
+describe("order priority and build requests (12-02)", () => {
+  it("every schedule read asks for the order priority code and its three flags", async () => {
+    fabricQuery.mockResolvedValue({ schedules: { items: [{ ...row("a"), ORDER_PRIORITY: "M", IS_PRIORITY_M: 1 }], hasNextPage: false } });
+    const [op] = await listShopFloorSchedule();
+    const query: string = fabricQuery.mock.calls[0][0];
+    for (const f of ["ORDER_PRIORITY", "IS_HOT", "IS_PRIORITY_M", "IS_BUILD_REQUEST"]) expect(query).toContain(f);
+    expect([op.orderPriority, op.priorityM]).toEqual(["M", true]);
+    fabricQuery.mockClear();
+    await listShopFloorWorkCenterOps("90100001");
+    expect(fabricQuery.mock.calls[0][0]).toContain("IS_HOT");
+  });
+
+  it("reads `build_request_ops` whole — the name proven live on 2026-12-02", async () => {
+    fabricQuery.mockResolvedValue({
+      build_request_ops: {
+        items: [{ ORDER_OP_KEY: "k1", ORDER_NO: "1009", ORDER_STATE: "released", OPERATION: "0010", OP_STATE: "done", DONE_SOURCE: "status" }],
+        hasNextPage: false,
+      },
+    });
+    const [op] = await listBuildRequestOps();
+    const query: string = fabricQuery.mock.calls[0][0];
+    expect(query).toMatch(/build_request_ops\(first: 5000/);
+    for (const f of ["ORDER_STATE", "OP_STATE", "DONE_SOURCE", "IS_ORDER_STALE", "LAST_CONFIRMED_AT", "IS_NON_WORK"]) {
+      expect(query).toContain(f);
+    }
+    // States are compared upper case, whatever Fabric sends.
+    expect([op.orderState, op.opState, op.doneSource]).toEqual(["RELEASED", "DONE", "STATUS"]);
   });
 });

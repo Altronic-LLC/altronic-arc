@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { MapPinned, Settings, Warehouse } from "lucide-react";
+import { ClipboardList, MapPinned, Settings, Warehouse } from "lucide-react";
 import { describeShopFloorFailure } from "@/api/shopFloor";
 import {
   useShopFloorBoardStatus,
@@ -16,7 +16,7 @@ import { useIsPhone } from "@/hooks/useIsPhone";
 import { LoadingTasks } from "@/components/LoadingTasks";
 import { SingleSelect } from "@/components/SearchableSelect";
 import { SortableHeader } from "@/components/SortableTableHeader";
-import { SapLoadStamp, ShopFloorCountTiles, ShopFloorPilotGate, TimingChip } from "@/components/shopFloorAtoms";
+import { HotChip, SapLoadStamp, ShopFloorCountTiles, ShopFloorPilotGate, TimingChip } from "@/components/shopFloorAtoms";
 import { formatPlantWhen } from "@/lib/plantTime";
 import {
   addCounts,
@@ -81,6 +81,7 @@ const COLUMNS = (now: Date, areas: ShopFloorArea[]): SortColumn<WorkCenterSummar
   count<WorkCenterSummary>("sapStarted", "Started in SAP"),
   count<WorkCenterSummary>("missingParts", "Missing parts"),
   count<WorkCenterSummary>("waiting", "Waiting"),
+  count<WorkCenterSummary>("hot", "Hot"),
   {
     // One cell: the job and when it was due. Sorts by that start, so the work
     // centers furthest behind come first on a descending sort.
@@ -122,6 +123,7 @@ const attentionRank = (j: AttentionJob) =>
 const ATTENTION_COLUMNS: SortColumn<AttentionJob>[] = [
   { key: "workCenter", label: "Work center", value: (j) => `${j.op.workCenter} · ${j.op.workCenterName}` },
   { key: "job", label: "Order · Op", value: (j) => `${j.op.orderNo} · ${j.op.operation}`, noFilter: true },
+  { key: "hot", label: "Hot", value: (j) => (j.op.hot ? "Hot" : "") },
   { key: "material", label: "Material", value: (j) => j.op.material, noFilter: true },
   {
     key: "due",
@@ -139,6 +141,30 @@ const ATTENTION_COLUMNS: SortColumn<AttentionJob>[] = [
     sortValue: attentionRank,
   },
 ];
+
+/**
+ * The work center table fits its box with no sideways scroll (Tim,
+ * 2026-12-02 — the MRB register's pattern): Name takes the width the others
+ * leave and truncates; the counts are tight; and the ones least needed at a
+ * glance drop out on narrower screens (they're on the tiles above and on each
+ * work center's page). Next up is shown at every width. Header and cell share
+ * the class, so a hidden column hides whole.
+ */
+const COLUMN_CLASS: Record<string, string> = {
+  code: "px-3",
+  name: "w-full max-w-0 px-3",
+  area: "hidden max-w-[9rem] px-2 xl:table-cell",
+  running: "px-2",
+  queued: "px-2",
+  late: "px-2",
+  atRisk: "hidden px-2 lg:table-cell",
+  behind: "hidden px-2 2xl:table-cell",
+  sapStarted: "hidden px-2 xl:table-cell",
+  missingParts: "hidden px-2 lg:table-cell",
+  waiting: "hidden px-2 2xl:table-cell",
+  hot: "px-2",
+  nextUp: "px-3",
+};
 
 /** The attention list shows this many until asked for the rest. */
 const INITIAL_ATTENTION_ROWS = 150;
@@ -170,6 +196,14 @@ function ShopFloorOverview() {
 
   const { areas, supervised } = access;
   const areaParam = searchParams.get("area");
+  // Hot jobs only (12-02): the work centers with hot work, and only hot jobs in the late list.
+  const hotOnly = searchParams.get("hot") === "1";
+  const setHotOnly = (on: boolean) => {
+    const params = new URLSearchParams(searchParams);
+    if (on) params.set("hot", "1");
+    else params.delete("hot");
+    setSearchParams(params, { replace: true });
+  };
   const selection = useMemo(() => parseAreaSelection(areaParam, areas, supervised), [areaParam, areas, supervised]);
   const selectionKey = areaSelectionParam(selection);
   const setSelection = (next: AreaSelection) => {
@@ -200,7 +234,10 @@ function ShopFloorOverview() {
   );
   const scoped = useMemo(() => (scope ? summaries.filter((s) => scope.has(s.code)) : summaries), [summaries, scope]);
   const withWork = useMemo(() => scoped.filter(hasOpenWork), [scoped]);
-  const shown = showAll ? scoped : withWork;
+  const shown = useMemo(
+    () => (hotOnly ? scoped.filter((s) => s.hot > 0) : showAll ? scoped : withWork),
+    [hotOnly, scoped, showAll, withWork],
+  );
   // The plant (or area) total, from the work centers once — never the sum of
   // areas, which can overlap.
   const totals = useMemo(() => addCounts(scoped), [scoped]);
@@ -217,8 +254,11 @@ function ShopFloorOverview() {
   // Late and behind across the selection — not on "All", where it would be
   // every late job at the plant (each work center's page has its own).
   const attention = useMemo(
-    () => (selection.kind === "all" ? [] : jobsNeedingAttention(ops, scope, now, claimed, risk.ctx)),
-    [selection, ops, scope, now, claimed, risk.ctx],
+    () =>
+      selection.kind === "all"
+        ? []
+        : jobsNeedingAttention(ops, scope, now, claimed, risk.ctx).filter((j) => !hotOnly || j.op.hot),
+    [selection, ops, scope, now, claimed, risk.ctx, hotOnly],
   );
 
   const columns = useMemo(() => COLUMNS(now, areas), [now, areas]);
@@ -267,6 +307,14 @@ function ShopFloorOverview() {
             failure={status.isError ? describeShopFloorFailure(status.error) : null}
             now={now}
           />
+          {access.canSeeBuildRequests && (
+            <Link
+              to="/operations/shop-floor/build-requests"
+              className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs font-medium text-fg hover:bg-surface-2"
+            >
+              <ClipboardList className="h-3.5 w-3.5" /> Build requests
+            </Link>
+          )}
           {access.canRelease && (
             <Link
               to="/operations/shop-floor/settings"
@@ -341,12 +389,20 @@ function ShopFloorOverview() {
             <AreasTable rows={areaRows} onPick={(a) => setSelection({ kind: "area", id: a.id })} />
           )}
 
-          {hidden > 0 && (
-            <label className="flex items-center gap-2 text-sm text-fg-muted">
-              <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
-              Show {hidden.toLocaleString()} work center{hidden === 1 ? "" : "s"} with nothing open
-            </label>
-          )}
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            {(totals.hot > 0 || hotOnly) && (
+              <label className="flex items-center gap-2 text-sm text-fg-muted">
+                <input type="checkbox" checked={hotOnly} onChange={(e) => setHotOnly(e.target.checked)} />
+                Hot jobs only ({totals.hot.toLocaleString()})
+              </label>
+            )}
+            {hidden > 0 && !hotOnly && (
+              <label className="flex items-center gap-2 text-sm text-fg-muted">
+                <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
+                Show {hidden.toLocaleString()} work center{hidden === 1 ? "" : "s"} with nothing open
+              </label>
+            )}
+          </div>
 
           {table.rows.length === 0 ? (
             <div className="rounded-lg border border-dashed border-border py-12 text-center text-fg-muted">
@@ -354,7 +410,9 @@ function ShopFloorOverview() {
                 ? "SAP lists no work centers."
                 : scoped.length === 0
                   ? `${label} has no work centers SAP lists.`
-                  : "No work centers match."}
+                  : hotOnly
+                    ? "No hot jobs here."
+                    : "No work centers match."}
             </div>
           ) : isPhone ? (
             <div className="flex flex-col gap-2">
@@ -380,6 +438,12 @@ function ShopFloorOverview() {
                     <dd className="tabular-nums text-fg">{w.missingParts}</dd>
                     <dt className="text-fg-muted">Waiting</dt>
                     <dd className="tabular-nums text-fg">{w.waiting}</dd>
+                    {w.hot > 0 && (
+                      <>
+                        <dt className="text-fg-muted">Hot</dt>
+                        <dd className="tabular-nums text-fg">{w.hot}</dd>
+                      </>
+                    )}
                     {w.nextUp && (
                       <>
                         <dt className="text-fg-muted">Next up</dt>
@@ -399,11 +463,16 @@ function ShopFloorOverview() {
             </div>
           ) : (
             <div className="scroll-elegant overflow-x-auto rounded-lg border border-border">
-              <table className="w-full min-w-[1080px] border-collapse text-sm">
+              <table className="w-full border-collapse text-sm">
                 <thead>
                   <tr className="border-b border-border bg-surface-2 text-left">
                     {columns.map((c) => (
-                      <SortableHeader key={c.key} label={c.label} {...table.headerProps(c.key)} />
+                      <SortableHeader
+                        key={c.key}
+                        label={c.label}
+                        className={COLUMN_CLASS[c.key]}
+                        {...table.headerProps(c.key)}
+                      />
                     ))}
                   </tr>
                 </thead>
@@ -417,7 +486,7 @@ function ShopFloorOverview() {
                         !hasOpenWork(w) && "text-fg-muted",
                       )}
                     >
-                      <td className="whitespace-nowrap px-3 py-2 font-mono text-[12px]">
+                      <td className={cn("whitespace-nowrap py-2 font-mono text-[12px]", COLUMN_CLASS.code)}>
                         <Link
                           to={`/operations/shop-floor/${encodeURIComponent(w.code)}`}
                           onClick={(e) => e.stopPropagation()}
@@ -426,25 +495,40 @@ function ShopFloorOverview() {
                           {w.code}
                         </Link>
                       </td>
-                      <td className="whitespace-nowrap px-3 py-2">{w.name}</td>
+                      <td className={cn("py-2", COLUMN_CLASS.name)}>
+                        <span className="block truncate" title={w.name}>
+                          {w.name}
+                        </span>
+                      </td>
                       {areas.length > 0 && (
-                        <td className="px-3 py-2 text-[12px] text-fg-muted">
-                          {areaNamesFor(w.code, areas).join(", ") || "—"}
+                        <td className={cn("py-2 text-[12px] text-fg-muted", COLUMN_CLASS.area)}>
+                          <span className="block truncate" title={areaNamesFor(w.code, areas).join(", ")}>
+                            {areaNamesFor(w.code, areas).join(", ") || "—"}
+                          </span>
                         </td>
                       )}
-                      <Num n={w.running} />
-                      <Num n={w.queued} />
-                      <Num n={w.late} />
-                      <Num n={w.atRisk} />
-                      <Num n={w.behind} />
+                      <Num n={w.running} className={COLUMN_CLASS.running} />
+                      <Num n={w.queued} className={COLUMN_CLASS.queued} />
+                      <Num n={w.late} className={COLUMN_CLASS.late} />
+                      <Num n={w.atRisk} className={COLUMN_CLASS.atRisk} />
+                      <Num n={w.behind} className={COLUMN_CLASS.behind} />
                       {/* Started in SAP, and how many of them are idle (no confirmation in 3 working days). */}
-                      <td className={cn("whitespace-nowrap px-3 py-2 text-right tabular-nums", w.sapStarted === 0 && "text-fg-muted")}>
+                      <td
+                        className={cn(
+                          "whitespace-nowrap py-2 text-right tabular-nums",
+                          COLUMN_CLASS.sapStarted,
+                          w.sapStarted === 0 && "text-fg-muted",
+                        )}
+                      >
                         {w.sapStarted === 0 ? "—" : w.sapStarted.toLocaleString()}
-                        {w.sapIdle > 0 && <span className="text-[12px] text-fg-muted"> · {w.sapIdle.toLocaleString()} idle</span>}
+                        {w.sapIdle > 0 && (
+                          <span className="block text-[11px] text-fg-muted">{w.sapIdle.toLocaleString()} idle</span>
+                        )}
                       </td>
-                      <Num n={w.missingParts} />
-                      <Num n={w.waiting} />
-                      <td className="whitespace-nowrap px-3 py-2">
+                      <Num n={w.missingParts} className={COLUMN_CLASS.missingParts} />
+                      <Num n={w.waiting} className={COLUMN_CLASS.waiting} />
+                      <Num n={w.hot} className={COLUMN_CLASS.hot} />
+                      <td className={cn("whitespace-nowrap py-2", COLUMN_CLASS.nextUp)}>
                         {w.nextUp ? (
                           <span className="flex flex-col gap-0.5">
                             <span className="font-medium">
@@ -453,9 +537,10 @@ function ShopFloorOverview() {
                             <span className="text-[12px] text-fg-muted">
                               {w.nextUp.schedStart ? formatPlantWhen(w.nextUp.schedStart, now) : "No start date"}
                             </span>
-                            {w.nextUpTiming && (
-                              <span>
-                                <TimingChip timing={w.nextUpTiming} />
+                            {(w.nextUp.hot || w.nextUpTiming) && (
+                              <span className="inline-flex items-center gap-1.5">
+                                {w.nextUp.hot && <HotChip />}
+                                {w.nextUpTiming && <TimingChip timing={w.nextUpTiming} />}
                               </span>
                             )}
                           </span>
@@ -574,7 +659,10 @@ function AttentionList({ jobs, label }: { jobs: AttentionJob[]; label: string })
             >
               <span className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sm font-semibold text-fg">{orderOpLabel(j.op)}</span>
-                <TimingChip timing={j.timing} />
+                <span className="inline-flex items-center gap-1.5">
+                  {j.op.hot && <HotChip />}
+                  <TimingChip timing={j.timing} />
+                </span>
               </span>
               <span className="text-xs text-fg-muted">
                 {j.op.workCenter} · {j.op.workCenterName}
@@ -608,6 +696,7 @@ function AttentionList({ jobs, label }: { jobs: AttentionJob[]; label: string })
                   <td className="whitespace-nowrap px-3 py-2">
                     {j.op.orderNo} · {j.op.operation}
                   </td>
+                  <td className="whitespace-nowrap px-3 py-2">{j.op.hot ? <HotChip /> : null}</td>
                   <td className="px-3 py-2 text-[12px]">{j.op.material || "—"}</td>
                   <td className="whitespace-nowrap px-3 py-2 text-[12px]">{j.op.orderDueDate ?? "—"}</td>
                   <td className="whitespace-nowrap px-3 py-2">
@@ -632,9 +721,9 @@ function AttentionList({ jobs, label }: { jobs: AttentionJob[]; label: string })
   );
 }
 
-function Num({ n, muted }: { n: number; muted?: boolean }) {
+function Num({ n, muted, className }: { n: number; muted?: boolean; className?: string }) {
   return (
-    <td className={cn("px-3 py-2 text-right tabular-nums", (n === 0 || muted) && "text-fg-muted")}>
+    <td className={cn("px-3 py-2 text-right tabular-nums", className, (n === 0 || muted) && "text-fg-muted")}>
       {n === 0 ? "—" : n.toLocaleString()}
     </td>
   );

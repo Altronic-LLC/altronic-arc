@@ -65,6 +65,19 @@ export interface ShopFloorScheduleRow {
   WAITING_ON_OP?: string | null;
   IS_WAITING_ON_PREV_OP?: number | null;
   SAP_QUEUE_SEQ?: number | null;
+  /**
+   * SAP's order header priority (AFKO.APRIO), raw — order level, every op on
+   * the order carries it (contract §3, 12-02). `1` hot, `M` missing parts
+   * (planners' flag), `B` build request; `0` and `3` are in use with no known
+   * meaning yet, so they're shown raw and nothing else.
+   */
+  ORDER_PRIORITY?: string | null;
+  /** Code 1: "move to the top of the schedule". Already first in SAP_QUEUE_SEQ. */
+  IS_HOT?: number | null;
+  /** Code M: hidden on kiosks, shown to supervisors. Not the same as IS_MISSING_PARTS. */
+  IS_PRIORITY_M?: number | null;
+  /** Code B: a build request (the Manufacturing Engineer's page reads build_request_ops). */
+  IS_BUILD_REQUEST?: number | null;
 }
 
 /**
@@ -92,6 +105,11 @@ export const SHOP_FLOOR_OVERVIEW_FIELDS = [
   "IS_WAITING_ON_PREV_OP",
   "WAITING_ON_OP",
   "SAP_QUEUE_SEQ",
+  // Order priority (12-02) — the kiosk's M filter and the hot counts need it everywhere.
+  "ORDER_PRIORITY",
+  "IS_HOT",
+  "IS_PRIORITY_M",
+  "IS_BUILD_REQUEST",
 ] as const;
 
 /** Everything a work center's own page shows, read for that work center only. */
@@ -157,6 +175,14 @@ export interface ShopFloorOp {
   waitingOnOp: string | null;
   waitingOnPrevOp: boolean;
   queueSeq: number | null;
+  /** SAP's raw order priority code, or null when blank. */
+  orderPriority: string | null;
+  /** Code 1 — sorted first in SAP's queue; a HOT badge everywhere. */
+  hot: boolean;
+  /** Code M — planners' missing-parts flag: hidden on kiosks (kioskOps). */
+  priorityM: boolean;
+  /** Code B — a build request. */
+  buildRequest: boolean;
 }
 
 const flag = (v: number | null | undefined) => v === 1;
@@ -197,6 +223,10 @@ export function toShopFloorOp(row: ShopFloorScheduleRow, id: number): ShopFloorO
     waitingOnOp: text(row.WAITING_ON_OP) || null,
     waitingOnPrevOp: flag(row.IS_WAITING_ON_PREV_OP),
     queueSeq: num(row.SAP_QUEUE_SEQ),
+    orderPriority: text(row.ORDER_PRIORITY) || null,
+    hot: flag(row.IS_HOT),
+    priorityM: flag(row.IS_PRIORITY_M),
+    buildRequest: flag(row.IS_BUILD_REQUEST),
   };
 }
 
@@ -489,14 +519,57 @@ export function withoutRecentlyFinished(
 }
 
 // ---------------------------------------------------------------------------
+// Order priority (contract §4, 12-02)
+// ---------------------------------------------------------------------------
+
+/**
+ * Off the KIOSK (contract §4 rule 4): an M order — planners' "missing parts"
+ * — unless somebody is on it, at a board or in SAP, so work in progress never
+ * vanishes from the board. Supervisor screens show every M op.
+ */
+export function hiddenOnKiosk(op: ShopFloorOp, claimed?: ReadonlySet<string>): boolean {
+  return op.priorityM && !op.partiallyConfirmed && !claimed?.has(op.key);
+}
+
+/**
+ * The kiosk's ops: M orders removed BEFORE anything is counted or picked, so
+ * Next up, the tiles and "N more below" all agree. M ops keep their
+ * SAP_QUEUE_SEQ, so the lowest number left may not be 1.
+ */
+export function kioskOps(ops: ShopFloorOp[], claimed?: ReadonlySet<string>): ShopFloorOp[] {
+  return ops.filter((o) => !hiddenOnKiosk(o, claimed));
+}
+
+export const HOT_LABEL = "HOT";
+export const PRIORITY_M_LABEL = "M · parts";
+export const BUILD_REQUEST_LABEL = "Build request";
+
+/**
+ * The priority as a supervisor reads it: "1 · Hot", "M · parts (hidden on
+ * kiosks)", "B · Build request", or the raw code for the ones nobody has
+ * explained yet (0, 3). Empty when the order has none.
+ */
+export function orderPriorityText(op: Pick<ShopFloorOp, "orderPriority" | "hot" | "priorityM" | "buildRequest">): string {
+  if (op.hot) return `${op.orderPriority ?? "1"} · Hot`;
+  if (op.priorityM) return `${op.orderPriority ?? "M"} · parts (hidden on kiosks)`;
+  if (op.buildRequest) return `${op.orderPriority ?? "B"} · Build request`;
+  return op.orderPriority ?? "";
+}
+
+// ---------------------------------------------------------------------------
 // Next up and the queue
 // ---------------------------------------------------------------------------
 
-/** The lowest SAP_QUEUE_SEQ with no open claim (contract §4). */
+/**
+ * The lowest SAP_QUEUE_SEQ with no open claim (contract §4), never an M order:
+ * planners flagged it as waiting on parts, so it can't be the job to start —
+ * on the kiosk (where it's hidden) or on a supervisor's screen. M ops keep
+ * their queue numbers, so Next up may not be number 1.
+ */
 export function nextUp(ops: ShopFloorOp[], claimed?: ReadonlySet<string>): ShopFloorOp | null {
   let best: ShopFloorOp | null = null;
   for (const op of ops) {
-    if (!isBoardOp(op) || op.stale) continue;
+    if (!isBoardOp(op) || op.stale || op.priorityM) continue;
     if (shopFloorStatus(op, claimed) !== "queued") continue;
     if (!best || (op.queueSeq as number) < (best.queueSeq as number)) best = op;
   }
@@ -557,6 +630,12 @@ export interface ShopFloorCounts {
   other: number;
   /** Scheduled to start over 90 days ago and never closed — kept out of every other count. */
   old: number;
+  /** Open (not old) ops on HOT orders, whatever their status. */
+  hot: number;
+  /** Of those, stuck: missing parts or waiting on an earlier step. */
+  hotStuck: number;
+  /** Open ops on M orders — on supervisor screens; hidden on the kiosks. */
+  priorityM: number;
 }
 
 export interface WorkCenterSummary extends ShopFloorCounts {
@@ -583,6 +662,9 @@ export function emptyCounts(): ShopFloorCounts {
     waiting: 0,
     other: 0,
     old: 0,
+    hot: 0,
+    hotStuck: 0,
+    priorityM: 0,
   };
 }
 
@@ -600,6 +682,11 @@ export function countOps(
       continue;
     }
     const status = shopFloorStatus(op, claimed);
+    if (op.hot) {
+      c.hot++;
+      if (status === "missing-parts" || status === "waiting") c.hotStuck++;
+    }
+    if (op.priorityM) c.priorityM++;
     if (status === "running") c.running++;
     else if (status === "missing-parts") c.missingParts++;
     else if (status === "waiting") c.waiting++;

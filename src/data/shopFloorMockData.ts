@@ -6,6 +6,7 @@ import type {
 } from "@/lib/shopFloor";
 import type { SapCapacityRow } from "@/lib/shopFloorShifts";
 import type { ShopFloorConfirmationRow } from "@/lib/shopFloorPerformance";
+import type { BuildRequestOpRow } from "@/lib/shopFloorBuildRequests";
 
 // =============================================================================
 // Shop Floor Management — demo data. ALL INVENTED: work centers, orders,
@@ -79,6 +80,8 @@ interface Seed {
   /** Started in SAP: hours since its last confirmation (none = no confirmation on record). */
   confirmedAgo?: number;
   repair?: boolean;
+  /** SAP's order priority code: "1" hot, "M" missing parts (planners), "B" build request, or "3" / "0". */
+  prio?: string;
 }
 
 const SEEDS: Seed[] = [
@@ -101,14 +104,17 @@ const SEEDS: Seed[] = [
   { wc: "90100002", order: "1009100202", op: "0030", text: "WAVE SOLDER", material: "9100-0202-00", desc: "PCB ASSY, HARNESS INTERFACE", qty: 45, startIn: 2, seq: 1 },
   { wc: "90100002", order: "1009100203", op: "0030", text: "WAVE SOLDER", material: "9100-0203-00", desc: "PCB ASSY, PICKUP CONDITIONER", qty: 30, startIn: 30, seq: 2 },
 
-  // FINAL ASSEMBLY — nothing running, next up late by a day, missing parts.
-  { wc: "90200001", order: "1009100301", op: "0050", text: "FINAL ASSEMBLY", material: "9100-0301-00", desc: "IGNITION SYSTEM, 16 CYL", qty: 12, startIn: -1.2 * 24, seq: 1, minPerPc: 45 },
-  { wc: "90200001", order: "1009100302", op: "0050", text: "FINAL ASSEMBLY", material: "9100-0302-00", desc: "CONTROLLER, PANEL MOUNT", qty: 4, startIn: 20, seq: 2 },
+  // FINAL ASSEMBLY — nothing running, a HOT next up late by a day, an M order
+  // (planners' missing parts: hidden on the kiosk) holding queue number 2,
+  // missing parts.
+  { wc: "90200001", order: "1009100301", op: "0050", text: "FINAL ASSEMBLY", material: "9100-0301-00", desc: "IGNITION SYSTEM, 16 CYL", qty: 12, startIn: -1.2 * 24, seq: 1, minPerPc: 45, prio: "1" },
+  { wc: "90200001", order: "1009100305", op: "0050", text: "FINAL ASSEMBLY", material: "9100-0305-00", desc: "IGNITION SYSTEM, 12 CYL", qty: 6, startIn: 10, seq: 2, prio: "M" },
+  { wc: "90200001", order: "1009100302", op: "0050", text: "FINAL ASSEMBLY", material: "9100-0302-00", desc: "CONTROLLER, PANEL MOUNT", qty: 4, startIn: 20, seq: 3, prio: "3" },
   { wc: "90200001", order: "1009100303", op: "0050", text: "FINAL ASSEMBLY", material: "9100-0303-00", desc: "IGNITION SYSTEM, 8 CYL", qty: 8, startIn: -3, missing: true },
   { wc: "90200001", order: "1009100304", op: "0050", text: "FINAL ASSEMBLY", material: "9100-0304-00", desc: "SENSOR KIT", qty: 40, startIn: 50, missing: true },
 
-  // TEST & INSPECTION — a waiting op only, plus an unscheduled one.
-  { wc: "90300001", order: "1009100301", op: "0060", text: "TEST & INSPECT", material: "9100-0301-00", desc: "IGNITION SYSTEM, 16 CYL", qty: 12, startIn: 6, waitingOn: "0050", minPerPc: 20 },
+  // TEST & INSPECTION — a waiting op only (the hot order's next step), plus an unscheduled one.
+  { wc: "90300001", order: "1009100301", op: "0060", text: "TEST & INSPECT", material: "9100-0301-00", desc: "IGNITION SYSTEM, 16 CYL", qty: 12, startIn: 6, waitingOn: "0050", minPerPc: 20, prio: "1" },
   { wc: "90300001", order: "1009100401", op: "0010", text: "TEST & INSPECT", material: "9100-0401-00", desc: "SPARE PARTS KIT", qty: 5, startIn: Number.NaN, noStd: true, repair: true },
 
   // HAND ASSEMBLY — more running than the kiosk has room for (live, one
@@ -119,6 +125,12 @@ const SEEDS: Seed[] = [
   { wc: "90500001", order: "1009100504", op: "0010", text: "HAND ASSEMBLY", material: "9100-0504-00", desc: "PICKUP LEAD KIT", qty: 50, startIn: -3, partial: true, confirmedAgo: 4 },
   { wc: "90500001", order: "1009100505", op: "0010", text: "HAND ASSEMBLY", material: "9100-0505-00", desc: "PRIMARY HARNESS", qty: 15, startIn: -2, partial: true },
   { wc: "90500001", order: "1009100506", op: "0010", text: "HAND ASSEMBLY", material: "9100-0506-00", desc: "SECONDARY LEADS", qty: 30, startIn: 4, seq: 1 },
+
+  // A BUILD REQUEST (priority B, the Manufacturing Engineer's): op 0010 is done
+  // (so not in the schedule), 0020 queued at WAVE SOLDER, 0030 waits on it at
+  // TEST & INSPECTION. Its whole routing is in buildMockBuildRequestOps.
+  { wc: "90100002", order: "1009100601", op: "0020", text: "WAVE SOLDER", material: "9100-0601-00", desc: "PROTOTYPE, IGNITION CONTROLLER", qty: 5, startIn: 40, seq: 3, prio: "B", minPerPc: 6 },
+  { wc: "90300001", order: "1009100601", op: "0030", text: "TEST & INSPECT", material: "9100-0601-00", desc: "PROTOTYPE, IGNITION CONTROLLER", qty: 5, startIn: 44, waitingOn: "0020", prio: "B", minPerPc: 15 },
 
   // COIL WINDING — nothing open (shows only with "Show all work centers").
 ];
@@ -172,6 +184,10 @@ export function buildMockShopFloorSchedule(now: Date = new Date()): ShopFloorSch
       WAITING_ON_OP: s.waitingOn ?? null,
       IS_WAITING_ON_PREV_OP: s.waitingOn ? 1 : 0,
       SAP_QUEUE_SEQ: s.seq ?? null,
+      ORDER_PRIORITY: s.prio ?? null,
+      IS_HOT: s.prio === "1" ? 1 : 0,
+      IS_PRIORITY_M: s.prio === "M" ? 1 : 0,
+      IS_BUILD_REQUEST: s.prio === "B" ? 1 : 0,
     };
   });
 }
@@ -264,3 +280,122 @@ export const MOCK_SHOP_FLOOR_EMPLOYEES: { EMPLOYEE_NUMBER: string; EMPLOYEE_NAME
   { EMPLOYEE_NUMBER: "900102", EMPLOYEE_NAME: "M. Lopez" },
   { EMPLOYEE_NUMBER: "000103", EMPLOYEE_NAME: "R. Patel" },
 ];
+
+/**
+ * The demo's build requests (`build_request_ops`) — INVENTED. One of each
+ * kind the engineer will meet: released with work in progress (its open ops
+ * are on the demo schedule above), not released, release blocked on missing
+ * parts, completed, and an old one SAP still lists as in progress.
+ */
+export function buildMockBuildRequestOps(now: Date = new Date()): BuildRequestOpRow[] {
+  const day = (offsetDays: number) => `${asPlantLocal(new Date(now.getTime() + offsetDays * DAY)).slice(0, 10)}T00:00:00Z`;
+  const at = (offsetHours: number) => asPlantLocal(new Date(now.getTime() + offsetHours * HOUR));
+  const wcName = (wc: string) => MOCK_SHOP_FLOOR_WORK_CENTERS.find((w) => w.WORK_CENTER === wc)?.WORK_CENTER_NAME ?? wc;
+  type OpSeed = [op: string, text: string, wc: string, state: string, extra?: Partial<BuildRequestOpRow>];
+  const order = (
+    orderNo: string,
+    state: string,
+    material: string,
+    desc: string,
+    qty: number,
+    o: Partial<BuildRequestOpRow>,
+    ops: OpSeed[],
+  ): BuildRequestOpRow[] =>
+    ops.map(([op, text, wc, opState, extra]) => ({
+      ORDER_OP_KEY: `00${orderNo}-0000${op}`,
+      ORDER_NO: orderNo,
+      ORDER_STATE: state,
+      ORDER_PRIORITY: "B",
+      MATERIAL_DISPLAY: material,
+      MATERIAL_DESC: desc,
+      UOM: "ST",
+      ORDER_QTY: qty,
+      ORDER_CREATED_BY: "ENGDEMO",
+      PROD_SUPERVISOR: "ENG",
+      MRP_CONTROLLER: "EN",
+      IS_MISSING_PARTS: 0,
+      IS_ORDER_STALE: 0,
+      OPERATION: op,
+      OPERATION_TEXT: text,
+      WORK_CENTER: wc,
+      WORK_CENTER_NAME: wcName(wc),
+      CONTROL_KEY: text === "MATERIAL CONSUMPTION" ? "ZP01" : "ZP02",
+      OP_QTY: qty,
+      OP_YIELD_CONFIRMED: opState === "DONE" ? qty : 0,
+      OP_SCRAP_CONFIRMED: 0,
+      OP_QTY_REMAINING: opState === "DONE" ? 0 : qty,
+      OP_STATE: opState,
+      DONE_SOURCE: opState === "DONE" ? "CONFIRMATION" : null,
+      CONF_COUNT: opState === "DONE" ? 1 : 0,
+      LAST_CONFIRMED_AT: null,
+      IS_NON_WORK: text === "MATERIAL CONSUMPTION" ? 1 : 0,
+      ...o,
+      ...extra,
+    }));
+  return [
+    ...order(
+      "1009100601",
+      "RELEASED",
+      "9100-0601-00",
+      "PROTOTYPE, IGNITION CONTROLLER",
+      5,
+      { ORDER_CREATED_DATE: day(-20), ORDER_RELEASED_DATE: day(-12), ORDER_DUE_DATE: day(6) },
+      [
+        ["0010", "PLACE COMPONENTS", "90100001", "DONE", { LAST_CONFIRMED_AT: at(-30), SCHED_START: at(-50) }],
+        // Backflushed by a later milestone: SAP status only, no quantities.
+        ["0015", "AOI INSPECT", "90300001", "DONE", { DONE_SOURCE: "STATUS", OP_YIELD_CONFIRMED: 0, CONF_COUNT: 0 }],
+        ["0020", "WAVE SOLDER", "90100002", "OPEN", { SCHED_START: at(40) }],
+        ["0030", "TEST & INSPECT", "90300001", "OPEN", { SCHED_START: at(44) }],
+        ["0090", "MATERIAL CONSUMPTION", "90100001", "OPEN"],
+      ],
+    ),
+    ...order(
+      "1009100602",
+      "CREATED",
+      "9100-0602-00",
+      "PROTOTYPE, SENSOR HOUSING",
+      2,
+      { ORDER_CREATED_DATE: day(-3), ORDER_DUE_DATE: day(20) },
+      [
+        ["0010", "HAND ASSEMBLY", "90500001", "NOT_RELEASED"],
+        ["0020", "TEST & INSPECT", "90300001", "NOT_RELEASED"],
+      ],
+    ),
+    ...order(
+      "1009100603",
+      "RELEASE_REJECTED",
+      "9100-0603-00",
+      "PILOT BUILD, COIL ASSEMBLY",
+      10,
+      { ORDER_CREATED_DATE: day(-15), ORDER_DUE_DATE: day(2), IS_MISSING_PARTS: 1 },
+      [
+        // Steps are released one at a time, so a blocked order can have one done.
+        ["0010", "COIL WINDING", "90400001", "DONE", { LAST_CONFIRMED_AT: at(-80) }],
+        ["0020", "FINAL ASSEMBLY", "90200001", "NOT_RELEASED"],
+        ["0030", "TEST & INSPECT", "90300001", "NOT_RELEASED"],
+      ],
+    ),
+    ...order(
+      "1009100604",
+      "COMPLETED",
+      "9100-0604-00",
+      "PROTOTYPE, DISPLAY BOARD",
+      3,
+      { ORDER_CREATED_DATE: day(-40), ORDER_RELEASED_DATE: day(-35), ORDER_COMPLETED_DATE: day(-10), ORDER_DUE_DATE: day(-12) },
+      [
+        ["0010", "PLACE COMPONENTS", "90100001", "DONE", { LAST_CONFIRMED_AT: at(-26 * 24), OP_SCRAP_CONFIRMED: 1, OP_YIELD_CONFIRMED: 2 }],
+        ["0020", "FINAL ASSEMBLY", "90200001", "DONE", { LAST_CONFIRMED_AT: at(-10 * 24) }],
+        ["0030", "PACK", "90500001", "CLOSED_NOT_CONFIRMED"],
+      ],
+    ),
+    ...order(
+      "1009100605",
+      "RELEASED",
+      "9100-0605-00",
+      "PROTOTYPE, OBSOLETE TERMINAL",
+      4,
+      { ORDER_CREATED_DATE: day(-160), ORDER_RELEASED_DATE: day(-150), ORDER_DUE_DATE: day(-120), IS_ORDER_STALE: 1 },
+      [["0010", "HAND ASSEMBLY", "90500001", "IN_PROGRESS", { OP_YIELD_CONFIRMED: 1, OP_QTY_REMAINING: 3, CONF_COUNT: 1, LAST_CONFIRMED_AT: at(-140 * 24) }]],
+    ),
+  ];
+}

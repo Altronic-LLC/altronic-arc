@@ -20,7 +20,13 @@ vi.mock("./graph", async (importOriginal) => {
   return { ...actual, graphFetch: mocks.graphFetch, graphFetchAll: mocks.graphFetchAll };
 });
 
-import { listSfbAreas, removeSfbArea, saveSfbArea } from "./shopFloorAreas";
+import {
+  __resetSfbAreasColumnProbe,
+  BUILD_REQUESTS_COLUMN_MISSING,
+  listSfbAreas,
+  removeSfbArea,
+  saveSfbArea,
+} from "./shopFloorAreas";
 import { GraphError } from "./graph";
 
 const ROWS = [
@@ -37,16 +43,17 @@ const ROWS = [
 ];
 
 beforeEach(() => {
+  __resetSfbAreasColumnProbe();
   mocks.graphFetch.mockReset();
   mocks.graphFetchAll.mockReset();
   mocks.graphFetchAll.mockResolvedValue(ROWS);
 });
 
 describe("SFB Areas (real mode)", () => {
-  it("reads the PMO list whole, selecting its four columns, sorted by order", async () => {
+  it("reads the PMO list whole, selecting its five columns, sorted by order", async () => {
     const areas = await listSfbAreas();
     expect(mocks.graphFetchAll.mock.calls[0][0]).toMatch(
-      /^\/sites\/[^/]+\/lists\/areas-list\/items\?\$expand=fields\(\$select=Title,WorkCenters,Supervisors,SortOrder\)&\$top=999$/,
+      /^\/sites\/[^/]+\/lists\/areas-list\/items\?\$expand=fields\(\$select=Title,WorkCenters,Supervisors,SortOrder,BuildRequests\)&\$top=999$/,
     );
     expect(areas.map((a) => a.name)).toEqual(["Electronics", "Assembly"]);
     expect(areas[1]).toMatchObject({
@@ -74,7 +81,47 @@ describe("SFB Areas (real mode)", () => {
       WorkCenters: "90200001\n90500001",
       Supervisors: "Sam Other <sam.other@altronic-llc.com>",
       SortOrder: null,
+      BuildRequests: false,
     });
+  });
+
+  it("a build-request area needs no work centers, and saves its tick", async () => {
+    mocks.graphFetch.mockResolvedValue({ id: "11" });
+    await saveSfbArea({ name: "Build requests", workCenters: [], supervisors: [], sortOrder: null, buildRequests: true });
+    expect(JSON.parse(mocks.graphFetch.mock.calls[0][1].body).fields).toMatchObject({ WorkCenters: "", BuildRequests: true });
+    // An ordinary area still needs one.
+    await expect(saveSfbArea({ name: "Empty", workCenters: [], supervisors: [], sortOrder: null })).rejects.toThrow(
+      /at least one work center, or tick Build requests/,
+    );
+  });
+
+  it("before the BuildRequests column exists: reads without it (on a 400 only), and won't write it", async () => {
+    mocks.graphFetchAll.mockImplementation(async (url: string) => {
+      if (url.includes("BuildRequests")) throw new GraphError(400, "Bad Request", "field not found", url);
+      return ROWS;
+    });
+    const areas = await listSfbAreas();
+    expect(areas.map((a) => [a.name, a.buildRequests])).toEqual([
+      ["Electronics", false],
+      ["Assembly", false],
+    ]);
+    // Remembered: the next read doesn't ask again.
+    await listSfbAreas();
+    expect(mocks.graphFetchAll.mock.calls.filter(([u]) => String(u).includes("BuildRequests"))).toHaveLength(1);
+
+    // An ordinary save leaves the column out; ticking it is refused, naming the script.
+    mocks.graphFetch.mockResolvedValue({});
+    await saveSfbArea({ id: 4, name: "Assembly", workCenters: ["90200001"], supervisors: [], sortOrder: 2 });
+    expect(JSON.parse(mocks.graphFetch.mock.calls[0][1].body)).not.toHaveProperty("BuildRequests");
+    await expect(
+      saveSfbArea({ name: "Build requests", workCenters: [], supervisors: [], sortOrder: null, buildRequests: true }),
+    ).rejects.toThrow(BUILD_REQUESTS_COLUMN_MISSING);
+  });
+
+  it("a throttle is not read as a missing column", async () => {
+    mocks.graphFetchAll.mockRejectedValue(new GraphError(429, "Too Many Requests", "slow down", "url"));
+    await expect(listSfbAreas()).rejects.toThrow();
+    expect(mocks.graphFetchAll).toHaveBeenCalledTimes(1);
   });
 
   it("a new area POSTs; a name already taken is refused before any write", async () => {

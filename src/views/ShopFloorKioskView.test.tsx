@@ -87,6 +87,29 @@ describe("ShopFloorKioskView", () => {
     expect(within(list).getByText(/Idle in SAP/)).toBeInTheDocument();
   });
 
+  it("hides an M order (planners: missing parts) and badges a HOT one — on Next up and in the legend", async () => {
+    // FINAL ASSEMBLY: 1009100301 is HOT and first in SAP's queue; 1009100305 is
+    // an M order holding number 2; 1009100302 (priority 3) is number 3.
+    board("90200001");
+    const next = await screen.findByRole("button", { name: /Next up: order 1009100301 op 0050/ });
+    expect(within(next).getByText("HOT")).toBeInTheDocument();
+    expect(screen.queryByText(/1009100305/)).toBeNull();
+    // The visible queue is renumbered with no gap: the priority-3 order is 2.
+    const row = screen.getByText("1009100302 · 0050").closest("button")!;
+    expect(within(row).getByText("2")).toBeInTheDocument();
+    expect(screen.getByText("Hot")).toBeInTheDocument(); // the legend
+    // In queue counts what's on the board: 2, not SAP's 3.
+    const tile = screen.getByText("In queue").closest("div")!;
+    expect(within(tile).getByText("2")).toBeInTheDocument();
+  });
+
+  it("a hot job's next step waiting at another work center carries HOT too", async () => {
+    board("90300001");
+    const row = (await screen.findByText("1009100301 · 0060")).closest("button")!;
+    expect(within(row).getByText("HOT")).toBeInTheDocument();
+    expect(within(row).getByText("Waiting")).toBeInTheDocument();
+  });
+
   it("marks a job At risk when its order has more work left than the time before it's due", async () => {
     // 1009100107: 500 pcs × 3 min = 25 h, due tomorrow, on a one-shift line.
     board();

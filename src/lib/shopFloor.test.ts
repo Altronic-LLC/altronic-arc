@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   boardRank,
   countOps,
+  hiddenOnKiosk,
   isLoadStale,
   jobTiming,
   lateBand,
@@ -9,6 +10,8 @@ import {
   minutesSinceLoad,
   nextLoadCheckMs,
   nextUp,
+  kioskOps,
+  orderPriorityText,
   recentlyFinishedKeys,
   shopFloorStatus,
   summarizeWorkCenters,
@@ -187,6 +190,9 @@ describe("countOps", () => {
       waiting: 1,
       other: 1,
       old: 1,
+      hot: 0,
+      hotStuck: 0,
+      priorityM: 0,
     });
   });
 });
@@ -284,5 +290,65 @@ describe("nextLoadCheckMs — when to ask whether SAP has reloaded", () => {
 
   it("checks every minute when there has never been a load", () => {
     expect(nextLoadCheckMs(null, Date.now())).toBe(60_000);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Order priority (contract §3 / §4, 12-02): 1 hot, M planners' missing parts
+// (hidden on kiosks), B build request; 0 and 3 shown raw.
+
+describe("order priority", () => {
+  it("reads the code and its three flags; a blank code is null", () => {
+    const hot = op({ ORDER_PRIORITY: "1", IS_HOT: 1 });
+    expect([hot.orderPriority, hot.hot, hot.priorityM, hot.buildRequest]).toEqual(["1", true, false, false]);
+    const m = op({ ORDER_PRIORITY: "M", IS_PRIORITY_M: 1 });
+    expect([m.priorityM, m.hot]).toEqual([true, false]);
+    expect(op({ ORDER_PRIORITY: "B", IS_BUILD_REQUEST: 1 }).buildRequest).toBe(true);
+    expect(op({ ORDER_PRIORITY: " " }).orderPriority).toBeNull();
+    expect(op().orderPriority).toBeNull();
+  });
+
+  it("says it the way a supervisor reads it; 0 and 3 stay raw", () => {
+    expect(orderPriorityText(op({ ORDER_PRIORITY: "1", IS_HOT: 1 }))).toBe("1 · Hot");
+    expect(orderPriorityText(op({ ORDER_PRIORITY: "M", IS_PRIORITY_M: 1 }))).toBe("M · parts (hidden on kiosks)");
+    expect(orderPriorityText(op({ ORDER_PRIORITY: "B", IS_BUILD_REQUEST: 1 }))).toBe("B · Build request");
+    expect(orderPriorityText(op({ ORDER_PRIORITY: "3" }))).toBe("3");
+    expect(orderPriorityText(op())).toBe("");
+  });
+
+  it("the kiosk hides an M order nobody is on — kept when claimed or partly confirmed in SAP", () => {
+    const m = op({ IS_PRIORITY_M: 1 });
+    const mClaimed = op({ IS_PRIORITY_M: 1 });
+    const mPartial = op({ IS_PRIORITY_M: 1, IS_PARTIALLY_CONFIRMED: 1, SAP_QUEUE_SEQ: null });
+    const plain = op();
+    const claimed = new Set([mClaimed.key]);
+    expect(hiddenOnKiosk(m, claimed)).toBe(true);
+    expect(hiddenOnKiosk(mClaimed, claimed)).toBe(false);
+    expect(hiddenOnKiosk(mPartial, claimed)).toBe(false);
+    // Independent of SAP's own missing-parts status.
+    expect(hiddenOnKiosk(op({ IS_MISSING_PARTS: 1 }))).toBe(false);
+    expect(kioskOps([m, mClaimed, mPartial, plain], claimed)).toEqual([mClaimed, mPartial, plain]);
+  });
+
+  it("Next up is never an M order — an M op holding SAP_QUEUE_SEQ 1 gives way to the next one", () => {
+    const m = op({ IS_PRIORITY_M: 1, SAP_QUEUE_SEQ: 1 });
+    const second = op({ SAP_QUEUE_SEQ: 2 });
+    const third = op({ SAP_QUEUE_SEQ: 3 });
+    expect(nextUp([third, m, second])?.key).toBe(second.key);
+    expect(nextUp([m])).toBeNull();
+  });
+
+  it("counts hot work (and how much of it is stuck) and M work; old ops not at all", () => {
+    const c = countOps(
+      [
+        op({ IS_HOT: 1 }),
+        op({ IS_HOT: 1, IS_MISSING_PARTS: 1 }),
+        op({ IS_HOT: 1, IS_WAITING_ON_PREV_OP: 1, WAITING_ON_OP: "0010" }),
+        op({ IS_HOT: 1, IS_STALE: 1 }),
+        op({ IS_PRIORITY_M: 1 }),
+      ],
+      NOW,
+    );
+    expect([c.hot, c.hotStuck, c.priorityM, c.queued]).toEqual([3, 2, 1, 2]);
   });
 });

@@ -7,6 +7,7 @@ import {
   buildMockShopFloorStatus,
   buildMockConfirmations,
   buildMockLastConfirmations,
+  buildMockBuildRequestOps,
   MOCK_SHOP_FLOOR_CAPACITY,
   MOCK_SHOP_FLOOR_EMPLOYEES,
   MOCK_SHOP_FLOOR_WORK_CENTERS,
@@ -29,6 +30,12 @@ import {
 import { fabricDateOnly, plantLocalToInstant } from "@/lib/plantTime";
 import type { WorkdayCalendar } from "@/lib/shopFloorRisk";
 import { SAP_CAPACITY_FIELDS, sapCapacityByWorkCenter, type SapCapacity, type SapCapacityRow } from "@/lib/shopFloorShifts";
+import {
+  BUILD_REQUEST_OP_FIELDS,
+  toBuildRequestOp,
+  type BuildRequestOp,
+  type BuildRequestOpRow,
+} from "@/lib/shopFloorBuildRequests";
 import {
   SHOP_FLOOR_CONFIRMATION_FIELDS,
   toShopFloorConfirmation,
@@ -324,6 +331,20 @@ export async function listLastConfirmations(orderOpKeys: readonly string[]): Pro
   );
   for (const r of pages.flat()) keep(r.ORDER_OP_KEY, r.ENTERED_AT);
   return out;
+}
+
+/**
+ * Every operation of every build-request order (shopfloor.build_request_op,
+ * 12-02) — done ones and unreleased orders too. GraphQL name checked live
+ * 2026-12-02: `build_request_ops`, 116 rows / 21 orders that day, so it's
+ * read whole in one go.
+ */
+export const SHOP_FLOOR_BUILD_REQUEST_TABLE = "build_request_ops";
+
+export async function listBuildRequestOps(): Promise<BuildRequestOp[]> {
+  if (!SHOP_FLOOR_LIVE) return mockDelay(buildMockBuildRequestOps().map(toBuildRequestOp));
+  const rows = await readAll<BuildRequestOpRow>(SHOP_FLOOR_BUILD_REQUEST_TABLE, BUILD_REQUEST_OP_FIELDS);
+  return rows.map(toBuildRequestOp);
 }
 
 /** `tbl_arc_employee` — the kiosk's badge check. EMPLOYEE_NUMBER IS the badge number (Tim, 2026-11-12). */

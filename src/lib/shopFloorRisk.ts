@@ -161,6 +161,9 @@ export function queueWaits(
     if (!isBoardOp(op) || op.stale) continue;
     const status = shopFloorStatus(op, claimed);
     if (status !== "running" && status !== "queued") continue;
+    // An M order (planners' missing parts) holds a queue number but won't be
+    // worked until its parts come, so it takes no place ahead of anyone.
+    if (status === "queued" && op.priorityM) continue;
     let wc = byWc.get(op.workCenter);
     if (!wc) byWc.set(op.workCenter, (wc = { running: [], queued: [] }));
     (status === "running" ? wc.running : wc.queued).push(op);

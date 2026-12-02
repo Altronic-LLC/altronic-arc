@@ -49,6 +49,10 @@
                    SortOrder (number). Managed by ARC admins on
                    /operations/shop-floor/settings; everyone READ, ARC admins
                    EDIT. No seed - ARC shows the whole plant until an area exists.
+                   BuildRequests (yes/no, added 2026-12-02): its supervisors -
+                   the Manufacturing Engineer - open ARC's build-request page;
+                   work centers are optional on such an area. Re-run to add it
+                   to a list made before then.
 
     THE LOCK: SharePoint refuses a second item carrying a value already held
     in an "Enforce unique values" column. So:
@@ -141,7 +145,9 @@ $areaColumns = @(
        description = "SAP work center codes, one per line." },
     @{ name = "Supervisors"; displayName = "Supervisors"; text = @{ allowMultipleLines = $true; textType = "plain" }
        description = "One 'Name <email>' per line. Picked in ARC from the staff directory." },
-    @{ name = "SortOrder"; displayName = "Order"; number = @{ decimalPlaces = "none" } }
+    @{ name = "SortOrder"; displayName = "Order"; number = @{ decimalPlaces = "none" } },
+    @{ name = "BuildRequests"; displayName = "Build requests"; boolean = @{}
+       description = "Yes = its supervisors (the Manufacturing Engineer) see ARC's build-request page. Work centers optional." }
 )
 
 # --- auth -------------------------------------------------------------------
@@ -328,7 +334,7 @@ if ($areasId) {
             -Body (@{ displayName = "Area" } | ConvertTo-Json) -ContentType "application/json" | Out-Null
 
         # Write and read back each column with a throwaway row.
-        $probe = @{ Title = "VERIFY"; WorkCenters = "90100001`n90100002"; Supervisors = "Verify Person <verify@example.com>"; SortOrder = 7 }
+        $probe = @{ Title = "VERIFY"; WorkCenters = "90100001`n90100002"; Supervisors = "Verify Person <verify@example.com>"; SortOrder = 7; BuildRequests = $true }
         $row = Invoke-MgGraphRequest -Method POST -Uri "$graph/lists/$areasId/items" -ContentType "application/json" `
             -Body (@{ fields = $probe } | ConvertTo-Json -Depth 4)
         $back = Invoke-MgGraphRequest -Method GET -Uri "$graph/lists/$areasId/items/$($row.id)?`$expand=fields"

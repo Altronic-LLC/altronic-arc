@@ -4,6 +4,7 @@ import { isRetryableFabricFailure } from "@/api/fabric";
 import {
   findShopFloorEmployee,
   getShopFloorBoardStatus,
+  listBuildRequestOps,
   listShopFloorConfirmations,
   listShopFloorSchedule,
   listShopFloorWorkCenterOps,
@@ -97,6 +98,22 @@ export function useShopFloorWorkCenterOps(workCenter: string) {
     // "loading" every 30 minutes) — but only for the SAME work center, never
     // another one's jobs under this one's name.
     placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[2] === workCenter ? prev : undefined),
+    retry,
+  });
+}
+
+/**
+ * Every build-request order's operations (the engineer's page). Reloaded by
+ * Fabric with the schedule, so keyed on the SAP load the same way.
+ */
+export function useBuildRequestOps() {
+  const loadKey = useShopFloorLoadKey();
+  return useQuery({
+    queryKey: [...SHOP_FLOOR_KEY, "buildRequests", loadKey],
+    queryFn: listBuildRequestOps,
+    enabled: loadKey !== null,
+    staleTime: Infinity,
+    placeholderData: keepPreviousData,
     retry,
   });
 }

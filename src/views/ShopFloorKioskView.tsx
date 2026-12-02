@@ -29,8 +29,10 @@ import { formatPlantDate, formatPlantTime, formatPlantWhen } from "@/lib/plantTi
 import {
   formatQty,
   formatWorkMinutes,
+  HOT_LABEL,
   isLoadStale,
   jobTiming,
+  kioskOps,
   NO_STD_TIME_LABEL,
   orderWorkLeft,
   withoutRecentlyFinished,
@@ -202,6 +204,9 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
     [claimsQ.data, workCenter],
   );
   const claimed = useMemo(() => new Set(wcClaims.map((c) => c.orderOpKey)), [wcClaims]);
+  // The kiosk never shows an M order nobody is on (contract §4 rule 4) — so
+  // it doesn't hold a place in the at-risk queue or count on Performance either.
+  const visibleOps = useMemo(() => (wcOps ? kioskOps(wcOps, claimed) : wcOps), [wcOps, claimed]);
   // At risk needs each order's later ops, wherever they're done: read just
   // this work center's orders, not the whole plant.
   const orderNos = useMemo(() => (opsQ.data ?? []).map((o) => o.orderNo), [opsQ.data]);
@@ -210,8 +215,8 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
   // The jobs ahead of each one: this work center's queue (less what was just
   // finished here) and who's running now.
   const queue = useMemo(
-    () => ({ ops: withoutRecentlyFinished(wcOps ?? [], finishedKeys, claimed), claims: wcClaims }),
-    [wcOps, finishedKeys, claimed, wcClaims],
+    () => ({ ops: withoutRecentlyFinished(visibleOps ?? [], finishedKeys, claimed), claims: wcClaims }),
+    [visibleOps, finishedKeys, claimed, wcClaims],
   );
   const risk = useAtRiskContext(workLeft, now, queue).ctx;
   const board = useMemo(
@@ -786,11 +791,12 @@ function KioskBoardScreen({ workCenter }: { workCenter: string }) {
             {view === "performance" ? (
               <span>Work center figures only, from SAP confirmations, refreshed with the schedule.</span>
             ) : (
-            /* Each item on one line: nine of them only just fit the 1920 stage. */
+            /* Each item on one line: ten of them only just fit the 1920 stage — "Late", not "Late (order due)", made room for Hot. */
             <div style={{ display: "flex", gap: 20, alignItems: "center", whiteSpace: "nowrap" }}>
               <LegendItem color={C.runningBtn}>Running</LegendItem>
               <LegendItem color={C.next}>Next up</LegendItem>
-              <LegendItem color="#C62828">Late (order due)</LegendItem>
+              <LegendItem color={C.hot}>Hot</LegendItem>
+              <LegendItem color="#C62828">Late</LegendItem>
               <LegendItem color="transparent" ring={C.late}>
                 At risk
               </LegendItem>
@@ -944,6 +950,7 @@ function NextUp({
     >
       <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
         <span style={{ fontSize: 30, fontWeight: 700, letterSpacing: "0.14em" }}>NEXT UP</span>
+        {op.hot && <HotBadge size={22} />}
         {timing && (
           <span
             style={{
@@ -1076,7 +1083,12 @@ function QueueRow({
         {op.orderNo} · {op.operation}
       </span>
       <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
-        <span style={{ fontSize: 26, fontWeight: 700 }}>{op.material}</span>
+        {/* One line, never wrapping: a second line overflows the 76 px row. */}
+        <span style={{ fontSize: 26, fontWeight: 700, display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+          {/* HOT on any row — a stuck hot job (missing parts, waiting) is the one a supervisor most needs to see. */}
+          {op.hot && <HotBadge size={17} />}
+          <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{op.material}</span>
+        </span>
         <span style={{ fontSize: 22, color: C.text2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
           {status === "waiting" ? `Waits on op ${op.waitingOnOp ?? "—"} · ` : ""}
           {op.materialDesc}
@@ -1188,8 +1200,9 @@ function RunningCard({
           )
         )}
       </span>
-      <span style={{ fontSize: 30, fontWeight: 800 }}>
+      <span style={{ fontSize: 30, fontWeight: 800, display: "flex", alignItems: "center", gap: 12 }}>
         Order {entry.orderNo} · Op {entry.operation}
+        {entry.op?.hot && <HotBadge size={18} />}
       </span>
       <span
         style={{
@@ -1315,6 +1328,11 @@ function RunningListDialog({
               </span>
               <span style={{ width: 430, flex: "none", fontSize: 28, fontWeight: 800, whiteSpace: "nowrap" }}>
                 Order {e.orderNo} · Op {e.operation}
+                {e.op?.hot && (
+                  <span style={{ marginLeft: 10 }}>
+                    <HotBadge size={16} />
+                  </span>
+                )}
               </span>
               <span
                 style={{
@@ -1367,6 +1385,29 @@ function BigButton({
     >
       {children}
     </button>
+  );
+}
+
+/** HOT — order priority 1. Violet with white text: never mistaken for a red Late chip. */
+function HotBadge({ size }: { size: number }) {
+  return (
+    <span
+      style={{
+        display: "inline-block",
+        background: C.hot,
+        color: C.hotText,
+        borderRadius: 999,
+        padding: `2px ${Math.round(size * 0.55)}px`,
+        fontSize: size,
+        fontWeight: 800,
+        letterSpacing: "0.1em",
+        lineHeight: 1.25,
+        whiteSpace: "nowrap",
+        flex: "none",
+      }}
+    >
+      {HOT_LABEL}
+    </span>
   );
 }
 

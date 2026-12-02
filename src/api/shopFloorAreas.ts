@@ -24,6 +24,12 @@ import type { Person } from "@/types/task";
 //                distribution-group shape; picked from the directory, never
 //                typed, and matched by address, so no per-site lookupId)
 //   SortOrder    the order on the picker
+//   BuildRequests  yes/no (2026-12-02): its supervisors — the Manufacturing
+//                Engineer — open the build-request page; work centers are
+//                optional on such an area. Added after the list, so a read
+//                asks for it and, on a 400 only, reads without it and
+//                remembers (the MRB Watchers arrangement); a save that ticks
+//                it is then refused, naming the script.
 //
 // It HAS a delete: nothing points at an area, and removing one only changes
 // what the overview opens on.
@@ -34,7 +40,24 @@ export const SFB_AREAS_CONFIGURED = !!SP_SFB_AREAS_LIST_ID;
 /** Readable and editable: always in the demo, in real mode once the id is set. */
 export const SFB_AREAS_AVAILABLE = USE_MOCK || SFB_AREAS_CONFIGURED;
 
-const FIELDS = "Title,WorkCenters,Supervisors,SortOrder";
+const BASE_FIELDS = "Title,WorkCenters,Supervisors,SortOrder";
+export const BUILD_REQUESTS_COLUMN = "BuildRequests";
+
+/** Null until a read says; false once a read without it succeeded after one with it was refused. */
+let buildRequestsColumn: boolean | null = null;
+
+/** Tests: forget what was learned about the BuildRequests column. */
+export function __resetSfbAreasColumnProbe(): void {
+  buildRequestsColumn = null;
+}
+
+/** Whether SFB Areas has the BuildRequests column (null = not read yet). */
+export function sfbAreasBuildRequestsAvailable(): boolean | null {
+  return USE_MOCK ? true : buildRequestsColumn;
+}
+
+export const BUILD_REQUESTS_COLUMN_MISSING =
+  "SFB Areas has no Build requests column yet — run scripts/create-shop-floor-lists.ps1 to add it.";
 
 interface AreaItem {
   id: string;
@@ -55,6 +78,7 @@ export function toShopFloorArea(item: AreaItem): ShopFloorArea {
     workCenters: parseWorkCenterLines(f.WorkCenters),
     supervisors: parsePeopleLines(f.Supervisors),
     sortOrder: toOrder(f.SortOrder),
+    buildRequests: f.BuildRequests === true || f.BuildRequests === "true" || f.BuildRequests === 1,
   };
 }
 
@@ -83,6 +107,7 @@ function mockStore(): ShopFloorArea[] {
         workCenters: ["90100001", "90100002", "90300001"],
         supervisors: [DEMO_USER],
         sortOrder: 1,
+        buildRequests: false,
       },
       {
         id: mockNextId++,
@@ -90,6 +115,16 @@ function mockStore(): ShopFloorArea[] {
         workCenters: ["90200001", "90300001", "90500001"],
         supervisors: [OTHER_SUPERVISOR],
         sortOrder: 2,
+        buildRequests: false,
+      },
+      // The Manufacturing Engineer's key to the build-request page — no work centers.
+      {
+        id: mockNextId++,
+        name: "Build requests",
+        workCenters: [],
+        supervisors: [DEMO_USER],
+        sortOrder: 9,
+        buildRequests: true,
       },
     ];
   }
@@ -107,7 +142,22 @@ export function __resetSfbAreasMock(): void {
 export async function listSfbAreas(): Promise<ShopFloorArea[]> {
   if (USE_MOCK) return mockDelay(sortAreas(mockStore()).map(copy));
   if (!SFB_AREAS_CONFIGURED) return [];
-  const rows = await graphFetchAll<AreaItem>(`${listPath()}?$expand=fields($select=${FIELDS})&$top=999`);
+  const read = (fields: string) => graphFetchAll<AreaItem>(`${listPath()}?$expand=fields($select=${fields})&$top=999`);
+  if (buildRequestsColumn !== false) {
+    try {
+      const rows = await read(`${BASE_FIELDS},${BUILD_REQUESTS_COLUMN}`);
+      buildRequestsColumn = true;
+      return sortAreas(rows.map(toShopFloorArea));
+    } catch (err) {
+      // Only a 400 can mean the column is missing — and only if the read
+      // without it then works. A throttle or an outage propagates.
+      if (!(err instanceof GraphError) || err.status !== 400 || buildRequestsColumn === true) throw err;
+      const rows = await read(BASE_FIELDS);
+      buildRequestsColumn = false;
+      return sortAreas(rows.map(toShopFloorArea));
+    }
+  }
+  const rows = await read(BASE_FIELDS);
   return sortAreas(rows.map(toShopFloorArea));
 }
 
@@ -122,6 +172,8 @@ export interface SaveSfbAreaInput {
   workCenters: string[];
   supervisors: Person[];
   sortOrder: number | null;
+  /** A build-request area (blank = no). */
+  buildRequests?: boolean;
 }
 
 /**
@@ -132,8 +184,12 @@ export async function saveSfbArea(input: SaveSfbAreaInput): Promise<ShopFloorAre
   const name = input.name.trim();
   if (!name) throw new Error("Give the area a name.");
   const workCenters = parseWorkCenterLines(serializeWorkCenterLines(input.workCenters));
-  if (workCenters.length === 0) throw new Error("Pick at least one work center.");
+  const buildRequests = input.buildRequests ?? false;
+  if (workCenters.length === 0 && !buildRequests) {
+    throw new Error("Pick at least one work center, or tick Build requests.");
+  }
   const current = await listSfbAreas();
+  if (buildRequests && sfbAreasBuildRequestsAvailable() === false) throw new Error(BUILD_REQUESTS_COLUMN_MISSING);
   if (input.id && !current.some((a) => a.id === input.id)) {
     throw new Error("That area was removed by somebody else. Reload and try again.");
   }
@@ -141,7 +197,14 @@ export async function saveSfbArea(input: SaveSfbAreaInput): Promise<ShopFloorAre
   if (clash) throw new Error(`There's already an area called ${clash.name}.`);
 
   const supervisors = parsePeopleLines(serializePeopleLines(input.supervisors));
-  const area: ShopFloorArea = { id: input.id ?? 0, name, workCenters, supervisors, sortOrder: input.sortOrder };
+  const area: ShopFloorArea = {
+    id: input.id ?? 0,
+    name,
+    workCenters,
+    supervisors,
+    sortOrder: input.sortOrder,
+    buildRequests,
+  };
 
   if (USE_MOCK) {
     const rows = mockStore();
@@ -155,12 +218,15 @@ export async function saveSfbArea(input: SaveSfbAreaInput): Promise<ShopFloorAre
     return mockDelay(copy(created));
   }
 
-  const fields = {
+  const fields: Record<string, unknown> = {
     Title: area.name,
     WorkCenters: serializeWorkCenterLines(area.workCenters),
     Supervisors: serializePeopleLines(area.supervisors),
     SortOrder: area.sortOrder,
   };
+  // Naming a column the list hasn't got 400s the whole write; it's only
+  // sent once a read has seen the column.
+  if (sfbAreasBuildRequestsAvailable() === true) fields[BUILD_REQUESTS_COLUMN] = area.buildRequests;
   if (input.id) {
     await graphFetch(`${listPath()}/${input.id}/fields`, { method: "PATCH", body: JSON.stringify(fields) });
     return { ...area, id: input.id };

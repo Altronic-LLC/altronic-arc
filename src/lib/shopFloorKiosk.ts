@@ -2,6 +2,7 @@ import {
   countOps,
   isBoardOp,
   jobTiming,
+  kioskOps,
   nextUp,
   shopFloorStatus,
   withoutRecentlyFinished,
@@ -68,7 +69,9 @@ const entryTime = (e: RunningEntry) =>
 /**
  * The board for ONE work center. `claims` = that work center's OPEN claims;
  * `finishedKeys` = ops finished on a board in the last day (hidden until SAP
- * confirms them). Old (stale) ops never reach the kiosk.
+ * confirms them). Old (stale) ops never reach the kiosk, and nor do M
+ * orders nobody is on (kioskOps) — taken out BEFORE anything is counted or
+ * Next up is picked.
  */
 export function buildKioskBoard(
   ops: ShopFloorOp[],
@@ -78,9 +81,12 @@ export function buildKioskBoard(
   risk: AtRiskContext | null = null,
 ): KioskBoard {
   const claimed = new Set(claims.map((c) => c.orderOpKey));
-  const live = withoutRecentlyFinished(
-    ops.filter((o) => isBoardOp(o) && !o.stale),
-    finishedKeys,
+  const live = kioskOps(
+    withoutRecentlyFinished(
+      ops.filter((o) => isBoardOp(o) && !o.stale),
+      finishedKeys,
+      claimed,
+    ),
     claimed,
   );
   const next = nextUp(live, claimed);

@@ -20,6 +20,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.243.0",
+    date: "2026-12-02",
+    changes: [
+      "Shop Floor: SAP's order priority now shows. A HOT order (priority 1) carries a violet HOT badge on the kiosk's Next up and job rows and on the supervisor screens, which also get a Hot tile, a Hot column and a Hot jobs only filter",
+      "Orders planners have marked M (waiting on parts) no longer show on the kiosk boards unless somebody is already on them, so they're never Next up and the kiosk's counts leave them out; supervisors still see them, marked M · parts, with their own tile",
+      "Build request orders carry a Build request chip on the supervisor screens; other priority codes show as Priority and the code",
+      "New Build requests page for the Manufacturing Engineer: every build-request order with all its steps, grouped Not released, In work and Completed, with what's done, the step it's at, and where each open step stands on the floor now",
+      "Shop floor areas can be ticked Build requests: their supervisors, and ARC admins, can open the Build requests page, and such an area needs no work centers",
+      "The Shop Floor Management work center list fits the screen with no sideways scrolling: long names shorten, Next up always shows, and on narrower screens Area, Started in SAP, Behind and Waiting step out (they stay on the tiles and each work center's page)",
+    ],
+  },
+  {
     version: "0.242.1",
     date: "2026-12-01",
     changes: [
