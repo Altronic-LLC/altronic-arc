@@ -1,14 +1,16 @@
 import { useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { Monitor, Warehouse } from "lucide-react";
 import { describeShopFloorFailure } from "@/api/shopFloor";
 import {
   usePlantClock,
   useShopFloorBoardStatus,
   useShopFloorSchedule,
+  useShopFloorViewMode,
   useShopFloorWorkCenterOps,
   useShopFloorWorkCenters,
 } from "@/hooks/useShopFloor";
+import { ShopFloorOrderTree, ShopFloorViewToggle } from "@/components/ShopFloorOrderTree";
 import { useOpenSfbClaims, useRecentlyFinishedKeys } from "@/hooks/useShopFloorClaims";
 import { useSortableTable } from "@/hooks/useSortableTable";
 import { useAtRiskContext, useWithSapActivity } from "@/hooks/useShopFloorRisk";
@@ -19,6 +21,8 @@ import { DetailTopBar } from "@/components/DetailTopBar";
 import { LoadingTasks } from "@/components/LoadingTasks";
 import { SortableHeader } from "@/components/SortableTableHeader";
 import {
+  HotChip,
+  OrderPriorityChips,
   SapLoadStamp,
   ShopFloorCountTiles,
   ShopFloorPilotGate,
@@ -36,6 +40,7 @@ import {
   nextUp,
   NO_STD_TIME_LABEL,
   orderOpLabel,
+  orderPriorityText,
   orderWorkLeft,
   SHOP_FLOOR_STATUS_LABEL,
   shopFloorStatus,
@@ -74,6 +79,8 @@ const COLUMNS = (
     sortValue: (o) => boardRank(o, claimed),
   },
   { key: "order", label: "Order · Op", value: (o) => `${o.orderNo} · ${o.operation}`, noFilter: true },
+  // SAP's order priority (12-02): HOT, M (hidden on kiosks), Build request, or a raw 0 / 3.
+  { key: "priority", label: "Priority", value: (o) => orderPriorityText(o) },
   { key: "text", label: "Operation", value: (o) => o.operationText },
   { key: "material", label: "Material", value: (o) => o.material, noFilter: true },
   {
@@ -154,6 +161,17 @@ function WorkCenterScreen() {
   const workCenters = useShopFloorWorkCenters();
   const isPhone = useIsPhone();
   const [showOld, setShowOld] = useState(false);
+  // Queue (one row per step here) or Orders (each order's whole route).
+  const [viewMode, setViewMode] = useShopFloorViewMode();
+  // Hot only, in the address so it can be bookmarked or sent.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const hotOnly = searchParams.get("hot") === "1";
+  const setHotOnly = (on: boolean) => {
+    const next = new URLSearchParams(searchParams);
+    if (on) next.set("hot", "1");
+    else next.delete("hot");
+    setSearchParams(next, { replace: true });
+  };
 
   const scheduleQ = useShopFloorSchedule();
   const claimsQ = useOpenSfbClaims();
@@ -182,9 +200,18 @@ function WorkCenterScreen() {
   const queue = useMemo(() => ({ ops: all, claims: [...claimByKey.values()] }), [all, claimByKey]);
   const risk = useAtRiskContext(workLeft.state === "ready" ? workLeft.byKey : null, now, queue);
   const oldCount = all.filter((o) => o.stale).length;
-  const rows = useMemo(() => (showOld ? all : all.filter((o) => !o.stale)), [all, showOld]);
+  const rows = useMemo(
+    () => all.filter((o) => (showOld || !o.stale) && (!hotOnly || o.hot)),
+    [all, showOld, hotOnly],
+  );
+  const hotCount = useMemo(() => all.filter((o) => o.hot && !o.stale).length, [all]);
   const counts = useMemo(() => countOps(all, now, claimed, risk.ctx), [all, now, claimed, risk.ctx]);
   const next = useMemo(() => nextUp(all, claimed), [all, claimed]);
+  const workCenterNames = useMemo(
+    () => new Map((workCenters.data ?? []).map((w) => [w.code, w.name])),
+    [workCenters.data],
+  );
+  const scopeSet = useMemo(() => new Set([workCenter]), [workCenter]);
   const name =
     workCenters.data?.find((w) => w.code === workCenter)?.name ||
     all.find((o) => o.workCenterName)?.workCenterName ||
@@ -244,17 +271,42 @@ function WorkCenterScreen() {
           {risk.problem && <p className="text-xs text-fg-muted">{risk.problem}</p>}
           <NextUpCard op={next} now={now} workLeft={workLeft} risk={risk.ctx} />
 
-          {oldCount > 0 && (
-            <label className="flex items-center gap-2 text-sm text-fg-muted">
-              <input type="checkbox" checked={showOld} onChange={(e) => setShowOld(e.target.checked)} />
-              Show {oldCount.toLocaleString()} operation{oldCount === 1 ? "" : "s"} on old orders (scheduled over 90 days
-              ago, never closed)
-            </label>
-          )}
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <ShopFloorViewToggle value={viewMode} onChange={setViewMode} />
+            {(hotCount > 0 || hotOnly) && (
+              <label className="flex items-center gap-2 text-sm text-fg-muted">
+                <input type="checkbox" checked={hotOnly} onChange={(e) => setHotOnly(e.target.checked)} />
+                Hot jobs only ({hotCount.toLocaleString()})
+              </label>
+            )}
+            {oldCount > 0 && (
+              <label className="flex items-center gap-2 text-sm text-fg-muted">
+                <input type="checkbox" checked={showOld} onChange={(e) => setShowOld(e.target.checked)} />
+                Show {oldCount.toLocaleString()} operation{oldCount === 1 ? "" : "s"} on old orders (scheduled over 90
+                days ago, never closed)
+              </label>
+            )}
+          </div>
 
-          {table.rows.length === 0 ? (
+          {viewMode === "orders" ? (
+            <ShopFloorOrderTree
+              scopeOps={all}
+              scope={scopeSet}
+              now={now}
+              claims={claimsQ.data ?? []}
+              finishedKeys={finishedKeys}
+              risk={risk.ctx}
+              workCenterNames={workCenterNames}
+              includeOld={showOld}
+              hotOnly={hotOnly}
+            />
+          ) : table.rows.length === 0 ? (
             <div className="rounded-lg border border-dashed border-border py-12 text-center text-fg-muted">
-              {all.length === 0 ? "No open operations at this work center." : "No operations match."}
+              {all.length === 0
+                ? "No open operations at this work center."
+                : hotOnly
+                  ? "No hot jobs here."
+                  : "No operations match."}
             </div>
           ) : isPhone ? (
             <div className="flex flex-col gap-2">
@@ -271,7 +323,7 @@ function WorkCenterScreen() {
             </div>
           ) : (
             <div className="scroll-elegant overflow-x-auto rounded-lg border border-border">
-              <table className="w-full min-w-[1300px] border-collapse text-sm">
+              <table className="w-full min-w-[1400px] border-collapse text-sm">
                 <thead>
                   <tr className="border-b border-border bg-surface-2 text-left">
                     {columns.map((c) => (
@@ -296,6 +348,9 @@ function WorkCenterScreen() {
                         </td>
                         <td className="whitespace-nowrap px-3 py-2 font-semibold">
                           {o.orderNo} · {o.operation}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2">
+                          <OrderPriorityChips op={o} />
                         </td>
                         <td className="px-3 py-2">{o.operationText || "—"}</td>
                         <td className="px-3 py-2">
@@ -430,6 +485,7 @@ function NextUpCard({
     >
       <div className="flex items-center gap-2">
         <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-fg">Next up</span>
+        {op.hot && <HotChip />}
         {timing && <TimingChip timing={timing} />}
       </div>
       <div className="font-display text-xl font-bold text-fg sm:text-2xl">{orderOpLabel(op)}</div>
@@ -497,6 +553,7 @@ function OpCard({
           {formatQty(op.qtyRemaining)} {uomLabel(op.uom)}
         </span>
         {op.schedStart && <span>· {formatPlantWhen(op.schedStart, now)}</span>}
+        <OrderPriorityChips op={op} />
         {timing && <TimingChip timing={timing} />}
       </div>
       <div className="flex flex-wrap items-center gap-x-3 text-xs text-fg-muted">

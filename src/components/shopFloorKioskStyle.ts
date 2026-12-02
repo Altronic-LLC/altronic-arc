@@ -22,6 +22,12 @@ export const KIOSK_COLORS = {
   /** Started in SAP, nobody on it at a board — a dimmed running green. */
   sapStarted: "#2F4A3A",
   message: "#FFD166",
+  /**
+   * HOT (order priority 1) — violet, so it never reads as another red Late
+   * chip, the yellow Next up or the green of running (contract §4, 12-02).
+   */
+  hot: "#7B2FD0",
+  hotText: "#FFFFFF",
 };
 
 export const KIOSK_FONT = "'Manrope', 'Segoe UI', system-ui, sans-serif";

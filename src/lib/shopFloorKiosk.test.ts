@@ -184,3 +184,25 @@ describe("visibleRunning", () => {
     expect(more).toBe(3);
   });
 });
+
+describe("buildKioskBoard — M orders (contract §4 rule 4, 12-02)", () => {
+  it("drops an M order before anything is counted: Next up is the next visible job, the tiles leave it out", () => {
+    const m = op({ IS_PRIORITY_M: 1, SAP_QUEUE_SEQ: 1, ORDER_DUE_DATE: "2026-11-01T00:00:00Z" });
+    const second = op({ SAP_QUEUE_SEQ: 2 });
+    const third = op({ SAP_QUEUE_SEQ: 3 });
+    const board = buildKioskBoard([m, second, third], NOW);
+    expect(board.nextUp?.key).toBe(second.key);
+    expect(board.queue.map((o) => o.key)).toEqual([third.key]);
+    // m was queued AND late — neither counts on the kiosk.
+    expect(board.counts).toMatchObject({ queued: 2, late: 0, priorityM: 0 });
+  });
+
+  it("keeps an M job somebody is on: running from a claim, or started in SAP", () => {
+    const claimed = op({ IS_PRIORITY_M: 1, SAP_QUEUE_SEQ: 1 });
+    const partial = op({ IS_PRIORITY_M: 1, IS_PARTIALLY_CONFIRMED: 1, SAP_QUEUE_SEQ: null });
+    const board = buildKioskBoard([claimed, partial], NOW, [claim(claimed.key)]);
+    expect(board.running.map((e) => e.key)).toEqual([claimed.key]);
+    expect(board.sapStarted.map((o) => o.key)).toEqual([partial.key]);
+    expect(board.nextUp).toBeNull();
+  });
+});

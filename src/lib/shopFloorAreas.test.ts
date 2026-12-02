@@ -4,6 +4,8 @@ import {
   areaNamesFor,
   areaSelectionLabel,
   areasSupervisedBy,
+  boardAreas,
+  canSeeBuildRequests,
   canReleaseClaim,
   jobsNeedingAttention,
   parseAreaSelection,
@@ -20,9 +22,9 @@ import { emptyCounts, type ShopFloorOp, type WorkCenterSummary } from "./shopFlo
 const pat = { displayName: "Pat Example", email: "pat.example@altronic-llc.com" };
 const sam = { displayName: "Sam Other", email: "sam.other@altronic-llc.com" };
 
-const ELEC: ShopFloorArea = { id: 1, name: "Electronics", workCenters: ["100", "200", "300"], supervisors: [pat], sortOrder: 1 };
-const ASSY: ShopFloorArea = { id: 2, name: "Assembly", workCenters: ["300", "400"], supervisors: [sam], sortOrder: 2 };
-const COIL: ShopFloorArea = { id: 3, name: "Coils", workCenters: ["500"], supervisors: [pat], sortOrder: null };
+const ELEC: ShopFloorArea = { id: 1, name: "Electronics", workCenters: ["100", "200", "300"], supervisors: [pat], sortOrder: 1, buildRequests: false };
+const ASSY: ShopFloorArea = { id: 2, name: "Assembly", workCenters: ["300", "400"], supervisors: [sam], sortOrder: 2, buildRequests: false };
+const COIL: ShopFloorArea = { id: 3, name: "Coils", workCenters: ["500"], supervisors: [pat], sortOrder: null, buildRequests: false };
 const AREAS = [ELEC, ASSY, COIL];
 
 describe("work center lines", () => {
@@ -151,6 +153,10 @@ describe("jobsNeedingAttention", () => {
     waitingOnOp: null,
     waitingOnPrevOp: false,
     queueSeq: 1,
+    orderPriority: null,
+    hot: false,
+    priorityM: false,
+    buildRequest: false,
     ...over,
   });
 
@@ -186,5 +192,26 @@ describe("areaDraftProblem", () => {
     expect(areaDraftProblem({ ...draft, name: "electronics" }, [ELEC])).toMatch(/already an area called electronics/);
     expect(areaDraftProblem({ ...draft, workCenters: [] }, [])).toMatch(/at least one work center/);
     expect(areaDraftProblem({ ...draft, sortOrder: "1.5" }, [])).toMatch(/whole number/);
+  });
+});
+
+describe("build-request areas (Tim, 2026-12-02)", () => {
+  const BR: ShopFloorArea = { id: 9, name: "Build requests", workCenters: [], supervisors: [sam], sortOrder: null, buildRequests: true };
+
+  it("an ARC admin, or a supervisor of a build-request area, sees the build requests — nobody else", () => {
+    expect(canSeeBuildRequests({ isAdmin: true, supervised: [] })).toBe(true);
+    expect(canSeeBuildRequests({ isAdmin: false, supervised: [BR] })).toBe(true);
+    // Supervising an ordinary area isn't enough.
+    expect(canSeeBuildRequests({ isAdmin: false, supervised: [ELEC, ASSY] })).toBe(false);
+  });
+
+  it("the board screens leave out an area with no work centers", () => {
+    expect(boardAreas([ELEC, BR, ASSY])).toEqual([ELEC, ASSY]);
+  });
+
+  it("a build-request area needs no work centers; any other area still does", () => {
+    const draft = { name: "Build requests", workCenters: [], supervisors: [], sortOrder: "" };
+    expect(areaDraftProblem({ ...draft, buildRequests: true }, AREAS)).toBeNull();
+    expect(areaDraftProblem(draft, AREAS)).toMatch(/or tick Build requests/);
   });
 });

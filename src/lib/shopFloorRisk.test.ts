@@ -398,3 +398,14 @@ describe("at risk on SAP's shift for the work center", () => {
     expect(jobTiming(me1, NOW, undefined, one.ctx)?.risk).toMatchObject({ waitMinutes: 20 * H, jobsAtOnce: 1 });
   });
 });
+describe("queueWaits — M orders", () => {
+  it("an M order holds a queue number but no place: the jobs behind it don't wait for it", () => {
+    const ops = [
+      row({ ORDER_OP_KEY: "M", SAP_QUEUE_SEQ: 1, STD_MIN_REMAINING: 600, IS_PRIORITY_M: 1 }),
+      row({ ORDER_OP_KEY: "B", SAP_QUEUE_SEQ: 2, STD_MIN_REMAINING: 30 }),
+    ].map(toShopFloorOp);
+    const w = queueWaits(ops, [], settings(1), () => 0);
+    expect(w.has("M")).toBe(false);
+    expect(w.get("B")).toEqual({ minutes: 0, ahead: 0, jobsAtOnce: 1 });
+  });
+});

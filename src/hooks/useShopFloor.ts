@@ -1,9 +1,13 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { isRetryableFabricFailure } from "@/api/fabric";
 import {
   findShopFloorEmployee,
   getShopFloorBoardStatus,
+  listBuildRequestOps,
+  listOrderConfirmations,
+  listShopFloorOrderOps,
   listShopFloorConfirmations,
   listShopFloorSchedule,
   listShopFloorWorkCenterOps,
@@ -99,6 +103,87 @@ export function useShopFloorWorkCenterOps(workCenter: string) {
     placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[2] === workCenter ? prev : undefined),
     retry,
   });
+}
+
+/**
+ * Every build-request order's operations (the engineer's page). Reloaded by
+ * Fabric with the schedule, so keyed on the SAP load the same way.
+ */
+export function useBuildRequestOps() {
+  const loadKey = useShopFloorLoadKey();
+  return useQuery({
+    queryKey: [...SHOP_FLOOR_KEY, "buildRequests", loadKey],
+    queryFn: listBuildRequestOps,
+    enabled: loadKey !== null,
+    staleTime: Infinity,
+    placeholderData: keepPreviousData,
+    retry,
+  });
+}
+
+/**
+ * The Orders view's data for these orders: every open step with every column
+ * (`detail`), and their confirmations (the done steps). Only read while the
+ * view is on (`enabled`), keyed on the SAP load like the schedule.
+ */
+export function useOrderTreeData(orderNos: readonly string[], enabled: boolean) {
+  const loadKey = useShopFloorLoadKey();
+  const orders = useMemo(() => [...new Set(orderNos)].sort(), [orderNos]);
+  const key = orders.join(",");
+  const on = enabled && loadKey !== null && orders.length > 0;
+  const orderOps = useQuery({
+    queryKey: [...SHOP_FLOOR_KEY, "orderOpsDetail", loadKey, key],
+    queryFn: () => listShopFloorOrderOps(orders, true),
+    enabled: on,
+    staleTime: Infinity,
+    placeholderData: (prev) => prev,
+    retry,
+  });
+  const confirmations = useQuery({
+    queryKey: [...SHOP_FLOOR_KEY, "orderConfirmations", loadKey, key],
+    queryFn: () => listOrderConfirmations(orders),
+    enabled: on,
+    staleTime: Infinity,
+    placeholderData: (prev) => prev,
+    retry,
+  });
+  return { orderOps, confirmations };
+}
+
+export type ShopFloorViewMode = "queue" | "orders";
+const VIEW_MODE_STORAGE = "arc-shopfloor-view";
+
+/**
+ * Queue or Orders on a work center's page and an area's (Tim, 2026-12-02).
+ * In the address (`?view=orders`) so it can be bookmarked; remembered per
+ * browser when a person picks it, never by a link they followed.
+ */
+export function useShopFloorViewMode(): [ShopFloorViewMode, (next: ShopFloorViewMode) => void] {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const param = searchParams.get("view");
+  let mode: ShopFloorViewMode = "queue";
+  if (param === "orders" || param === "queue") mode = param;
+  else {
+    try {
+      if (localStorage.getItem(VIEW_MODE_STORAGE) === "orders") mode = "orders";
+    } catch {
+      // Storage blocked: the queue, as before.
+    }
+  }
+  const setMode = useCallback(
+    (next: ShopFloorViewMode) => {
+      try {
+        localStorage.setItem(VIEW_MODE_STORAGE, next);
+      } catch {
+        // Not remembered this time; the address still carries it.
+      }
+      const params = new URLSearchParams(searchParams);
+      params.set("view", next);
+      setSearchParams(params, { replace: true });
+    },
+    [searchParams, setSearchParams],
+  );
+  return [mode, setMode];
 }
 
 /**
