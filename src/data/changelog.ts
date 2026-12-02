@@ -29,6 +29,8 @@ export const CHANGELOG: ChangelogEntry[] = [
       "New Build requests page for the Manufacturing Engineer: every build-request order with all its steps, grouped Not released, In work and Completed, with what's done, the step it's at, and where each open step stands on the floor now",
       "Shop floor areas can be ticked Build requests: their supervisors, and ARC admins, can open the Build requests page, and such an area needs no work centers",
       "The Shop Floor Management work center list fits the screen with no sideways scrolling: long names shorten, Next up always shows, and on narrower screens Area, Started in SAP, Behind and Waiting step out (they stay on the tiles and each work center's page)",
+      "A work center's page, and an area on Shop Floor Management, can switch between Queue and Orders: Orders lists every order with a step there, opened out to its whole route — which steps are done (from SAP's confirmations), where it is now, what's left and which work center it waits on — with this work center's steps marked Here. The choice is remembered",
+      "The kiosk shows each job's operation description: under the order and op number in the queue, on its own line above the material on Next up (the card stays the same size), and first on the running cards",
     ],
   },
   {

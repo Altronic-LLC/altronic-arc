@@ -5,9 +5,11 @@ import { describeShopFloorFailure } from "@/api/shopFloor";
 import {
   useShopFloorBoardStatus,
   useShopFloorSchedule,
+  useShopFloorViewMode,
   useShopFloorWorkCenters,
   usePlantClock,
 } from "@/hooks/useShopFloor";
+import { ShopFloorOrderTree, ShopFloorViewToggle } from "@/components/ShopFloorOrderTree";
 import { useOpenSfbClaims, useRecentlyFinishedKeys } from "@/hooks/useShopFloorClaims";
 import { useShopFloorPageAccess } from "@/hooks/useShopFloorAreas";
 import { useAtRiskContext, useWithSapActivity } from "@/hooks/useShopFloorRisk";
@@ -193,6 +195,8 @@ function ShopFloorOverview() {
   const workCenters = useShopFloorWorkCenters();
   const isPhone = useIsPhone();
   const [showAll, setShowAll] = useState(false);
+  // An area (any selection but All): its work centers, or its orders' whole routes.
+  const [viewMode, setViewMode] = useShopFloorViewMode();
 
   const { areas, supervised } = access;
   const areaParam = searchParams.get("area");
@@ -260,6 +264,13 @@ function ShopFloorOverview() {
         : jobsNeedingAttention(ops, scope, now, claimed, risk.ctx).filter((j) => !hotOnly || j.op.hot),
     [selection, ops, scope, now, claimed, risk.ctx, hotOnly],
   );
+
+  const workCenterNames = useMemo(
+    () => new Map((workCenters.data ?? []).map((w) => [w.code, w.name])),
+    [workCenters.data],
+  );
+  // The Orders view needs a set of work centers: not offered on All (every order at the plant).
+  const ordersView = viewMode === "orders" && scope !== null;
 
   const columns = useMemo(() => COLUMNS(now, areas), [now, areas]);
   const table = useSortableTable<WorkCenterSummary>({
@@ -390,13 +401,14 @@ function ShopFloorOverview() {
           )}
 
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            {scope !== null && <ShopFloorViewToggle value={ordersView ? "orders" : "queue"} onChange={setViewMode} />}
             {(totals.hot > 0 || hotOnly) && (
               <label className="flex items-center gap-2 text-sm text-fg-muted">
                 <input type="checkbox" checked={hotOnly} onChange={(e) => setHotOnly(e.target.checked)} />
                 Hot jobs only ({totals.hot.toLocaleString()})
               </label>
             )}
-            {hidden > 0 && !hotOnly && (
+            {hidden > 0 && !hotOnly && !ordersView && (
               <label className="flex items-center gap-2 text-sm text-fg-muted">
                 <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
                 Show {hidden.toLocaleString()} work center{hidden === 1 ? "" : "s"} with nothing open
@@ -404,7 +416,18 @@ function ShopFloorOverview() {
             )}
           </div>
 
-          {table.rows.length === 0 ? (
+          {ordersView ? (
+            <ShopFloorOrderTree
+              scopeOps={ops}
+              scope={scope}
+              now={now}
+              claims={claims.data ?? []}
+              finishedKeys={finishedKeys}
+              risk={risk.ctx}
+              workCenterNames={workCenterNames}
+              hotOnly={hotOnly}
+            />
+          ) : table.rows.length === 0 ? (
             <div className="rounded-lg border border-dashed border-border py-12 text-center text-fg-muted">
               {summaries.length === 0
                 ? "SAP lists no work centers."
@@ -555,7 +578,7 @@ function ShopFloorOverview() {
             </div>
           )}
 
-          {selection.kind !== "all" && <AttentionList key={selectionKey} jobs={attention} label={label} />}
+          {selection.kind !== "all" && !ordersView && <AttentionList key={selectionKey} jobs={attention} label={label} />}
         </>
       )}
     </div>

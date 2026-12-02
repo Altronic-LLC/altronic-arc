@@ -96,6 +96,25 @@ describe("ShopFloorView — the plant-wide overview", () => {
     expect(screen.getByRole("link", { name: "Build requests" })).toHaveAttribute("href", "/operations/shop-floor/build-requests");
   });
 
+  it("an area offers Orders in place of its work center list; All work centers doesn't", async () => {
+    renderWithProviders(<ShopFloorView />, { route: "/operations/shop-floor?view=orders" });
+    // The demo user's area, Electronics: its orders, no work center table, no late list.
+    expect(await screen.findByRole("region", { name: "Order 1009100103" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Late, at risk and behind" })).toBeNull();
+    // An order whose only open step is at FINAL ASSEMBLY (Assembly's) isn't listed…
+    expect(screen.queryByRole("region", { name: "Order 1009100302" })).toBeNull();
+    // …but the hot order is: its next step waits at TEST & INSPECTION, which is in Electronics too.
+    expect(screen.getByRole("region", { name: "Order 1009100301" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Order 1009100601" })).toBeInTheDocument(); // the build request at WAVE SOLDER
+  });
+
+  it("All work centers has no Orders view", async () => {
+    renderWithProviders(<ShopFloorView />, { route: "/operations/shop-floor?area=all&view=orders" });
+    expect((await screen.findAllByText("SMT LINE 1")).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("group", { name: "View" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Orders" })).toBeNull();
+  });
+
   it("shows when SAP's copy was loaded, in plant time", async () => {
     renderWithProviders(<ShopFloorView />, { route: "/operations/shop-floor" });
     expect(await screen.findByText(/Schedule from SAP at 2:30 PM/)).toBeInTheDocument();
@@ -228,6 +247,35 @@ describe("ShopFloorWorkCenterView — one work center's queue", () => {
     });
     const row = (await screen.findByText("1009100601 · 0020")).closest("tr")!;
     expect(within(row).getByText("Build request")).toBeInTheDocument();
+  });
+
+  it("Orders shows each order's whole route — done steps from SAP, this work center's step marked — and is remembered", async () => {
+    // FINAL ASSEMBLY's hot order 1009100301: 0010 and 0030 done elsewhere (demo
+    // confirmations), 0050 here, 0060 waiting at TEST & INSPECTION.
+    const { unmount } = renderWithProviders(<ShopFloorWorkCenterView />, {
+      route: "/operations/shop-floor/90200001",
+      routePattern: "/operations/shop-floor/:workCenter",
+    });
+    await screen.findByRole("region", { name: "Next up" });
+    await userEvent.click(screen.getByRole("button", { name: "Orders" }));
+    const order = await screen.findByRole("region", { name: "Order 1009100301" });
+    expect(screen.queryByRole("table")).toBeNull(); // the queue table is gone (orders start closed)
+    expect(within(order).getByText("HOT")).toBeInTheDocument();
+    await userEvent.click(within(order).getByRole("button", { expanded: false }));
+    expect(await within(order).findByText("2 of 4 steps done")).toBeInTheDocument();
+    const step = (op: string) => within(order).getByText(op).closest("tr")!;
+    expect(within(step("0010")).getByText("Done")).toBeInTheDocument();
+    expect(within(step("0050")).getByText("Here")).toBeInTheDocument();
+    expect(within(step("0060")).getByText("on op 0050")).toBeInTheDocument();
+    unmount();
+
+    // Picked once, it opens that way next time.
+    renderWithProviders(<ShopFloorWorkCenterView />, {
+      route: "/operations/shop-floor/90200001",
+      routePattern: "/operations/shop-floor/:workCenter",
+    });
+    expect(await screen.findByRole("region", { name: "Order 1009100301" })).toBeInTheDocument();
+    localStorage.removeItem("arc-shopfloor-view");
   });
 
   it("says so when a work center has nothing open", async () => {

@@ -32,6 +32,7 @@ import {
   listWorkCenterCapacity,
   listWorkdayCalendar,
   listBuildRequestOps,
+  listOrderConfirmations,
 } from "./shopFloor";
 
 beforeEach(() => {
@@ -344,5 +345,33 @@ describe("order priority and build requests (12-02)", () => {
     }
     // States are compared upper case, whatever Fabric sends.
     expect([op.orderState, op.opState, op.doneSource]).toEqual(["RELEASED", "DONE", "STATUS"]);
+  });
+});
+
+describe("the Orders view's reads", () => {
+  it("an order's other steps can be read with every column", async () => {
+    fabricQuery.mockResolvedValue({ schedules: { items: [row("a")], hasNextPage: false } });
+    await listShopFloorOrderOps(["1009100101"], true);
+    expect(fabricQuery.mock.calls[0][0]).toContain("OPERATION_TEXT");
+    fabricQuery.mockClear();
+    await listShopFloorOrderOps(["1009100101"]);
+    expect(fabricQuery.mock.calls[0][0]).not.toContain("OPERATION_TEXT");
+  });
+
+  it("confirmations by ORDER, 100 a request, the orders as a variable", async () => {
+    fabricQuery.mockResolvedValue({
+      confirmations: {
+        items: [{ ORDER_OP_KEY: "k", ORDER_NO: "1", OPERATION: "0010", WORK_CENTER: "W", YIELD_QTY: 4, IS_FINAL: 1, ENTERED_AT: "2026-12-01T09:00:00Z" }],
+        hasNextPage: false,
+      },
+    });
+    const orders = Array.from({ length: 150 }, (_, i) => String(1000 + i));
+    const out = await listOrderConfirmations(orders);
+    expect(fabricQuery).toHaveBeenCalledTimes(2);
+    const [query, vars] = fabricQuery.mock.calls[0];
+    expect(query).toMatch(/confirmations\(first: 5000, after: \$after, filter: \{ ORDER_NO: \{ in: \$o \} \}\)/);
+    expect(vars.o).toHaveLength(100);
+    expect(out[0]).toMatchObject({ orderNo: "1", operation: "0010", yieldQty: 4, isFinal: true });
+    expect(await listOrderConfirmations([])).toEqual([]);
   });
 });

@@ -8,6 +8,7 @@ import {
   buildMockConfirmations,
   buildMockLastConfirmations,
   buildMockBuildRequestOps,
+  buildMockOrderConfirmations,
   MOCK_SHOP_FLOOR_CAPACITY,
   MOCK_SHOP_FLOOR_EMPLOYEES,
   MOCK_SHOP_FLOOR_WORK_CENTERS,
@@ -30,6 +31,12 @@ import {
 import { fabricDateOnly, plantLocalToInstant } from "@/lib/plantTime";
 import type { WorkdayCalendar } from "@/lib/shopFloorRisk";
 import { SAP_CAPACITY_FIELDS, sapCapacityByWorkCenter, type SapCapacity, type SapCapacityRow } from "@/lib/shopFloorShifts";
+import {
+  ORDER_CONFIRMATION_FIELDS,
+  toOrderConfirmation,
+  type OrderConfirmation,
+  type OrderConfirmationRow,
+} from "@/lib/shopFloorOrderTree";
 import {
   BUILD_REQUEST_OP_FIELDS,
   toBuildRequestOp,
@@ -208,7 +215,11 @@ const IN_FILTER_MAX = 100;
  * done — what the kiosk needs to know an order's later steps for "at risk",
  * without reading the whole plant. 100 orders a request, sent together.
  */
-export async function listShopFloorOrderOps(orderNos: readonly string[]): Promise<ShopFloorOp[]> {
+export async function listShopFloorOrderOps(
+  orderNos: readonly string[],
+  /** Every column a work center's page shows (the Orders view) instead of the lean ones. */
+  detail = false,
+): Promise<ShopFloorOp[]> {
   const orders = [...new Set(orderNos.filter(Boolean))].sort();
   if (orders.length === 0) return [];
   if (!SHOP_FLOOR_LIVE) {
@@ -223,7 +234,7 @@ export async function listShopFloorOrderOps(orderNos: readonly string[]): Promis
   for (let i = 0; i < orders.length; i += IN_FILTER_MAX) chunks.push(orders.slice(i, i + IN_FILTER_MAX));
   const pages = await Promise.all(
     chunks.map((o) =>
-      readSchedule(SHOP_FLOOR_OVERVIEW_FIELDS, {
+      readSchedule(detail ? SHOP_FLOOR_DETAIL_FIELDS : SHOP_FLOOR_OVERVIEW_FIELDS, {
         varDefs: "$o: [String!]",
         filterArg: "filter: { ORDER_NO: { in: $o } }",
         variables: { o },
@@ -345,6 +356,32 @@ export async function listBuildRequestOps(): Promise<BuildRequestOp[]> {
   if (!SHOP_FLOOR_LIVE) return mockDelay(buildMockBuildRequestOps().map(toBuildRequestOp));
   const rows = await readAll<BuildRequestOpRow>(SHOP_FLOOR_BUILD_REQUEST_TABLE, BUILD_REQUEST_OP_FIELDS);
   return rows.map(toBuildRequestOp);
+}
+
+/**
+ * Every confirmation on the given ORDERS — the Orders view's done steps. The
+ * table has no operation text. 100 orders a request, sent together: ~1 s
+ * warm for 100 recent orders (live, 2026-12-02).
+ */
+export async function listOrderConfirmations(orderNos: readonly string[]): Promise<OrderConfirmation[]> {
+  const orders = [...new Set(orderNos.filter(Boolean))].sort();
+  if (orders.length === 0) return [];
+  if (!SHOP_FLOOR_LIVE) {
+    const wanted = new Set(orders);
+    return mockDelay(buildMockOrderConfirmations().filter((r) => wanted.has(r.ORDER_NO ?? "")).map(toOrderConfirmation));
+  }
+  const chunks: string[][] = [];
+  for (let i = 0; i < orders.length; i += IN_FILTER_MAX) chunks.push(orders.slice(i, i + IN_FILTER_MAX));
+  const pages = await Promise.all(
+    chunks.map((o) =>
+      readAll<OrderConfirmationRow>(SHOP_FLOOR_CONFIRMATION_TABLE, ORDER_CONFIRMATION_FIELDS, {
+        varDefs: "$o: [String!]",
+        filterArg: "filter: { ORDER_NO: { in: $o } }",
+        variables: { o },
+      }),
+    ),
+  );
+  return pages.flat().map(toOrderConfirmation);
 }
 
 /** `tbl_arc_employee` — the kiosk's badge check. EMPLOYEE_NUMBER IS the badge number (Tim, 2026-11-12). */

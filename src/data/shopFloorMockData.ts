@@ -7,6 +7,7 @@ import type {
 import type { SapCapacityRow } from "@/lib/shopFloorShifts";
 import type { ShopFloorConfirmationRow } from "@/lib/shopFloorPerformance";
 import type { BuildRequestOpRow } from "@/lib/shopFloorBuildRequests";
+import type { OrderConfirmationRow } from "@/lib/shopFloorOrderTree";
 
 // =============================================================================
 // Shop Floor Management — demo data. ALL INVENTED: work centers, orders,
@@ -145,6 +146,45 @@ export function buildMockLastConfirmations(now: Date = new Date()): { ORDER_OP_K
     ORDER_OP_KEY: `00${s.order}-0000${s.op}`,
     ENTERED_AT: asPlantLocal(new Date(now.getTime() - (s.confirmedAgo as number) * HOUR)),
   }));
+}
+
+/**
+ * The demo's confirmations by order, for the Orders view — INVENTED. Earlier
+ * steps SAP has closed (so not on the schedule) for a few demo orders, plus
+ * the partial confirmations on the Started-in-SAP ops.
+ */
+export function buildMockOrderConfirmations(now: Date = new Date()): OrderConfirmationRow[] {
+  const ago = (h: number) => asPlantLocal(new Date(now.getTime() - h * HOUR));
+  const done = (order: string, op: string, wc: string, qty: number, hoursAgo: number, scrap = 0): OrderConfirmationRow => ({
+    ORDER_OP_KEY: `00${order}-0000${op}`,
+    ORDER_NO: order,
+    OPERATION: op,
+    WORK_CENTER: wc,
+    YIELD_QTY: qty,
+    SCRAP_QTY: scrap,
+    IS_FINAL: 1,
+    ENTERED_AT: ago(hoursAgo),
+  });
+  return [
+    // The hot ignition system: kitted and wave soldered before final assembly.
+    done("1009100301", "0010", "90500001", 12, 60),
+    done("1009100301", "0030", "90100002", 12, 30, 1),
+    // SMT's late controller: paste printed before placement.
+    done("1009100103", "0010", "90100001", 240, 26),
+    // The build request's first step (as on the build-request page).
+    done("1009100601", "0010", "90100001", 5, 30),
+    // Partial confirmations on the Started-in-SAP ops (still open).
+    ...SEEDS.filter((s) => s.partial && s.confirmedAgo !== undefined).map((s) => ({
+      ORDER_OP_KEY: `00${s.order}-0000${s.op}`,
+      ORDER_NO: s.order,
+      OPERATION: s.op,
+      WORK_CENTER: s.wc,
+      YIELD_QTY: Math.round(s.qty / 2),
+      SCRAP_QTY: 0,
+      IS_FINAL: 0,
+      ENTERED_AT: ago(s.confirmedAgo as number),
+    })),
+  ];
 }
 
 export function buildMockShopFloorSchedule(now: Date = new Date()): ShopFloorScheduleRow[] {

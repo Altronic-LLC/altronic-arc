@@ -952,6 +952,7 @@ src/
 │   ├── coatingMapper.ts          Graph item ⇄ Coating Spec / Coating Check; averages, both thicknesses, OutOfSpec and Title derived on write
 │   ├── coatingAlerts.ts          The out-of-spec conformal coating email (pure)
 │   ├── shopFloor.ts              THE shop floor board rules (pure) — status first-match, late days + bands, next up (never an M order), board order, counts per work center, order priority + the kiosk's M filter (kioskOps)
+│   ├── shopFloorOrderTree.ts     The Orders view (pure) — orders with a step here → their whole route: open steps from the schedule, done steps from confirmations
 │   ├── shopFloorBuildRequests.ts The build-request page (pure) — build_request_ops rows → order → steps, sections, labels, live status from the schedule by the kiosk's rule
 │   ├── plantTime.ts              Plant time (America/New_York) — Fabric's plant-local times with a stray Z → real instants, plant days, formatting
 │   ├── shopFloorKiosk.ts         The kiosk board (pure) — sections, late pill, badge normalising (6 digits), what Start / Finish would say
@@ -1175,6 +1176,7 @@ src/
 │   ├── HarnessPartRequestDialog.tsx  Request a new or retired harness part number — portalled, emails the part-request recipients
 │   ├── mcnAtoms.tsx              MCN status / priority chips, the Register / Settings nav, McnAccessGate (configured? pilot?)
 │   ├── shopFloorAtoms.tsx        Shop Floor status / late chips, the count tiles, the plant clock + "Schedule from SAP at …" stamp, the pilot + admin gates
+│   ├── ShopFloorOrderTree.tsx    The Queue | Orders toggle and the Orders view (work center page + an area) — each order's route, steps here marked
 │   ├── shopFloorKioskStyle.ts    The kiosk's palette, font and label style — shared by its Schedule and Performance views
 │   ├── ShopFloorKioskPerformance.tsx The kiosk's Performance tab — confirmed output cards, earned hours by day, late + at risk here, what waits on FOB data
 │   ├── McnFields.tsx             MCN dialog shell, scope-line editor, single-person picker, distribution ticks
@@ -10115,6 +10117,40 @@ names exists). Read whole, keyed on the SAP load.
   is M holding #2, 1009100302 is priority 3; 1009100601 is a B order on WAVE
   SOLDER / TEST; `buildMockBuildRequestOps` has one order of each kind; the
   demo user supervises a "Build requests" area (no work centers).
+
+**Queue | Orders** (Tim, 2026-12-02: "I really like the build request view")
+— `components/ShopFloorOrderTree.tsx`, rules `lib/shopFloorOrderTree.ts`. A
+toggle on a work center's page and on the overview when a SET of work centers
+is picked (an area, My areas, no area — not All, which would be every order at
+the plant). `?view=orders|queue`, remembered per browser (`arc-shopfloor-view`)
+only when PRESSED (`useShopFloorViewMode`). No Fabric change:
+
+- **Orders shown** = those with an open board step at the work centers looked
+  at (stale only with Show old); in the queue view's order (best `boardRank`
+  here); 100 then Show all; closed by default.
+- **Open steps** come from `listShopFloorOrderOps(orders, detail = true)` (all
+  columns, 100 orders a request); until it lands, the steps here alone. Where
+  both reads have a step, the whole-order row is used with the screen's own
+  `sapActivity` / `lastConfirmedAt` — the lean overview copy has no text.
+- **Done steps** come from `confirmations` by ORDER_NO (`listOrderConfirmations`,
+  100 orders a request, ~1 s warm for 100 recent orders, live 2026-12-02): a
+  step with confirmations that's off the schedule is done. **That table has no
+  operation text**, so a done step shows number + work center only; a step SAP
+  closed with NO confirmation (backflushed) isn't listed — both said on screen.
+  A partial confirmation sits on its open step. `IS_QTY_COMPLETE` = done.
+- Status / timing per open step are the board's (`shopFloorStatus`,
+  `jobTiming`), claims from every work center.
+
+**The kiosk shows the operation description** (suggested from the floor,
+2026-12-02): the queue row's order column is two lines — order · op, then HOT
+and `operationText` (300 px, ellipsis) — so HOT left the material column,
+where it squeezed real material numbers. **Next up** gives it its own line
+(30 px bold) ABOVE the material line (Tim, 2026-12-02), and the card stays
+~290 px: heading 62 → 56, material 32 → 26, details 30 → 28, gap 10 → 7,
+`lineHeight: 1.2` on the lines (`ONE_LINE`). Measure the card before changing
+it (`SHOT_EVAL` on the Next up button's `offsetHeight`) — every pixel it grows
+comes off the queue below. Running cards lead their material line with it
+(bold), no extra line.
 
 ### Manufacturing Change Notices (Operations, PMO site)
 

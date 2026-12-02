@@ -69,6 +69,11 @@ describe("ShopFloorKioskView", () => {
     expect(await screen.findByRole("button", { name: /Next up: order 1009100103 op 0020, late/ })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "90100001 · SMT LINE 1" })).toBeInTheDocument();
     expect(screen.getByText("LATE · ORDER DUE 2 DAYS AGO")).toBeInTheDocument();
+    // What the step is, before what it's for (the operation description).
+    const nextUp = screen.getByRole("button", { name: /Next up: order 1009100103/ });
+    expect(within(nextUp).getByText("PLACE COMPONENTS")).toBeInTheDocument();
+    expect(within(nextUp).getByText(/^9100-0103-00 PCB ASSY/)).toBeInTheDocument(); // the material, a line below
+    expect(within(screen.getByText("1009100104 · 0010").closest("button")!).getByText("PRINT PASTE")).toBeInTheDocument();
     // Running is a badge scan only: M. Lopez, how long, and no SAP partials.
     expect(await screen.findByText("M. Lopez")).toBeInTheDocument();
     expect(screen.getByText("38 m")).toBeInTheDocument();

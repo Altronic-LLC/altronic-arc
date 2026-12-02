@@ -937,7 +937,10 @@ function NextUp({
         display: "flex",
         flexDirection: "column",
         alignItems: "flex-start",
-        gap: 10,
+        // 7, not 10, and the sizes below: the operation description has its own
+        // line now (Tim, 2026-12-02) and the card keeps its 290 px — every
+        // pixel it grows comes off the queue under it.
+        gap: 7,
         textAlign: "left",
         borderRadius: 22,
         padding: "24px 36px",
@@ -974,25 +977,19 @@ function NextUp({
           </span>
         )}
       </div>
-      <div style={{ fontSize: 62, fontWeight: 800, lineHeight: 1.1 }}>
+      <div style={{ fontSize: 56, fontWeight: 800, lineHeight: 1.1 }}>
         Order {op.orderNo} · Op {op.operation}
       </div>
-      <div
-        style={{
-          fontSize: 32,
-          fontWeight: 500,
-          maxWidth: "100%",
-          whiteSpace: "nowrap",
-          overflow: "hidden",
-          textOverflow: "ellipsis",
-        }}
-      >
+      {/* What to do first, then what it's for — each on its own line
+          (suggested from the floor, then Tim, 2026-12-02). */}
+      {op.operationText && <div style={{ ...ONE_LINE, fontSize: 30, fontWeight: 800 }}>{op.operationText}</div>}
+      <div style={{ ...ONE_LINE, fontSize: 26, fontWeight: 500 }}>
         {op.material} {op.materialDesc}
       </div>
       {/* One line, never wrapping: a second line pushes the queue's last row
           off the 1080 stage. "Start", not "Scheduled start", for the room the
           work figure needs beside an old date like "Nov 9, 12:44 PM". */}
-      <div style={{ display: "flex", gap: 36, fontSize: 30, fontWeight: 600, whiteSpace: "nowrap", maxWidth: "100%", overflow: "hidden" }}>
+      <div style={{ display: "flex", gap: 36, fontSize: 28, fontWeight: 600, lineHeight: 1.2, whiteSpace: "nowrap", maxWidth: "100%", overflow: "hidden" }}>
         <span>
           {formatQty(op.qtyRemaining)} {uomLabel(op.uom)} to run
         </span>
@@ -1008,6 +1005,15 @@ function NextUp({
     </button>
   );
 }
+
+/** A card line that never wraps: a long one ends in "…". */
+const ONE_LINE: CSSProperties = {
+  lineHeight: 1.2,
+  maxWidth: "100%",
+  whiteSpace: "nowrap",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+};
 
 function QueueRow({
   op,
@@ -1079,15 +1085,26 @@ function QueueRow({
       }}
     >
       <span style={{ width: 44, fontSize: 28, fontWeight: 700, color: C.muted }}>{rank}</span>
-      <span style={{ width: 260, fontSize: 28, fontWeight: 700, whiteSpace: "nowrap" }}>
-        {op.orderNo} · {op.operation}
+      {/* The job: its number, then HOT and what the step is (the operation
+          description, 2026-12-02). Each on one line — a second line overflows
+          the 76 px row. */}
+      <span style={{ width: 300, flex: "none", minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
+        <span style={{ fontSize: 28, fontWeight: 700, whiteSpace: "nowrap" }}>
+          {op.orderNo} · {op.operation}
+        </span>
+        {(op.hot || op.operationText) && (
+          <span style={{ fontSize: 20, color: C.text2, display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+            {/* HOT on any row — a stuck hot job (missing parts, waiting) is the one a supervisor most needs to see. */}
+            {op.hot && <HotBadge size={15} />}
+            <span title={op.operationText} style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              {op.operationText}
+            </span>
+          </span>
+        )}
       </span>
       <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
-        {/* One line, never wrapping: a second line overflows the 76 px row. */}
-        <span style={{ fontSize: 26, fontWeight: 700, display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-          {/* HOT on any row — a stuck hot job (missing parts, waiting) is the one a supervisor most needs to see. */}
-          {op.hot && <HotBadge size={17} />}
-          <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{op.material}</span>
+        <span style={{ fontSize: 26, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+          {op.material}
         </span>
         <span style={{ fontSize: 22, color: C.text2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
           {status === "waiting" ? `Waits on op ${op.waitingOnOp ?? "—"} · ` : ""}
@@ -1214,6 +1231,7 @@ function RunningCard({
           textOverflow: "ellipsis",
         }}
       >
+        {entry.op?.operationText && <span style={{ fontWeight: 700 }}>{entry.op.operationText} · </span>}
         {entry.material} {entry.materialDesc}
       </span>
     </button>

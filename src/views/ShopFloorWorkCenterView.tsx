@@ -6,9 +6,11 @@ import {
   usePlantClock,
   useShopFloorBoardStatus,
   useShopFloorSchedule,
+  useShopFloorViewMode,
   useShopFloorWorkCenterOps,
   useShopFloorWorkCenters,
 } from "@/hooks/useShopFloor";
+import { ShopFloorOrderTree, ShopFloorViewToggle } from "@/components/ShopFloorOrderTree";
 import { useOpenSfbClaims, useRecentlyFinishedKeys } from "@/hooks/useShopFloorClaims";
 import { useSortableTable } from "@/hooks/useSortableTable";
 import { useAtRiskContext, useWithSapActivity } from "@/hooks/useShopFloorRisk";
@@ -159,6 +161,8 @@ function WorkCenterScreen() {
   const workCenters = useShopFloorWorkCenters();
   const isPhone = useIsPhone();
   const [showOld, setShowOld] = useState(false);
+  // Queue (one row per step here) or Orders (each order's whole route).
+  const [viewMode, setViewMode] = useShopFloorViewMode();
   // Hot only, in the address so it can be bookmarked or sent.
   const [searchParams, setSearchParams] = useSearchParams();
   const hotOnly = searchParams.get("hot") === "1";
@@ -203,6 +207,11 @@ function WorkCenterScreen() {
   const hotCount = useMemo(() => all.filter((o) => o.hot && !o.stale).length, [all]);
   const counts = useMemo(() => countOps(all, now, claimed, risk.ctx), [all, now, claimed, risk.ctx]);
   const next = useMemo(() => nextUp(all, claimed), [all, claimed]);
+  const workCenterNames = useMemo(
+    () => new Map((workCenters.data ?? []).map((w) => [w.code, w.name])),
+    [workCenters.data],
+  );
+  const scopeSet = useMemo(() => new Set([workCenter]), [workCenter]);
   const name =
     workCenters.data?.find((w) => w.code === workCenter)?.name ||
     all.find((o) => o.workCenterName)?.workCenterName ||
@@ -263,6 +272,7 @@ function WorkCenterScreen() {
           <NextUpCard op={next} now={now} workLeft={workLeft} risk={risk.ctx} />
 
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <ShopFloorViewToggle value={viewMode} onChange={setViewMode} />
             {(hotCount > 0 || hotOnly) && (
               <label className="flex items-center gap-2 text-sm text-fg-muted">
                 <input type="checkbox" checked={hotOnly} onChange={(e) => setHotOnly(e.target.checked)} />
@@ -278,7 +288,19 @@ function WorkCenterScreen() {
             )}
           </div>
 
-          {table.rows.length === 0 ? (
+          {viewMode === "orders" ? (
+            <ShopFloorOrderTree
+              scopeOps={all}
+              scope={scopeSet}
+              now={now}
+              claims={claimsQ.data ?? []}
+              finishedKeys={finishedKeys}
+              risk={risk.ctx}
+              workCenterNames={workCenterNames}
+              includeOld={showOld}
+              hotOnly={hotOnly}
+            />
+          ) : table.rows.length === 0 ? (
             <div className="rounded-lg border border-dashed border-border py-12 text-center text-fg-muted">
               {all.length === 0
                 ? "No open operations at this work center."
