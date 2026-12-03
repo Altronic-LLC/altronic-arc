@@ -5,8 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 //
 // The column was added after the list was live. Selecting a column the list
 // hasn't got 400s the WHOLE read, which would make every quote vanish — so the
-// read asks for it and, on a 400 only, retries without and remembers. A write
-// naming it is then refused, naming the script. Invisible from mock mode.
+// read STEPS DOWN on a 400 only (first without the BusinessIT#82 columns, then
+// without ProjectFolder too) and remembers. A write naming a missing column is
+// then refused, naming the script. Invisible from mock mode.
 // =============================================================================
 
 const graphFetch = vi.hoisted(() => vi.fn());
@@ -69,18 +70,30 @@ describe("Quotes — ProjectFolder column", () => {
   it("selects ProjectFolder and reads it trimmed", async () => {
     graphFetchAll.mockResolvedValueOnce([ITEM]);
     const [q] = await listQuotes();
-    expect(graphFetchAll.mock.calls[0][0]).toMatch(/,ProjectFolder\)/);
+    expect(graphFetchAll.mock.calls[0][0]).toMatch(/,ProjectFolder[,)]/);
     expect(q.projectFolder).toBe("IQ-COO-0042 Job");
   });
 
-  it("a 400 retries WITHOUT the column, so the quotes still load, and remembers", async () => {
-    graphFetchAll.mockRejectedValueOnce(bad()).mockResolvedValueOnce([ITEM]).mockResolvedValueOnce([ITEM]);
+  it("one 400 drops only the newer columns — ProjectFolder is still asked for", async () => {
+    graphFetchAll.mockRejectedValueOnce(bad()).mockResolvedValueOnce([ITEM]);
     expect(await listQuotes()).toHaveLength(1);
-    expect(graphFetchAll.mock.calls[1][0]).not.toMatch(/ProjectFolder/);
+    expect(graphFetchAll.mock.calls[1][0]).toMatch(/ProjectFolder/);
+    expect(graphFetchAll.mock.calls[1][0]).not.toMatch(/LeadTime/);
+    expect(quoteFolderColumnAvailable()).toBe(true);
+  });
+
+  it("a second 400 retries WITHOUT the column, so the quotes still load, and remembers", async () => {
+    graphFetchAll
+      .mockRejectedValueOnce(bad())
+      .mockRejectedValueOnce(bad())
+      .mockResolvedValueOnce([ITEM])
+      .mockResolvedValueOnce([ITEM]);
+    expect(await listQuotes()).toHaveLength(1);
+    expect(graphFetchAll.mock.calls[2][0]).not.toMatch(/ProjectFolder/);
     expect(quoteFolderColumnAvailable()).toBe(false);
     await listQuotes();
-    expect(graphFetchAll).toHaveBeenCalledTimes(3);
-    expect(graphFetchAll.mock.calls[2][0]).not.toMatch(/ProjectFolder/);
+    expect(graphFetchAll).toHaveBeenCalledTimes(4);
+    expect(graphFetchAll.mock.calls[3][0]).not.toMatch(/ProjectFolder/);
   });
 
   it("anything but a 400 propagates", async () => {
@@ -100,7 +113,7 @@ describe("Quotes — ProjectFolder column", () => {
   });
 
   it("refuses a folder write while the column is missing, naming the script", async () => {
-    graphFetchAll.mockRejectedValueOnce(bad()).mockResolvedValueOnce([ITEM]);
+    graphFetchAll.mockRejectedValueOnce(bad()).mockRejectedValueOnce(bad()).mockResolvedValueOnce([ITEM]);
     await listQuotes();
     await expect(updateQuoteFields(7, { projectFolder: "X" }, toQuote(ITEM))).rejects.toThrow(
       /create-quote-lists\.ps1/,

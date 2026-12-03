@@ -40,6 +40,13 @@
     column a list hasn't got 400s the WHOLE read, so re-run this script
     against the live lists BEFORE that version deploys.
 
+    COLUMNS ADDED FOR BusinessIT#82 (2026-12-03) — LeadTime, CustomerDataRev,
+    StatusNote (text) and AssignedTo (single person) on Quotes; MOQ (text, shown "MOQ / Mult")
+    LineNotes (plain note) and LineNotesTable (plain note, JSON) on Quote Assemblies; the "Labor/Component
+    quotes in process" and "Ready to quote" status choices. ARC steps down to
+    a read without the columns if they're missing and refuses to save them
+    until they exist, so it's safe either way round — run it to turn them on.
+
     COLUMNS ADDED IN v0.232.0 (Ray, 2026-11-24) — TargetPriceEur and
     EurUsdRate on Quote Assemblies, and ProjectFolder (text) on Quotes. ARC reads without them if they're missing
     (and refuses a euro target until they exist), so this one is safe either
@@ -147,6 +154,10 @@ function YesNo($name, $display, [bool]$Default) {
 function People($name, $display) {
     @{ name = $name; displayName = $display; personOrGroup = @{ allowMultipleSelection = $true; chooseFromType = "peopleOnly" } }
 }
+# SINGLE person. ARC reads both halves and writes a bare integer.
+function Person($name, $display) {
+    @{ name = $name; displayName = $display; personOrGroup = @{ allowMultipleSelection = $false; chooseFromType = "peopleOnly" } }
+}
 # SINGLE-value lookup. The target list id is filled in at run time, once the
 # target exists (lists are created in dependency order).
 function Lookup($name, $display, $targetList, [switch]$Indexed) {
@@ -204,8 +215,11 @@ $Lists = @(
                 name = "Status"; displayName = "Status"
                 # The live column as of 2026-11-24: Draft removed, the "Waiting
                 # on…" statuses added, no default (a new quote has no status).
+                # "Labor/Component quotes in process" and "Ready to quote" added
+                # 2026-12-03 (BusinessIT#82); Ready to quote emails
+                # VITE_QUOTE_READY_TO_QUOTE_ALERTS. A re-run ADDS missing choices.
                 # ARC reads the LIVE choices, so a later change needs no code.
-                choice = @{ choices = @("Sent", "Won", "Lost", "Expired", "Waiting on labor", "Waiting on customer", "Waiting on material quotes", "Revisiting COGS", "Engineering Task in process"); displayAs = "dropDownMenu"; allowTextEntry = $false }
+                choice = @{ choices = @("Labor/Component quotes in process", "Ready to quote", "Sent", "Won", "Lost", "Expired", "Waiting on labor", "Waiting on customer", "Waiting on material quotes", "Revisiting COGS", "Engineering Task in process"); displayAs = "dropDownMenu"; allowTextEntry = $false }
             },
             (Number "ValidityDays" "Validity Days" "none" 30),
             (Text "ContactName" "Contact Name"),
@@ -226,6 +240,13 @@ $Lists = @(
             # The NAME of the quote's project folder directly under
             # General/IC Quotes (Ray, 2026-11-24). Shared by every rev.
             (Text "ProjectFolder" "Project Folder"),
+            # BusinessIT#82 (2026-12-03). Printed: the lead time and the
+            # revision of the customer's data. Internal: the status note and
+            # who the quote is Assigned to (a SINGLE person).
+            (Text "LeadTime" "Lead Time"),
+            (Text "CustomerDataRev" "Customer Data Rev"),
+            (Text "StatusNote" "Status Note"),
+            (Person "AssignedTo" "Assigned To"),
             # JSON: the page-two Alternates table (three manufacturer options
             # + a reason per row). Plain text, never rich.
             (Note "Alternates" "Alternates"),
@@ -274,6 +295,13 @@ $Lists = @(
             (Number "TargetPriceEur" "Target Price (EUR)"),
             (Number "EurUsdRate" "EUR to USD Rate"),
             (Number "EstimatedEAU" "Estimated EAU" "none"),
+            # BusinessIT#82 (2026-12-03): printed on the customer quote.
+            # "MOQ / Mult" — free text as typed ("100 / 25"), Ray 2026-12-03.
+            (Text "MOQ" "MOQ / Mult"),
+            (Note "LineNotes" "Line Notes"),
+            # JSON: an optional table under the note — itemizing an NRE charge,
+            # say (Ray, 2026-12-03). Printed. Plain text, never rich.
+            (Note "LineNotesTable" "Line Notes Table"),
             (Currency "CustomerPrice" "Customer Price")
         )
         retired      = @("LineType")
@@ -560,7 +588,7 @@ Write-Host "  the second must REPLACE the stored value, not double the thread." 
 
 Write-Host "`nWRITE / READ-BACK CHECK: a 2xx from a write is not proof a value landed (the DisplayName trap)." -ForegroundColor Yellow
 Write-Host "  Before building on these lists, write one value into each column through Graph and read it back" -ForegroundColor Yellow
-Write-Host "  — at minimum PersonName on Quote Roles, the lookups (bare integers), LaborCost, Alternates, the task ids, CustomerType, TargetPrice, TargetPriceEur, EurUsdRate, EstimatedEAU and ProjectFolder." -ForegroundColor Yellow
+Write-Host "  — at minimum PersonName on Quote Roles, the lookups (bare integers), LaborCost, Alternates, the task ids, CustomerType, TargetPrice, TargetPriceEur, EurUsdRate, EstimatedEAU, ProjectFolder, LeadTime, CustomerDataRev, StatusNote, AssignedTo (a bare integer), MOQ, LineNotes and LineNotesTable." -ForegroundColor Yellow
 
 Write-Host "`nList ids — add to .env.local, to the GitHub repo variables, and to deploy.yml's named list:" -ForegroundColor Cyan
 foreach ($spec in $Lists) { Write-Host "  $($spec.envVar)=$($listIds[$spec.name])" -ForegroundColor Green }

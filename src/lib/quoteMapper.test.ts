@@ -254,6 +254,10 @@ describe("toQuote", () => {
       contactName: "Mark",
       budgetary: true,
       customerReference: "RFQ 4471",
+      customerDataRev: "",
+      leadTime: "",
+      assignedTo: null,
+      statusNote: "",
       customerType: "Arcline",
       projectContext: "Fleet refresh, 2027",
       projectFolder: "",
@@ -313,6 +317,8 @@ describe("toQuoteAssembly / toQuoteCustomer / toQuoteRoleEntry", () => {
         TargetPriceEur: 937.5,
         EurUsdRate: 1.12,
         EstimatedEAU: "120",
+        MOQ: " 100 / 25 ",
+        LineNotes: "Includes bracket.",
         CustomerPrice: 1070.26,
       }),
     );
@@ -335,13 +341,19 @@ describe("toQuoteAssembly / toQuoteCustomer / toQuoteRoleEntry", () => {
       targetPriceEur: 937.5,
       eurUsdRate: 1.12,
       estimatedEau: 120,
+      moq: "100 / 25",
+      lineNotes: "Includes bracket.",
+      lineTable: null,
+      lineTableCorrupt: false,
       customerPrice: 1070.26,
     });
   });
 
-  it("Customer type reads only the three choices; EAU only a whole number ≥ 1", () => {
+  it("Customer type reads AS STORED (SharePoint's choices, not a list in code); EAU only a whole number ≥ 1", () => {
     expect(toQuote(item({ CustomerType: "Cooper" })).customerType).toBe("Cooper");
-    expect(toQuote(item({ CustomerType: "Someone else" })).customerType).toBeNull();
+    // A type added in SharePoint reads as itself; blank is none.
+    expect(toQuote(item({ CustomerType: " Distributor " })).customerType).toBe("Distributor");
+    expect(toQuote(item({ CustomerType: "" })).customerType).toBeNull();
     for (const raw of [undefined, null, "", 0, -3, 2.5, "x"]) {
       expect(toQuoteAssembly(item({ Title: "A", EstimatedEAU: raw })).estimatedEau, String(raw)).toBeNull();
     }
@@ -412,6 +424,10 @@ const QUOTE: Quote = {
   budgetaryText: "",
   quoteNotes: "",
   customerReference: "",
+  customerDataRev: "",
+  leadTime: "",
+  assignedTo: null,
+  statusNote: "",
   customerType: null,
   projectContext: "",
   projectFolder: "",
@@ -546,6 +562,10 @@ const ASSEMBLY: QuoteAssembly = {
   targetPriceEur: null,
   eurUsdRate: null,
   estimatedEau: null,
+  moq: "",
+  lineNotes: "",
+  lineTable: null,
+  lineTableCorrupt: false,
   customerPrice: 100,
 };
 

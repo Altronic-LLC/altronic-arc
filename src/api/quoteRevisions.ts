@@ -89,6 +89,9 @@ export async function createQuoteRevision(quoteId: number): Promise<{ quote: Quo
       budgetaryText: source.budgetaryText,
       quoteNotes: source.quoteNotes,
       customerReference: source.customerReference,
+      customerDataRev: source.customerDataRev,
+      leadTime: source.leadTime,
+      assignedTo: source.assignedTo,
       customerType: source.customerType,
       projectContext: source.projectContext,
       // Every rev shares the quote's one project folder.
@@ -116,6 +119,11 @@ export async function createQuoteRevision(quoteId: number): Promise<{ quote: Quo
     warnings.push(`Couldn't read the lines to copy to ${newRev}: ${errText(err)}`);
   }
   for (const a of sourceAssemblies) {
+    if (a.lineTableCorrupt) {
+      warnings.push(
+        `Line ${a.lineNo}'s notes table on ${source.quoteNumber} couldn't be read, so it starts empty on ${newRev}.`,
+      );
+    }
     try {
       await createQuoteAssembly({
         quoteId: created.id,
@@ -135,6 +143,10 @@ export async function createQuoteRevision(quoteId: number): Promise<{ quote: Quo
         targetPriceEur: a.targetPriceEur,
         eurUsdRate: a.eurUsdRate,
         estimatedEau: a.estimatedEau,
+        moq: a.moq,
+        lineNotes: a.lineNotes,
+        // A table ARC couldn't read starts empty on the new rev (warned below).
+        lineTable: a.lineTable,
         customerPrice: a.customerPrice,
       });
     } catch (err) {

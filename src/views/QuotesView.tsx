@@ -5,10 +5,15 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, FileText, MessageSquare, Paperclip, Plus, SlidersHorizontal } from "lucide-react";
 import { QUOTES_CONFIGURED } from "@/api/config";
 import { listQuoteAssemblies } from "@/api/quoteAssemblies";
-import { QUOTE_ASSEMBLIES_KEY, useQuoteStatusChoices, useQuotes } from "@/hooks/useQuotes";
+import {
+  QUOTE_ASSEMBLIES_KEY,
+  useQuoteCustomerTypeChoices,
+  useQuoteStatusChoices,
+  useQuotes,
+} from "@/hooks/useQuotes";
 import { useQuoteCustomers } from "@/hooks/useQuoteCustomers";
 import { useMyQuoteAccess, type MyQuoteAccess } from "@/hooks/useQuoteRoles";
-import { QUOTE_CUSTOMER_TYPES, QUOTE_STATUSES, type Quote, type QuoteCustomer, type QuoteStatus } from "@/types/quote";
+import { QUOTE_STATUSES, type Quote, type QuoteCustomer, type QuoteStatus } from "@/types/quote";
 import { isLatestRevision, latestRevisions } from "@/lib/quoteNumber";
 import { priceQuote, quoteTargetSummary } from "@/lib/quotePricing";
 import { quoteExpiryDate } from "@/lib/quotePdfModel";
@@ -171,10 +176,10 @@ interface QuoteRow {
 
 /** The `type=` value for quotes with no customer type set. */
 const TYPE_NOT_SET = "none";
-const TYPE_OPTIONS = [
-  ...QUOTE_CUSTOMER_TYPES.map((t) => ({ value: t, label: t })),
-  { value: TYPE_NOT_SET, label: "Not set" },
-];
+/** The type filter's options: the column's live choices, then Not set. */
+function typeOptions(types: readonly string[]) {
+  return [...types.map((t) => ({ value: t, label: t })), { value: TYPE_NOT_SET, label: "Not set" }];
+}
 
 function buildColumns(canSeeCost: boolean): SortColumn<QuoteRow>[] {
   const cols: SortColumn<QuoteRow>[] = [
@@ -191,6 +196,8 @@ function buildColumns(canSeeCost: boolean): SortColumn<QuoteRow>[] {
       noFilter: true,
     },
     { key: "status", label: "Status", value: (r) => quoteStatusLabel(r.quote.status) },
+    // Who is working the quote (BusinessIT#82) — a person, so it filters by value.
+    { key: "assigned", label: "Assigned", value: (r) => r.quote.assignedTo?.displayName ?? "" },
     {
       key: "annualRevenue",
       label: "Annual Revenue",
@@ -221,6 +228,7 @@ function QuotesList({ access }: { access: MyQuoteAccess }) {
   const { data: quotes = [], isLoading, error, refetch } = useQuotes();
   const { data: customers = [] } = useQuoteCustomers();
   const { data: liveStatuses = QUOTE_STATUSES as readonly string[] } = useQuoteStatusChoices();
+  const { data: liveTypes = [] } = useQuoteCustomerTypeChoices();
   const { data: assemblies = [] } = useQuery({
     queryKey: QUOTE_ASSEMBLIES_KEY,
     queryFn: listQuoteAssemblies,
@@ -290,6 +298,8 @@ function QuotesList({ access }: { access: MyQuoteAccess }) {
         r.quote.contactName,
         r.quote.contactEmail,
         r.quote.customerReference,
+        r.quote.statusNote,
+        r.quote.assignedTo?.displayName ?? "",
       ]
         .join(" ")
         .toLowerCase();
@@ -437,7 +447,7 @@ function QuotesList({ access }: { access: MyQuoteAccess }) {
           <ChoiceSelect
             value={typeFilter}
             onChange={(v) => setParam("type", v)}
-            options={TYPE_OPTIONS}
+            options={typeOptions(liveTypes)}
             emptyLabel="Any type"
             searchPlaceholder="Search types…"
           />
@@ -533,6 +543,7 @@ function SupersededChip({ row }: { row: QuoteRow }) {
 
 function QuoteCard({ row, canSeeCost, onOpen }: { row: QuoteRow; canSeeCost: boolean; onOpen: () => void }) {
   const lines: Array<[string, string]> = [
+    ["Assigned", row.quote.assignedTo?.displayName ?? "—"],
     ["Annual revenue", formatMoney(row.annualRevenue)],
     ...(canSeeCost ? ([["GM %", formatPct(row.gmPct)]] as Array<[string, string]>) : []),
   ];
@@ -555,6 +566,7 @@ function QuoteCard({ row, canSeeCost, onOpen }: { row: QuoteRow; canSeeCost: boo
       {row.quote.customerReference && (
         <p className="truncate text-xs text-fg-muted">{row.quote.customerReference}</p>
       )}
+      {row.quote.statusNote && <p className="truncate text-xs text-fg-muted">{row.quote.statusNote}</p>}
       <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
         {lines.map(([label, value]) => (
           <div key={label} className="contents">
@@ -597,9 +609,15 @@ function Row({ row, canSeeCost, onOpen }: { row: QuoteRow; canSeeCost: boolean; 
       <td className="max-w-[11rem] truncate px-4 py-2 text-fg-muted" title={quote.customerReference || undefined}>
         {quote.customerReference || "—"}
       </td>
-      <td className="px-4 py-2">
+      <td className="max-w-[14rem] px-4 py-2">
         <QuoteStatusChip status={quote.status} />
+        {quote.statusNote && (
+          <p className="mt-0.5 truncate text-xs text-fg-muted" title={quote.statusNote}>
+            {quote.statusNote}
+          </p>
+        )}
       </td>
+      <td className="max-w-[10rem] truncate px-4 py-2 text-fg-muted">{quote.assignedTo?.displayName ?? "—"}</td>
       <td className="whitespace-nowrap px-4 py-2 tabular-nums text-fg">{formatMoney(row.annualRevenue)}</td>
       {canSeeCost && <td className="whitespace-nowrap px-4 py-2 tabular-nums text-fg-muted">{formatPct(row.gmPct)}</td>}
       <td className="px-2 py-2">
