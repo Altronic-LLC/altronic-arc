@@ -4799,8 +4799,11 @@ Category, logs every change and lists questions for her.
   Material beside Turning Parts, Connectors). That is Teresa's taxonomy, on
   purpose; don't "tidy" it.
 
-`scripts/set-supplier-categories.ps1` (was `backfill-supplier-core-competency.ps1`;
-its SAP `-PlanTo` step is in git history) does it in three steps, each a
+**The load is done (2026-12-03) and the script is OUT of the repo** — it was
+one-time. It's in git history (`scripts/set-supplier-categories.ps1`, removed
+on branch shopfloor-job-filters; before that `backfill-supplier-core-competency.ps1`
+with its SAP `-PlanTo` step) and a copy sits beside Teresa's file in
+`Supplier Eval`. It did it in three steps, each a
 test run with `-WhatIf` (or no `-Apply`) that writes NOTHING to SharePoint
 and a review CSV beside the input:
 

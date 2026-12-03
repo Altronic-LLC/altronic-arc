@@ -66,7 +66,8 @@ const SELECT =
 
 /**
  * `Category` (2026-12-03) came after the list and is added by
- * scripts/set-supplier-categories.ps1, which runs separately from any deploy.
+ * the one-time set-supplier-categories.ps1 load (2026-12-03; the script is in
+ * git history), which ran separately from any deploy.
  * Selecting a column a list hasn't got 400s the WHOLE read, so a read asks for
  * it and, on a 400 only, retries without and remembers (the MRB Watchers
  * arrangement). A write naming it is then refused, naming the script.
@@ -84,7 +85,7 @@ export function __resetSupplierCategoryColumn(): void {
 }
 
 const CATEGORY_MISSING =
-  "The Suppliers List has no Category column yet - run scripts/set-supplier-categories.ps1 -SetupColumns.";
+  "The Suppliers List has no Category column - it is added by set-supplier-categories.ps1 -SetupColumns (in git history; ask an admin).";
 
 function refuseCategoryWhileMissing(fields: Record<string, unknown>): void {
   if (categoryColumnAvailable === false && "Category" in fields) throw new Error(CATEGORY_MISSING);

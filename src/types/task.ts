@@ -2674,7 +2674,7 @@ export const SUPPLIER_PRIMARY_SUPPLY_FOCUSES = ["Choice"] as const;
 /**
  * `Category` — a SINGLE choice, one per supplier (Supply Chain, Teresa
  * Yurcich-Shannon, 2026-12-03). Added to the Suppliers List by
- * scripts/set-supplier-categories.ps1. Mostly SAP material-group wording,
+ * the one-time set-supplier-categories.ps1 load (in git history). Mostly SAP material-group wording,
  * and deliberately mixed in level (Maintenance beside Turning Parts).
  *
  * Only the FALLBACK: screens offer the column's LIVE choices
