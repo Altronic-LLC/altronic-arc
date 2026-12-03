@@ -5,8 +5,10 @@ import type { GraphListItem } from "@/types/task";
 import type { QuoteAssembly } from "@/types/quote";
 import {
   QUOTE_ASSEMBLY_EUR_COLUMNS,
+  QUOTE_ASSEMBLY_ISSUE82_COLUMNS,
   QUOTE_ASSEMBLY_SELECT,
   applyQuoteAssemblyPatch,
+  normalizeLineTable,
   buildQuoteAssemblyCreateFields,
   buildQuoteAssemblyUpdateFields,
   compareLines,
@@ -43,57 +45,72 @@ function listPath(listId: string): string {
   return `/sites/${SITES.pmo}/lists/${listId}/items`;
 }
 
-// The euro-target columns (TargetPriceEur, EurUsdRate) were added after the
-// list was live, by scripts/create-quote-lists.ps1. Selecting a column a list
-// hasn't got 400s the WHOLE read, which would blank every quote's lines — so
-// the read asks for them, and on a 400 only retries without and remembers for
-// the session (the MRB Watchers / EIR latest-columns arrangement). A write
-// naming them while they're missing is refused, naming the script.
-let eurColumnsAvailable: boolean | null = null;
+// Columns added after the list was live — the euro target (TargetPriceEur,
+// EurUsdRate, Ray 2026-11-24), then MOQ and LineNotes (BusinessIT#82,
+// 2026-12-03), all by scripts/create-quote-lists.ps1. Selecting a column a
+// list hasn't got 400s the WHOLE read, which would blank every quote's lines —
+// so a read STEPS DOWN through these tiers on a 400 only, and remembers the
+// tier that worked for the session. A write naming a column the list was
+// found without is refused, naming the script.
+const SELECT_TIERS: readonly (readonly string[])[] = [
+  [...QUOTE_ASSEMBLY_EUR_COLUMNS, ...QUOTE_ASSEMBLY_ISSUE82_COLUMNS],
+  [...QUOTE_ASSEMBLY_EUR_COLUMNS],
+  [],
+];
+let selectTier: number | null = null;
 
-/** Test hook — forget what was learned about the euro columns. */
+/** Test hook — forget what was learned about the optional columns. */
 export function __resetQuoteAssemblyEurColumns(): void {
-  eurColumnsAvailable = null;
+  selectTier = null;
 }
 
 /** Can a line's euro target be stored? False only once a read proved the columns missing. */
 export function quoteAssemblyEurColumnsAvailable(): boolean {
-  return eurColumnsAvailable !== false;
+  return selectTier === null || selectTier <= 1;
 }
 
-function selectFor(withEur: boolean): string {
-  return withEur ? `${QUOTE_ASSEMBLY_SELECT},${QUOTE_ASSEMBLY_EUR_COLUMNS.join(",")}` : QUOTE_ASSEMBLY_SELECT;
+/** Can a line's MOQ and notes be stored? False only once a read proved the columns missing. */
+export function quoteAssemblyIssue82ColumnsAvailable(): boolean {
+  return selectTier === null || selectTier === 0;
 }
 
-async function readWithEurFallback<T>(read: (select: string) => Promise<T>): Promise<T> {
-  if (eurColumnsAvailable === false) return read(selectFor(false));
-  try {
-    const result = await read(selectFor(true));
-    eurColumnsAvailable = true;
-    return result;
-  } catch (err) {
-    // Only a 400 can mean a missing column, and only on the first read; a
-    // throttle or a refusal must never read as "the columns aren't there".
-    const missing = err instanceof GraphError && err.status === 400;
-    if (eurColumnsAvailable !== null || !missing) throw err;
-    const result = await read(selectFor(false));
-    eurColumnsAvailable = false;
-    return result;
+function selectFor(tier: number): string {
+  return [QUOTE_ASSEMBLY_SELECT, ...SELECT_TIERS[tier]].join(",");
+}
+
+async function readWithColumnFallback<T>(read: (select: string) => Promise<T>): Promise<T> {
+  if (selectTier !== null) return read(selectFor(selectTier));
+  for (let tier = 0; ; tier++) {
+    try {
+      const result = await read(selectFor(tier));
+      selectTier = tier;
+      return result;
+    } catch (err) {
+      // Only a 400 can mean a missing column; a throttle or a refusal must
+      // never read as "the columns aren't there".
+      const missing = err instanceof GraphError && err.status === 400;
+      if (!missing || tier === SELECT_TIERS.length - 1) throw err;
+    }
   }
 }
 
-function refuseEurWithoutColumns(fields: Record<string, unknown>): void {
-  if (eurColumnsAvailable !== false) return;
-  if (QUOTE_ASSEMBLY_EUR_COLUMNS.some((c) => c in fields)) {
+function refuseMissingColumns(fields: Record<string, unknown>): void {
+  if (!quoteAssemblyEurColumnsAvailable() && QUOTE_ASSEMBLY_EUR_COLUMNS.some((c) => c in fields)) {
     throw new Error(
       "The euro target can't be saved yet: the Quote Assemblies list has no TargetPriceEur / EurUsdRate " +
         "columns. Run scripts/create-quote-lists.ps1 to add them, or clear the euro target and enter dollars.",
     );
   }
+  if (!quoteAssemblyIssue82ColumnsAvailable() && QUOTE_ASSEMBLY_ISSUE82_COLUMNS.some((c) => c in fields)) {
+    throw new Error(
+      "The MOQ / Mult, line notes and notes table can't be saved yet: the Quote Assemblies list has no MOQ / LineNotes / LineNotesTable " +
+        "columns. Run scripts/create-quote-lists.ps1 to add them, or clear them and save again.",
+    );
+  }
 }
 
 async function readAssembly(listId: string, id: number): Promise<QuoteAssembly> {
-  return readWithEurFallback(async (select) =>
+  return readWithColumnFallback(async (select) =>
     toQuoteAssembly(
       await graphFetch<GraphListItem>(`${listPath(listId)}/${id}?$expand=fields($select=${select})`),
     ),
@@ -105,7 +122,7 @@ export async function listQuoteAssemblies(): Promise<QuoteAssembly[]> {
   if (USE_MOCK) return mockDelay([...quoteMockDb.assemblies].sort(compareLines).map(quoteMockClone.assembly));
   if (!SP_QUOTE_ASSEMBLIES_LIST_ID) return [];
   const listId = SP_QUOTE_ASSEMBLIES_LIST_ID;
-  const items = await readWithEurFallback((select) =>
+  const items = await readWithColumnFallback((select) =>
     graphFetchAll<GraphListItem>(`${listPath(listId)}?$expand=fields($select=${select})&$top=999`),
   );
   return items.map(toQuoteAssembly).sort(compareLines);
@@ -132,6 +149,10 @@ export async function createQuoteAssembly(input: QuoteAssemblyInput): Promise<Qu
       targetPriceEur: input.targetPriceEur ?? null,
       eurUsdRate: input.targetPriceEur != null ? (input.eurUsdRate ?? null) : null,
       estimatedEau: input.estimatedEau,
+      moq: (input.moq ?? "").trim(),
+      lineNotes: input.lineNotes ?? "",
+      lineTable: normalizeLineTable(input.lineTable),
+      lineTableCorrupt: false,
       customerPrice: input.customerPrice,
     };
     quoteMockDb.assemblies.push(row);
@@ -139,12 +160,23 @@ export async function createQuoteAssembly(input: QuoteAssemblyInput): Promise<Qu
   }
   const listId = requireListId("add an assembly");
   const createFields = buildQuoteAssemblyCreateFields(input);
-  refuseEurWithoutColumns(createFields);
+  refuseMissingColumns(createFields);
   const created = await graphFetch<GraphListItem>(listPath(listId), {
     method: "POST",
     body: JSON.stringify({ fields: createFields }),
   });
   return readAssembly(listId, parseInt(created.id, 10));
+}
+
+/** Thrown when a line's stored notes table couldn't be read, so it won't be overwritten. */
+export class LineTableUnreadableError extends Error {
+  constructor() {
+    super(
+      "This line's notes table couldn't be read, so ARC won't save over it. " +
+        "Check the LineNotesTable column on the Quote Assemblies list in SharePoint.",
+    );
+    this.name = "LineTableUnreadableError";
+  }
 }
 
 /** DIFFED against `previous` — nothing is sent when nothing changed. */
@@ -153,6 +185,7 @@ export async function updateQuoteAssemblyFields(
   changes: QuoteAssemblyPatch,
   previous: QuoteAssembly,
 ): Promise<QuoteAssembly> {
+  if (changes.lineTable !== undefined && previous.lineTableCorrupt) throw new LineTableUnreadableError();
   if (USE_MOCK) {
     const idx = quoteMockDb.assemblies.findIndex((a) => a.id === id);
     if (idx < 0) throw new Error(`Quote assembly ${id} not found`);
@@ -163,7 +196,7 @@ export async function updateQuoteAssemblyFields(
   const listId = requireListId("update an assembly");
   const fields = buildQuoteAssemblyUpdateFields(changes, previous);
   if (Object.keys(fields).length === 0) return previous;
-  refuseEurWithoutColumns(fields);
+  refuseMissingColumns(fields);
   await graphFetch(`${listPath(listId)}/${id}/fields`, { method: "PATCH", body: JSON.stringify(fields) });
   return readAssembly(listId, id);
 }

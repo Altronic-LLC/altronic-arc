@@ -34,6 +34,8 @@ import type { Comment, Person } from "./task";
  * column has no default.
  */
 export const QUOTE_STATUSES = [
+  "Labor/Component quotes in process",
+  "Ready to quote",
   "Sent",
   "Won",
   "Lost",
@@ -51,7 +53,14 @@ export type QuoteStatus = string;
  * Quotes — set on the header, internal, never printed.
  */
 export const QUOTE_CUSTOMER_TYPES = ["Cooper", "Arcline", "External"] as const;
-export type QuoteCustomerType = (typeof QUOTE_CUSTOMER_TYPES)[number];
+/**
+ * A plain string: the pickers offer the column's LIVE choices
+ * (`listQuoteCustomerTypeChoices`, Ray 2026-12-03: "match what SharePoint has,
+ * at all times"), so a type added in SharePoint needs no deploy.
+ * `QUOTE_CUSTOMER_TYPES` is only the fallback when the column can't be read
+ * (and the demo's choices).
+ */
+export type QuoteCustomerType = string;
 
 /** The statuses only a `manager` may set — the OUTCOMES of a quote. */
 export const QUOTE_OUTCOME_STATUSES: readonly QuoteStatus[] = ["Won", "Lost", "Expired"];
@@ -167,6 +176,12 @@ export interface Quote {
   /** `CustomerRef` — single lookup to Quote Customers. null when unset. */
   customerId: number | null;
   status: QuoteStatus;
+  /**
+   * `StatusNote` — a free-text note on where the quote stands ("waiting on
+   * the harness labor from Bob"), beside the status. INTERNAL, never printed
+   * (Ray, 2026-12-03). "" when none. A new rev starts without one.
+   */
+  statusNote: string;
   validityDays: number;
   contactName: string;
   contactEmail: string;
@@ -180,6 +195,23 @@ export interface Quote {
    * of what is being quoted ("RFQ 4471 — HUB V4 retrofit"). Printed.
    */
   customerReference: string;
+  /**
+   * `CustomerDataRev` — the revision of the customer's data package the quote
+   * was priced from (their drawing / BOM rev, BusinessIT#82). Printed. "" when
+   * none.
+   */
+  customerDataRev: string;
+  /**
+   * `LeadTime` — one lead time for the whole quote, as typed ("6–8 weeks
+   * ARO"). Printed. "" when none.
+   */
+  leadTime: string;
+  /**
+   * `AssignedTo` — single person: who is working the quote (BusinessIT#82).
+   * Internal, never printed — the PDF's "Prepared by" is still whoever
+   * generates it. null when unassigned.
+   */
+  assignedTo: Person | null;
   /** `CustomerType` — Cooper / Arcline / External; null when unset. Internal. */
   customerType: QuoteCustomerType | null;
   /**
@@ -287,9 +319,39 @@ export interface QuoteAssembly {
    * Whole number ≥ 1, or null. Drives the summary's annual revenue and GM.
    */
   estimatedEau: number | null;
+  /**
+   * `MOQ` — the line's "MOQ / Mult" (minimum order quantity / order
+   * multiple), FREE TEXT as typed ("100 / 25", "Reel of 3,000"). "" when none.
+   * PRINTED on the customer quote (BusinessIT#82; Ray, 2026-12-03).
+   */
+  moq: string;
+  /** `LineNotes` — a note on this line. PRINTED under its description. */
+  lineNotes: string;
+  /**
+   * `LineNotesTable` JSON — an optional table under the line's note, to
+   * itemize something like an NRE charge (Ray, 2026-12-03). PRINTED under the
+   * line. Its own columns (1–4) and rows of free text; it does NOT change the
+   * line's price or the quote total. null when none.
+   */
+  lineTable: QuoteLineTable | null;
+  /**
+   * True when `LineNotesTable` holds something ARC couldn't parse. The table
+   * is shown empty and a write to it is REFUSED — the Alternates rule.
+   */
+  lineTableCorrupt: boolean;
   /** Stored result (recomputed on every write by lib/quotePricing.ts). */
   customerPrice: number | null;
 }
+
+/** A line's notes table — header cells, then rows of the same width. */
+export interface QuoteLineTable {
+  columns: string[];
+  rows: string[][];
+}
+
+/** At most this many columns and rows in a line's notes table. */
+export const MAX_LINE_TABLE_COLUMNS = 4;
+export const MAX_LINE_TABLE_ROWS = 20;
 
 /** A row on Quote Roles. */
 export interface QuoteRoleEntry {
@@ -331,6 +393,12 @@ export interface QuotePdfAssembly {
   quotedUnitPrice: number;
   /** roundCents(quotedUnitPrice × quotedQty) — printed as "Subtotal". */
   lineTotal: number;
+  /** "MOQ / Mult", free text, printed under the description; "" when none. */
+  moq: string;
+  /** The line's note, printed under the description; "" when none. */
+  lineNotes: string;
+  /** The line's notes table, printed under the line; null when none. */
+  lineTable: QuoteLineTable | null;
 }
 
 /** An Alternates row as printed — the same customer-facing texts. */
@@ -354,6 +422,10 @@ export interface QuotePdfModel {
   contactEmail: string;
   /** The customer's reference / description of the quote; "" when none. */
   customerReference: string;
+  /** The revision of the customer's data the quote was priced from; "" when none. */
+  customerDataRev: string;
+  /** The quote's lead time, printed under the validity; "" when none. */
+  leadTime: string;
   /**
    * Whoever GENERATED the PDF — the signed-in user's name and mailbox — so
    * the customer knows who to contact. null when both are blank.

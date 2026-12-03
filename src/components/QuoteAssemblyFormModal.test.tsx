@@ -3,7 +3,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "@/test/render";
 import { __resetQuoteMockStores, quoteMockDb } from "@/data/quoteMockData";
-import { QuoteAssemblyFormModal, rowsToBreaks } from "./QuoteAssemblyFormModal";
+import { QuoteAssemblyFormModal, defaultBreakQty, rowsToBreaks } from "./QuoteAssemblyFormModal";
 
 vi.mock("@/hooks/useCurrentUser", () => ({
   useCurrentUser: () => ({ displayName: "Demo", email: "demo.user@altronic-llc.com", lookupId: 1 }),
@@ -37,6 +37,7 @@ describe("QuoteAssemblyFormModal", () => {
     expect((screen.getByLabelText(/Line #/) as HTMLInputElement).value).toBe("2");
     await userEvent.type(screen.getByLabelText(/Manual price/), "100");
     await userEvent.click(screen.getByRole("button", { name: /Add a break/ }));
+    await userEvent.clear(screen.getByLabelText("Break 1 quantity"));
     await userEvent.type(screen.getByLabelText("Break 1 quantity"), "10");
     await userEvent.type(screen.getByLabelText("Break 1 percent off"), "10");
     const preview = screen.getByText("Preview").parentElement!;
@@ -138,6 +139,7 @@ describe("QuoteAssemblyFormModal", () => {
     await userEvent.type(screen.getByLabelText(/Part Number/), "NEW-1");
     await userEvent.type(screen.getByLabelText(/Target gross margin %/), "35");
     await userEvent.click(screen.getByRole("button", { name: /Add a break/ }));
+    await userEvent.clear(screen.getByLabelText("Break 1 quantity"));
     await userEvent.type(screen.getByLabelText("Break 1 quantity"), "1");
     await userEvent.click(screen.getByRole("button", { name: "Add line" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/2 or more/);
@@ -209,6 +211,7 @@ describe("QuoteAssemblyFormModal", () => {
     await userEvent.type(overhead, "20");
     await userEvent.type(screen.getByLabelText(/Target gross margin %/), "40");
     await userEvent.click(screen.getByRole("button", { name: /Add a break/ }));
+    await userEvent.clear(screen.getByLabelText("Break 1 quantity"));
     await userEvent.type(screen.getByLabelText("Break 1 quantity"), "10");
     await userEvent.type(screen.getByLabelText("Break 1 percent off"), "5");
     await userEvent.clear(qty);
@@ -406,5 +409,32 @@ describe("QuoteAssemblyFormModal — the Altronic part number is optional (Ray, 
       "Enter the customer's part number or an Altronic part number.",
     );
     expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe("quantity breaks start from the quantity quoted (Ray, 2026-12-03)", () => {
+  it("defaultBreakQty: the first at the quoted qty, then stepping up by it; at least 2", () => {
+    const row = (qty: string) => ({ qty, discountPct: "", note: "" });
+    expect(defaultBreakQty([], "100")).toBe("100");
+    expect(defaultBreakQty([row("100")], "100")).toBe("200");
+    expect(defaultBreakQty([row("100"), row("250")], "100")).toBe("350");
+    expect(defaultBreakQty([], "1")).toBe("2");
+    expect(defaultBreakQty([], "")).toBe("2");
+    expect(defaultBreakQty([row("")], "50")).toBe("50");
+  });
+
+  it("Add a break fills in the quantity from the quantity quoted, and it can be changed", async () => {
+    renderWithProviders(<QuoteAssemblyFormModal quoteId={4} nextLineNo={2} canSeeCost onClose={vi.fn()} />);
+    const qty = screen.getByLabelText(/Quantity quoted/);
+    await userEvent.clear(qty);
+    await userEvent.type(qty, "100");
+    await userEvent.click(screen.getByRole("button", { name: /Add a break/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Add a break/ }));
+    expect(screen.getByLabelText("Break 1 quantity")).toHaveValue(100);
+    expect(screen.getByLabelText("Break 2 quantity")).toHaveValue(200);
+    const second = screen.getByLabelText("Break 2 quantity");
+    await userEvent.clear(second);
+    await userEvent.type(second, "500");
+    expect(second).toHaveValue(500);
   });
 });

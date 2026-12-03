@@ -90,6 +90,7 @@ function quote(partial: Partial<Quote> & Pick<Quote, "id" | "quoteNumber" | "quo
   return {
     customerId: null,
     status: "",
+    statusNote: "",
     validityDays: 30,
     contactName: "",
     contactEmail: "",
@@ -97,6 +98,9 @@ function quote(partial: Partial<Quote> & Pick<Quote, "id" | "quoteNumber" | "quo
     budgetaryText: "",
     quoteNotes: "",
     customerReference: "",
+    customerDataRev: "",
+    leadTime: "",
+    assignedTo: null,
     customerType: null,
     projectContext: "",
     projectFolder: "",
@@ -127,7 +131,11 @@ export const MOCK_QUOTES: Quote[] = [
     contactName: "Mark Balent",
     contactEmail: "mark.balent@example.com",
     customerReference: "RFQ 4471 — CPU-95 retrofit kits",
-    quoteNotes: "Prices FOB Girard, OH. Lead time 6–8 weeks ARO.",
+    customerDataRev: "Drawing 4471-A Rev C",
+    statusNote: "Mark wants the 50-off price before Friday.",
+    leadTime: "6–8 weeks ARO",
+    assignedTo: KATIE,
+    quoteNotes: "Prices FOB Girard, OH.",
     comments: [
       comment("2026-09-18T15:20:00Z", RAY, "<p>Sent to Mark. He wants the 50-off price before Friday.</p>"),
       comment("2026-09-17T13:05:00Z", KATIE, "<p>Costing is in — please check the harness labour.</p>"),
@@ -253,6 +261,10 @@ function line(
     targetPriceEur: null,
     eurUsdRate: null,
     estimatedEau: null,
+    moq: "",
+    lineNotes: "",
+    lineTable: null,
+    lineTableCorrupt: false,
     customerPrice: null,
     ...partial,
   };
@@ -267,6 +279,15 @@ export const MOCK_QUOTE_ASSEMBLIES: QuoteAssembly[] = [
     quotedQty: 3,
     materialCost: 520,
     laborCost: 85,
+    moq: "2 / 1",
+    lineNotes: "Includes mounting bracket and harness. One-time charges:",
+    lineTable: {
+      columns: ["Item", "Amount"],
+      rows: [
+        ["Test fixture (NRE)", "$4,500.00"],
+        ["First article inspection", "$850.00"],
+      ],
+    },
     altronicPartNumber: "791950-08",
     sapPartNumber: "1002-4587-10",
     customerPartNumber: "CMS-IGN-0808",
@@ -408,11 +429,16 @@ function cloneQuote(q: Quote): Quote {
     watchers: q.watchers.map((p) => ({ ...p })),
     alternates: q.alternates.map((r) => ({ designator: r.designator, sources: r.sources.map((x) => ({ ...x })), reason: r.reason })),
     createdBy: q.createdBy ? { ...q.createdBy } : null,
+    assignedTo: q.assignedTo ? { ...q.assignedTo } : null,
   };
 }
 
 function cloneAssembly(a: QuoteAssembly): QuoteAssembly {
-  return { ...a, priceBreaks: a.priceBreaks.map((b) => ({ ...b })) };
+  return {
+    ...a,
+    priceBreaks: a.priceBreaks.map((b) => ({ ...b })),
+    lineTable: a.lineTable ? { columns: [...a.lineTable.columns], rows: a.lineTable.rows.map((r) => [...r]) } : null,
+  };
 }
 
 function cloneCustomer(c: QuoteCustomer): QuoteCustomer {

@@ -5,6 +5,7 @@ import { driveItemNameProblem } from "@/api/driveLibrary";
 import { isNotFound } from "@/api/quotes";
 import { quoteFolderHooks, quoteFolderFor, useIcQuoteFolders, useSetUpQuoteFolder } from "@/hooks/useQuoteFolder";
 import { ChoiceSelect } from "./SearchableSelect";
+import { useFileDrop } from "./useFileDrop";
 
 // =============================================================================
 // A quote's PROJECT FOLDER, in the quote's work area (Ray, 2026-11-24).
@@ -148,6 +149,39 @@ function Browser({ name, canSetUp, onRelink }: { name: string; canSetUp: boolean
   const [newName, setNewName] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
+  // Drag and drop (Ray, 2026-12-03: "into any folder or sub folder"). Files
+  // dropped on the card go into the folder on screen; dropped on a subfolder's
+  // row, into that subfolder. ONE drop target for the whole card, which reads
+  // the row under the pointer (`data-drop-folder`) — nested targets would
+  // fire twice and leave the card's highlight stuck.
+  const dropFolder = useRef<string | null>(null);
+  const [overFolder, setOverFolder] = useState<string | null>(null);
+  const folderUnder = (e: React.DragEvent) =>
+    (e.target as Element | null)?.closest?.("[data-drop-folder]")?.getAttribute("data-drop-folder") ?? null;
+  const { dragging, dropProps } = useFileDrop((files) => {
+    const into = dropFolder.current ?? current;
+    if (files.length > 0) upload.mutate({ folderId: into, files });
+  }, upload.isPending);
+  const cardDropProps = {
+    ...dropProps,
+    onDragOver: (e: React.DragEvent) => {
+      dropProps.onDragOver(e);
+      const id = folderUnder(e);
+      if (id !== overFolder) setOverFolder(id);
+    },
+    onDragLeave: (e: React.DragEvent) => {
+      dropProps.onDragLeave(e);
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOverFolder(null);
+    },
+    onDrop: (e: React.DragEvent) => {
+      dropFolder.current = folderUnder(e);
+      dropProps.onDrop(e);
+      dropFolder.current = null;
+      setOverFolder(null);
+    },
+  };
+  const overName = overFolder ? (listing.data ?? []).find((x) => x.id === overFolder)?.name : null;
+
   const crumbs = path.data ?? [{ id: null, name, webUrl: "" }];
   const here = crumbs[crumbs.length - 1];
   const newProblem = newName?.trim() ? driveItemNameProblem(newName.trim(), "folder") : null;
@@ -173,7 +207,11 @@ function Browser({ name, canSetUp, onRelink }: { name: string; canSetUp: boolean
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div
+      {...cardDropProps}
+      data-testid="quote-folder-drop"
+      className={`flex flex-col gap-3 rounded-lg ${dragging ? "outline-2 outline-offset-4 outline-dashed outline-accent" : ""}`}
+    >
       <div className="flex flex-wrap items-center gap-2">
         <nav aria-label="Folder path" className="flex min-w-0 flex-1 flex-wrap items-center gap-1 text-sm">
           {crumbs.map((c, i) => (
@@ -233,6 +271,12 @@ function Browser({ name, canSetUp, onRelink }: { name: string; canSetUp: boolean
           }}
         />
       </div>
+
+      <p className="text-[11px] text-fg-muted" role={dragging ? "status" : undefined}>
+        {dragging
+          ? `Drop to upload into ${overName ?? here.name}.`
+          : "Drag files here to upload into this folder, or onto a subfolder to upload into it."}
+      </p>
 
       {upload.progress && (
         <p className="text-xs text-fg-muted" role="status">
@@ -295,11 +339,17 @@ function Browser({ name, canSetUp, onRelink }: { name: string; canSetUp: boolean
           Couldn't open this folder: {listing.error instanceof Error ? listing.error.message : "unknown error"}
         </p>
       ) : (listing.data ?? []).length === 0 ? (
-        <p className="text-sm text-fg-muted">This folder is empty. Create a subfolder or upload files.</p>
+        <p className="text-sm text-fg-muted">This folder is empty. Create a subfolder, upload files or drop them here.</p>
       ) : (
         <ul className="divide-y divide-border rounded-lg border border-border" aria-label={`Contents of ${here.name}`}>
           {(listing.data ?? []).map((e) => (
-            <li key={e.id} className="flex items-center gap-2 px-3 py-2 text-sm">
+            <li
+              key={e.id}
+              data-drop-folder={e.isFolder ? e.id : undefined}
+              className={`flex items-center gap-2 px-3 py-2 text-sm ${
+                e.isFolder && dragging && overFolder === e.id ? "bg-accent/10 outline-1 outline-accent" : ""
+              }`}
+            >
               {e.isFolder ? (
                 <button
                   type="button"
