@@ -512,11 +512,11 @@ src/
 │   ├── coatingSpecs.ts           Coating Specs (Operations, PMO site) — min / max stored in mm + the unit entered in + coated sides; admin writes, delete only when unused
 │   ├── coatingChecks.ts          Conformal Coating Checks CRUD, year-scoped on the indexed MeasuredAt — spec figures copied on, admin-gated delete
 │   ├── operationsAlertRecipients.ts Operations Alert Recipients — who each Operations email goes to; admin-managed list, read fresh at send
-│   ├── shopFloor.ts              Shop Floor — SAP open operations, work centers, last load + factory calendar from Fabric (`schedules` / `work_centers` / `vw_board_statuses` / `workday_calendars`), one work center's or a set of orders' ops, READ-ONLY, paged
+│   ├── shopFloor.ts              Shop Floor — SAP open operations, work centers, last load + factory calendar + build-request ops from Fabric (`schedules` / `work_centers` / `vw_board_statuses` / `workday_calendars` / `build_request_ops`), one work center's or a set of orders' ops, READ-ONLY, paged
 │   ├── shopFloorClaims.ts        SFB Claims (PMO) — open claims (CLAIM_STATE), recent finishes, Start (refusal → who has it) / Finish; demo store with the same unique keys
 │   ├── shopFloorLockTest.ts      Runs the claim lock test (two creates at once × N rounds) through graphFetch — dev page only
 │   ├── shopFloorSettings.ts      SFB Work Center Settings (PMO) — when the kiosks close a job left running + shifts a day: DEFAULT + per work center; read fresh before each write, DEFAULT can't be removed
-│   ├── shopFloorAreas.ts         SFB Areas (PMO) — groups of work centers + their supervisors (text lines); read fresh before each write, unique names, delete OK
+│   ├── shopFloorAreas.ts         SFB Areas (PMO) — groups of work centers + their supervisors (text lines) + the Build requests tick (column read with a 400 fallback); read fresh before each write, unique names, delete OK
 │   ├── mcns.ts                   MCNs CRUD + the workflow (fresh read, one PATCH per step) + comments (Operations, PMO site) — no delete
 │   ├── mcnRoles.ts               MCN Roles (member / approver / admin) + MCN Distribution Groups (Name <email> lines)
 │   ├── plantLayouts.ts           Plant Layouts — one row per VERSION, the layout as JSON; never writes a Published row or over JSON it can't read
@@ -956,7 +956,9 @@ src/
 │   ├── coatingCheck.ts           Conformal coating rules (pure) — averages, thickness ÷ coated sides, judged in the SPEC'S unit (mm or in), limits inclusive, labels
 │   ├── coatingMapper.ts          Graph item ⇄ Coating Spec / Coating Check; averages, both thicknesses, OutOfSpec and Title derived on write
 │   ├── coatingAlerts.ts          The out-of-spec conformal coating email (pure)
-│   ├── shopFloor.ts              THE shop floor board rules (pure) — status first-match, late days + bands, next up, board order, counts per work center
+│   ├── shopFloor.ts              THE shop floor board rules (pure) — status first-match, late days + bands, next up (never an M order), board order, counts per work center, order priority + the kiosk's M filter (kioskOps)
+│   ├── shopFloorOrderTree.ts     The Orders view (pure) — orders with a step here → their whole route: open steps from the schedule, done steps from confirmations
+│   ├── shopFloorBuildRequests.ts The build-request page (pure) — build_request_ops rows → order → steps, sections, labels, live status from the schedule by the kiosk's rule
 │   ├── plantTime.ts              Plant time (America/New_York) — Fabric's plant-local times with a stray Z → real instants, plant days, formatting
 │   ├── shopFloorKiosk.ts         The kiosk board (pure) — sections, late pill, badge normalising (6 digits), what Start / Finish would say
 │   ├── shopFloorLockTest.ts      The claim lock test's pass rule (pure) — exactly one winner every round, one refusal signature, restart after Finish
@@ -965,7 +967,7 @@ src/
 │   ├── shopFloorShifts.ts        Shifts a day + jobs at once per work center (own row → SAP's shift / people → DEFAULT → 1), SAP's wc_capacity rows, the plant's shift times (DEFAULT row, else 6–3 / 2–11 / 10 PM–9 AM) (pure)
 │   ├── shopFloorPerformance.ts   The kiosk's Performance tab (pure) — SAP confirmations → good, scrap, FPY, earned hours; today, Monday on, by working day; no PERNR
 │   ├── shopFloorSapActivity.ts   Started in SAP split by the last confirmation (pure) — active = today or the two working days before, attached to the op; labels
-│   ├── shopFloorAreas.ts         Shop floor areas (pure) — whose areas, ?area= selection + default, area totals, late & behind across an area, who may release
+│   ├── shopFloorAreas.ts         Shop floor areas (pure) — whose areas, ?area= selection + default, area totals, late & behind across an area, who may release, who sees build requests (boardAreas / canSeeBuildRequests)
 │   ├── harnessPartRequest.ts     A harness part number request — new / retired / already listed, and its email (pure)
 │   ├── mcnFields.ts              MCN columns as DATA — the 10 Requires…/Incorporate lines, $select, scope JSON, people-as-lines
 │   ├── mcnMapper.ts              Graph item ⇄ Mcn; diffed update payload; refuses to write over an unreadable scope
@@ -1184,6 +1186,7 @@ src/
 │   ├── HarnessPartRequestDialog.tsx  Request a new or retired harness part number — portalled, emails the part-request recipients
 │   ├── mcnAtoms.tsx              MCN status / priority chips, the Register / Settings nav, McnAccessGate (configured? pilot?)
 │   ├── shopFloorAtoms.tsx        Shop Floor status / late chips, the count tiles, the plant clock + "Schedule from SAP at …" stamp, the pilot + admin gates
+│   ├── ShopFloorOrderTree.tsx    The Queue | Orders toggle and the Orders view (work center page + an area) — each order's route, steps here marked
 │   ├── shopFloorKioskStyle.ts    The kiosk's palette, font and label style — shared by its Schedule and Performance views
 │   ├── ShopFloorKioskPerformance.tsx The kiosk's Performance tab — confirmed output cards, earned hours by day, late + at risk here, what waits on FOB data
 │   ├── McnFields.tsx             MCN dialog shell, scope-line editor, single-person picker, distribution ticks
@@ -1282,7 +1285,8 @@ src/
 │   ├── ShopFloorView.tsx         Shop Floor Management (/operations/shop-floor) — plant totals + every work center's counts and next up; sortable, cards on a phone
 │   ├── ShopFloorWorkCenterView.tsx One work center's queue (/operations/shop-floor/:workCenter) — Next up, every op in board order, old orders behind a box
 │   ├── ShopFloorKioskView.tsx    The work center kiosk board (/operations/shop-floor/kiosk?wc=) — chrome-less 1920×1080 stage, badge check, Start/Finish, amber past the limit + the stale sweep
-│   ├── ShopFloorSettingsView.tsx Shop floor settings (/operations/shop-floor/settings) — ARC admins: the close and shifts a day per work center, the shift times, areas, every open job + Release; a supervisor: their areas' open jobs + Release
+│   ├── ShopFloorSettingsView.tsx Shop floor settings (/operations/shop-floor/settings) — ARC admins: the close and shifts a day per work center, the shift times, areas (incl. the Build requests tick), every open job + Release; a supervisor: their areas' open jobs + Release
+│   ├── ShopFloorBuildRequestsView.tsx Build requests (/operations/shop-floor/build-requests) — every build-request order → its steps, sections, live floor status; ARC admins + a build-request area's supervisors only
 │   ├── McnsView.tsx              MCN register (/operations/mcns) — opens on open MCNs, sortable, cards on a phone
 │   ├── McnDetailView.tsx         One MCN (/operations/mcns/:id) — form-order cards, the workflow button, locks after submit
 │   ├── McnSettingsView.tsx       MCN Settings — the Manufacturing Team's roles and the eight distribution groups
@@ -10214,6 +10218,119 @@ Rules in `lib/shopFloorAreas.ts`, list in `api/shopFloorAreas.ts`, hooks in
   (the order's production supervisor, FEVOR) — already in the detail read.
   It groups by ORDER, not work center, so it answers a different question;
   worth a look if planners keep it accurate.
+
+#### Order priority, M orders off the kiosk, and the build-request page (12-02)
+
+Tim's handoff `ARC_HANDOFF_2026-12-02_priority.md` and APP_CONTRACT rev
+2026-12-02 (outside the repo, with the other handoff files). Fabric added
+`ORDER_PRIORITY` (raw AFKO.APRIO, order level), `IS_HOT` (code 1),
+`IS_PRIORITY_M` (code M) and `IS_BUILD_REQUEST` (code B) to `schedules`, and
+`SAP_QUEUE_SEQ` now puts hot ops first. All four are in the OVERVIEW fields
+(every read). Checked live 2026-12-02: 1,067 open ops carry a code — 305 hot,
+611 M, 28 B, 52 `3`, 71 `0`; 14 M ops held a queue number. Rules in
+`lib/shopFloor.ts`:
+
+- **`hiddenOnKiosk` / `kioskOps`**: an M op is off the KIOSK unless it has an
+  open claim or `partiallyConfirmed` (work in progress never vanishes). Applied
+  in `buildKioskBoard` BEFORE counting and Next up, and in the kiosk view
+  before the at-risk queue and the Performance tab. Supervisor screens show
+  every M op. `IS_PRIORITY_M` is NOT `IS_MISSING_PARTS` — never merge them.
+- **`nextUp` never picks an M op, on any screen** (Claude's call, 2026-12-02 —
+  the contract only says kiosks): an M job can't be started, so "Next up"
+  means the same everywhere. M ops keep their queue numbers, so Next up may
+  not be #1; the kiosk's visible ranks are positional, so no gaps.
+- **`queueWaits` gives an unclaimed M op no place** — it won't be worked
+  until its parts come, so it mustn't make the jobs behind it look at risk.
+- **Counts** gain `hot`, `hotStuck` (missing parts / waiting) and `priorityM`.
+- **HOT is violet** (`KIOSK_COLORS.hot`, `bg-violet-600`) — never red, yellow
+  or green. Kiosk: Next up pill, row badge (also on waiting / missing-parts
+  rows), running card, legend. The legend's "Late (order due)" became "Late"
+  to make room (ten items now; check by eye at 1920×1080 before adding one).
+- **Supervisor screens**: Hot and "M (hidden on kiosk)" tiles; a Priority
+  column (`orderPriorityText`: "1 · Hot", "M · parts (hidden on kiosks)",
+  "B · Build request", else the raw code — 0 and 3 have no known meaning, so
+  never style them); Hot jobs only (`?hot=1`) on the overview and a work
+  center's page; a Hot column per work center.
+- **The overview's work center table never scrolls sideways** (Tim,
+  2026-12-02): `COLUMN_CLASS` in `ShopFloorView` (header and cell share it) —
+  Name takes the leftover width and truncates (`w-full max-w-0`), counts are
+  `px-2`, Area and Started in SAP show from `xl`, At risk and Missing parts
+  from `lg`, Behind and Waiting from `2xl`; Next up at every width, its HOT
+  and timing chips on one line under the date. Checked by eye at 768–1700.
+
+**The build-request page** (`ShopFloorBuildRequestsView`,
+`/operations/shop-floor/build-requests`, `lib/shopFloorBuildRequests.ts`).
+Fabric `shopfloor.build_request_op` → GraphQL **`build_request_ops`** (proven
+live 2026-12-02: 116 rows, 21 orders; every column `BUILD_REQUEST_OP_FIELDS`
+names exists). Read whole, keyed on the SAP load.
+
+- Order → steps, steps sorted by OPERATION as text. Done / total and the
+  current step count real steps only (material consumption hidden, a toggle
+  shows it). Sections: Not released (CREATED, RELEASE_REJECTED = "Release
+  blocked"), In work (RELEASED, or a state nobody has met), Completed.
+  States are upper-cased on read.
+- **Live status** only for an OPEN / IN_PROGRESS step of a RELEASED order:
+  its schedule row (`listShopFloorOrderOps` for the released orders) judged by
+  `shopFloorStatus` — never a copy — plus the claim's operator and "finished
+  at a board" from the recently finished keys. Not on the schedule = "Not on
+  the schedule yet" (the schedule trails by a load). DONE via `STATUS` reads
+  "Done · backflushed" with no quantities.
+- **Which orders are in the table is Fabric's** (30-day completed window,
+  every unreleased, stale flagged as Old) — defaults not yet confirmed with
+  the engineer, so the page filters nothing by date.
+- **Who opens it** (Tim, 2026-12-02): ARC admins and the supervisors of an
+  SFB Areas row ticked **Build requests** — the Manufacturing Engineer —
+  live or not, nobody else (`canSeeBuildRequests`, `BuildRequestsGate`).
+  Supervising an ordinary area isn't enough. A build-request area may have NO
+  work centers; `boardAreas` leaves such areas out of `access.areas` /
+  `supervised`, so the engineer's overview doesn't open on an empty area. In
+  the pilot, a person whose only area is a build-request one gets the "coming
+  soon" notice with an **Open build requests** link; the overview header has a
+  Build requests link for whoever may open it.
+- **`BuildRequests` (yes/no) on SFB Areas** came after the list:
+  `create-shop-floor-lists.ps1` adds it (re-run; it reads back a throwaway
+  row). Until then the read asks for it and, on a 400 only (and only if the
+  read without it then works), reads without and remembers
+  (`sfbAreasBuildRequestsAvailable`); a save leaves the column out, and
+  ticking it is refused naming the script.
+- Demo: FINAL ASSEMBLY's 1009100301 is HOT (its TEST step too), 1009100305
+  is M holding #2, 1009100302 is priority 3; 1009100601 is a B order on WAVE
+  SOLDER / TEST; `buildMockBuildRequestOps` has one order of each kind; the
+  demo user supervises a "Build requests" area (no work centers).
+
+**Queue | Orders** (Tim, 2026-12-02: "I really like the build request view")
+— `components/ShopFloorOrderTree.tsx`, rules `lib/shopFloorOrderTree.ts`. A
+toggle on a work center's page and on the overview when a SET of work centers
+is picked (an area, My areas, no area — not All, which would be every order at
+the plant). `?view=orders|queue`, remembered per browser (`arc-shopfloor-view`)
+only when PRESSED (`useShopFloorViewMode`). No Fabric change:
+
+- **Orders shown** = those with an open board step at the work centers looked
+  at (stale only with Show old); in the queue view's order (best `boardRank`
+  here); 100 then Show all; closed by default.
+- **Open steps** come from `listShopFloorOrderOps(orders, detail = true)` (all
+  columns, 100 orders a request); until it lands, the steps here alone. Where
+  both reads have a step, the whole-order row is used with the screen's own
+  `sapActivity` / `lastConfirmedAt` — the lean overview copy has no text.
+- **Done steps** come from `confirmations` by ORDER_NO (`listOrderConfirmations`,
+  100 orders a request, ~1 s warm for 100 recent orders, live 2026-12-02): a
+  step with confirmations that's off the schedule is done. **That table has no
+  operation text**, so a done step shows number + work center only; a step SAP
+  closed with NO confirmation (backflushed) isn't listed — both said on screen.
+  A partial confirmation sits on its open step. `IS_QTY_COMPLETE` = done.
+- Status / timing per open step are the board's (`shopFloorStatus`,
+  `jobTiming`), claims from every work center.
+
+**The kiosk shows the operation description** (suggested from the floor,
+2026-12-02): the queue row's order column is two lines — order · op, then HOT
+and `operationText` (300 px, ellipsis) — so HOT left the material column,
+where it squeezed real material numbers. **Next up** gives it its own line
+(30 px bold) ABOVE the material line (Tim, 2026-12-02), and the card stays
+~290 px: heading 62 → 56, material 32 → 26, details 30 → 28, gap 10 → 7,
+`lineHeight: 1.2` on the lines (`ONE_LINE`). Measure the card before changing
+it (`SHOT_EVAL` on the Next up button's `offsetHeight`) — every pixel it grows
+comes off the queue below. Running cards lead their material line with it
+(bold), no extra line.
 
 ### Manufacturing Change Notices (Operations, PMO site)
 

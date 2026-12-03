@@ -8,7 +8,7 @@ import {
   SFB_AREAS_AVAILABLE,
   type SaveSfbAreaInput,
 } from "@/api/shopFloorAreas";
-import { areasSupervisedBy, type ShopFloorArea } from "@/lib/shopFloorAreas";
+import { areasSupervisedBy, boardAreas, canSeeBuildRequests, type ShopFloorArea } from "@/lib/shopFloorAreas";
 import { useCurrentUserEmails } from "./useCurrentUser";
 import { useAdminAccess } from "./useIsAdmin";
 import { useRequireArcAdmin } from "./useRequireArcAdmin";
@@ -32,10 +32,16 @@ export function useSfbAreas() {
 }
 
 export interface ShopFloorPageAccess {
-  /** Every area, sorted. Empty when the list isn't set up or couldn't be read. */
+  /**
+   * Every area WITH WORK CENTERS, sorted (boardAreas) — a build-request area
+   * with none is only a key to that page. Empty when the list isn't set up
+   * or couldn't be read.
+   */
   areas: ShopFloorArea[];
-  /** The areas the signed-in person supervises. */
+  /** Of those, the ones the signed-in person supervises. */
   supervised: ShopFloorArea[];
+  /** May open the build-request page: an ARC admin or a build-request area's supervisor. */
+  canSeeBuildRequests: boolean;
   /** May open the overview and work center pages: live, an ARC admin, or a supervisor. */
   canOpen: boolean;
   /** ARC admin: settings and areas. */
@@ -54,8 +60,10 @@ export function useShopFloorPageAccess(): ShopFloorPageAccess {
   const { isAdmin, isResolving } = useAdminAccess();
   const emails = useCurrentUserEmails();
   const areasQ = useSfbAreas();
-  const areas = useMemo(() => areasQ.data ?? [], [areasQ.data]);
-  const supervised = useMemo(() => areasSupervisedBy(areas, emails), [areas, emails]);
+  const allAreas = useMemo(() => areasQ.data ?? [], [areasQ.data]);
+  const allSupervised = useMemo(() => areasSupervisedBy(allAreas, emails), [allAreas, emails]);
+  const areas = useMemo(() => boardAreas(allAreas), [allAreas]);
+  const supervised = useMemo(() => boardAreas(allSupervised), [allSupervised]);
   const supervisor = supervised.length > 0;
   const areasLoading = SFB_AREAS_AVAILABLE && areasQ.isPending;
   return {
@@ -63,6 +71,7 @@ export function useShopFloorPageAccess(): ShopFloorPageAccess {
     areas,
     supervised,
     canOpen: SHOP_FLOOR_LIVE || isAdmin || supervisor,
+    canSeeBuildRequests: canSeeBuildRequests({ isAdmin, supervised: allSupervised }),
     canManage: isAdmin,
     canRelease: isAdmin || supervisor,
     isAdmin,

@@ -138,7 +138,7 @@ describe("area writes", () => {
     await act(() =>
       result.current.mutateAsync({ name: "Coils", workCenters: ["90400001", "90300001"], supervisors: [], sortOrder: 3 }),
     );
-    expect((await listSfbAreas()).map((a) => a.name)).toEqual(["Electronics", "Assembly", "Coils"]);
+    expect((await listSfbAreas()).map((a) => a.name)).toEqual(["Electronics", "Assembly", "Coils", "Build requests"]);
   });
 });
 

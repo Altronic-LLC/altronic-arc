@@ -36,6 +36,12 @@ export interface ShopFloorArea {
   supervisors: Person[];
   /** Order on the picker; blank sorts after the numbered ones, by name. */
   sortOrder: number | null;
+  /**
+   * A build-request area (Tim, 2026-12-02): its supervisors — the
+   * Manufacturing Engineer — open the build-request page, as do ARC admins,
+   * and nobody else. It may have no work centers at all.
+   */
+  buildRequests: boolean;
 }
 
 /**
@@ -77,6 +83,20 @@ export function sortAreas(areas: ShopFloorArea[]): ShopFloorArea[] {
 }
 
 /** The areas this person supervises — every address they answer to is tried. */
+/**
+ * The areas the BOARD screens use: ones with work centers. A build-request
+ * area with none is only a key to the build-request page — left out, so the
+ * engineer's overview doesn't open on an empty area.
+ */
+export function boardAreas(areas: ShopFloorArea[]): ShopFloorArea[] {
+  return areas.filter((a) => a.workCenters.length > 0);
+}
+
+/** Who opens the build-request page: an ARC admin, or a supervisor of a build-request area. */
+export function canSeeBuildRequests(who: { isAdmin: boolean; supervised: ShopFloorArea[] }): boolean {
+  return who.isAdmin || who.supervised.some((a) => a.buildRequests);
+}
+
 export function areasSupervisedBy(areas: ShopFloorArea[], myEmails: string[]): ShopFloorArea[] {
   if (myEmails.length === 0) return [];
   return areas.filter((a) => a.supervisors.some((p) => matchesAnyEmail(myEmails, p.email)));
@@ -274,6 +294,7 @@ export interface AreaDraft {
   workCenters: string[];
   supervisors: Person[];
   sortOrder: string;
+  buildRequests?: boolean;
 }
 
 /** What's wrong with a draft, or null. Names are unique, ignoring case. */
@@ -283,7 +304,10 @@ export function areaDraftProblem(draft: AreaDraft, others: ShopFloorArea[]): str
   if (others.some((a) => a.name.trim().toLowerCase() === name.toLowerCase())) {
     return `There's already an area called ${name}.`;
   }
-  if (draft.workCenters.length === 0) return "Pick at least one work center.";
+  // A build-request area is a key to the build-request page; work centers are optional there.
+  if (draft.workCenters.length === 0 && !draft.buildRequests) {
+    return "Pick at least one work center, or tick Build requests.";
+  }
   const order = draft.sortOrder.trim();
   if (order && !/^\d{1,4}$/.test(order)) return "Order is a whole number (or leave it blank).";
   return null;

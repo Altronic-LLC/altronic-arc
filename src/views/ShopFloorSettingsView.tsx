@@ -1026,6 +1026,7 @@ function AreasSection() {
         label: "Supervisors",
         value: (a) => a.supervisors.map((p) => p.displayName || p.email).join(", "),
       },
+      { key: "buildRequests", label: "Build requests", value: (a) => (a.buildRequests ? "Yes" : "") },
     ],
     [],
   );
@@ -1050,7 +1051,9 @@ function AreasSection() {
           <h2 className="font-display text-base font-semibold text-fg">Areas</h2>
           <p className="text-xs text-fg-muted">
             Groups of work centers and the supervisors who look after them. A supervisor's overview opens on their
-            areas, and they can release a job left running in one. A work center can be in more than one area.
+            areas, and they can release a job left running in one. A work center can be in more than one area. Tick
+            Build requests on an area and its supervisors (the Manufacturing Engineer) can open the build-request
+            page, as can ARC admins; nobody else.
           </p>
         </div>
         <button
@@ -1094,7 +1097,9 @@ function AreasSection() {
                     <td className="px-3 py-2 tabular-nums text-fg-muted">{a.sortOrder ?? "—"}</td>
                     <td className="px-3 py-2 font-semibold text-fg">{a.name}</td>
                     <td className="px-3 py-2">
-                      <span className="font-mono text-[12px]">{a.workCenters.join(", ")}</span>
+                      <span className="font-mono text-[12px]">
+                        {a.workCenters.length > 0 ? a.workCenters.join(", ") : <span className="font-sans text-fg-muted">None</span>}
+                      </span>
                       {unknown.length > 0 && (
                         <span className="block text-[11px] text-cooper-red">
                           Not in SAP's list: {unknown.join(", ")}
@@ -1108,6 +1113,7 @@ function AreasSection() {
                         <span className="text-fg-muted">Nobody yet</span>
                       )}
                     </td>
+                    <td className="px-3 py-2 text-[12px]">{a.buildRequests ? "Yes" : <span className="text-fg-muted">—</span>}</td>
                     <td className="whitespace-nowrap px-3 py-2 text-right">
                       <button
                         type="button"
@@ -1193,6 +1199,7 @@ function AreaEditor({
     workCenters: area?.workCenters ?? [],
     supervisors: area?.supervisors ?? [],
     sortOrder: area?.sortOrder != null ? String(area.sortOrder) : "",
+    buildRequests: area?.buildRequests ?? false,
   });
   const [tried, setTried] = useState(false);
   // A stored code SAP no longer lists stays pickable, so a save can't drop it unseen.
@@ -1229,6 +1236,7 @@ function AreaEditor({
         workCenters: draft.workCenters,
         supervisors: draft.supervisors,
         sortOrder: draft.sortOrder.trim() ? Number(draft.sortOrder.trim()) : null,
+        buildRequests: draft.buildRequests ?? false,
       },
       {
         onSuccess: (saved) => {
@@ -1273,7 +1281,9 @@ function AreaEditor({
             allLabel="Pick work centers"
             searchPlaceholder="Search work centers…"
           />
-          <span className="text-[11px] text-fg-muted">A work center can be in more than one area.</span>
+          <span className="text-[11px] text-fg-muted">
+            A work center can be in more than one area.{draft.buildRequests && " Optional on a build-request area."}
+          </span>
         </div>
         <div className="flex flex-col gap-1">
           <span className="text-xs font-medium text-fg-muted">Supervisors</span>
@@ -1288,6 +1298,21 @@ function AreaEditor({
             Their overview opens on this area, and they can release a job left running in it.
           </span>
         </div>
+        <label className="flex items-start gap-2">
+          <input
+            type="checkbox"
+            className="mt-0.5"
+            checked={draft.buildRequests ?? false}
+            onChange={(e) => setDraft((d) => ({ ...d, buildRequests: e.target.checked }))}
+          />
+          <span className="flex flex-col">
+            <span className="text-sm font-medium text-fg">Build requests</span>
+            <span className="text-[11px] text-fg-muted">
+              Its supervisors (the Manufacturing Engineer) can open the build-request page. ARC admins always can;
+              nobody else.
+            </span>
+          </span>
+        </label>
         <label className="flex flex-col gap-1">
           <span className="text-xs font-medium text-fg-muted">Order on the picker (optional)</span>
           <input
