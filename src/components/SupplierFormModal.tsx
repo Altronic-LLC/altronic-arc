@@ -1,8 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Loader2, Plus, X } from "lucide-react";
-import { SUPPLIER_STATUSES, type Person } from "@/types/task";
-import { useCreateSupplier, useSuppliers, collectSupplierPeople } from "@/hooks/useSuppliers";
+import { SUPPLIER_CATEGORIES, SUPPLIER_STATUSES, type Person } from "@/types/task";
+import { supplierCategoryAvailable } from "@/api/suppliers";
+import {
+  useCreateSupplier,
+  useSupplierCategoryChoices,
+  useSuppliers,
+  collectSupplierPeople,
+} from "@/hooks/useSuppliers";
 import { useDirectoryPeople } from "@/hooks/useDirectory";
 import { mergePeople, personKey } from "@/lib/people";
 import { ChoiceSelect, SingleSelect } from "./SearchableSelect";
@@ -11,7 +17,7 @@ import { useOverlayDismiss } from "./useOverlayDismiss";
 
 // =============================================================================
 // New supplier — created bare (company/BP number/address/website/status +
-// Panels Only + Assigned Buyer); Notes, Core Competency, Score, Primary
+// Category + Panels Only + Assigned Buyer); Notes, Sub-Category, Score, Primary
 // Supply Focus and comments are added from the detail page's own cards, the
 // same "create, then fill in" pattern as EIRs, ECNs and Customer Notes.
 //
@@ -32,6 +38,10 @@ export function SupplierFormModal({ onClose }: { onClose: () => void }) {
   const [address, setAddress] = useState("");
   const [website, setWebsite] = useState("");
   const [status, setStatus] = useState("");
+  // Optional; offered only once the Category column exists in SharePoint.
+  const [category, setCategory] = useState("");
+  const { data: categories = SUPPLIER_CATEGORIES } = useSupplierCategoryChoices();
+  const categoryReady = supplierCategoryAvailable();
   // A real boolean column, so "" IS false — the `noValue: "empty"` convention
   // YesNoField documents. There is no third "unanswered" state to preserve.
   const [panelsOnly, setPanelsOnly] = useState("");
@@ -72,6 +82,7 @@ export function SupplierFormModal({ onClose }: { onClose: () => void }) {
         status: (status || null) as (typeof SUPPLIER_STATUSES)[number] | null,
         primarySupplyFocus: "",
         panelsOnly: panelsOnly.trim().toLowerCase() === "yes",
+        category: categoryReady ? category || null : null,
         assignedBuyer,
         watchers: [],
       });
@@ -140,6 +151,19 @@ export function SupplierFormModal({ onClose }: { onClose: () => void }) {
               />
             </FieldLabel>
           </div>
+
+          {categoryReady && (
+            <FieldLabel label="Category">
+              <ChoiceSelect
+                value={category}
+                onChange={setCategory}
+                options={categories}
+                emptyLabel="Not set"
+                searchPlaceholder="Search categories…"
+                disabled={create.isPending}
+              />
+            </FieldLabel>
+          )}
 
           {/* Pills, not a checkbox — the house rule for a choice set of three
               or fewer, so "No" is visibly selectable rather than inferred

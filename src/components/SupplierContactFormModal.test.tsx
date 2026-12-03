@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "@/test/render";
 import { SupplierContactFormModal } from "./SupplierContactFormModal";
 import { MOCK_SUPPLIERS } from "@/data/srmMockData";
+import { supplierDisplayName } from "@/lib/supplierMapper";
 
 // =============================================================================
 // The supplier on a new contact is PICKABLE (Ray, 2026-09-09).
@@ -58,7 +59,7 @@ describe("SupplierContactFormModal", () => {
     // no extra clicks.
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Supplier" })).toHaveTextContent(
-        MOCK_SUPPLIERS[0].title,
+        supplierDisplayName(MOCK_SUPPLIERS[0]),
       ),
     );
   });
@@ -81,7 +82,7 @@ describe("SupplierContactFormModal", () => {
     // than the field's own subtree.
     const listbox = await screen.findByRole("listbox");
     const other = MOCK_SUPPLIERS[1];
-    await userEvent.click(within(listbox).getByRole("option", { name: other.title }));
+    await userEvent.click(within(listbox).getByRole("option", { name: supplierDisplayName(other) }));
 
     await userEvent.type(screen.getByRole("textbox", { name: "Email" }), "a@b.com");
     await userEvent.click(screen.getByRole("button", { name: "Add" }));

@@ -116,6 +116,15 @@ export type MockAdd = (
 export interface DriveLibraryConfig {
   /** The Graph site id — read lazily so a test can change it. */
   siteId: () => string;
+  /**
+   * A library OTHER than the site's default one: its drive's Graph path,
+   * `/drives/{driveId}`, read on every call. The caller must have looked the
+   * drive up first (Supplier Documents does, from the library's list id).
+   * Deliberately NOT `/sites/{id}/drives/…`: lib/listAccess.ts reads that as
+   * the SITE's library refused, which would lock Supply Chain Files for
+   * somebody this library merely leaves out.
+   */
+  driveBase?: () => string;
   /** Folder (as path segments) inside the drive that acts as the root. Omit for the drive root. */
   rootPath?: string[];
   /** The root crumb's label. */
@@ -131,7 +140,7 @@ export interface DriveLibraryConfig {
 }
 
 export function createDriveLibrary(cfg: DriveLibraryConfig) {
-  const DRIVE = () => `/sites/${cfg.siteId()}/drive`;
+  const DRIVE = () => cfg.driveBase?.() ?? `/sites/${cfg.siteId()}/drive`;
   const rootPath = cfg.rootPath ?? [];
 
   /** The Graph reference to a folder; no id = the library root. */
@@ -473,6 +482,41 @@ export function createDriveLibrary(cfg: DriveLibraryConfig) {
     }
   }
 
+  /**
+   * Move a file or folder into another folder of the same library. A clash is
+   * refused, never renamed or replaced — the person chooses what to do.
+   */
+  async function move(itemId: string, targetFolderId: string): Promise<DriveEntry> {
+    if (USE_MOCK) {
+      const from = mockParent.get(itemId);
+      const entry = from ? mockFind(itemId) : undefined;
+      if (!from || !entry) throw new Error("That item isn't in the library any more.");
+      if (from === targetFolderId) return mockDelay({ ...entry });
+      const siblings = mockChildren(targetFolderId);
+      if (siblings.some((e) => e.name.toLowerCase() === entry.name.toLowerCase())) {
+        throw new Error(`A file or folder called "${entry.name}" is already there.`);
+      }
+      mockTree.set(from, mockChildren(from).filter((e) => e.id !== itemId));
+      const moved = { ...entry, webUrl: mockWebUrl(targetFolderId, entry.name), lastModified: new Date() };
+      mockTree.set(targetFolderId, [...siblings, moved]);
+      mockParent.set(itemId, targetFolderId);
+      return mockDelay(moved);
+    }
+    try {
+      const updated = await graphFetch<GraphDriveChild>(`${DRIVE()}/items/${itemId}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          parentReference: { id: targetFolderId },
+          "@microsoft.graph.conflictBehavior": "fail",
+        }),
+      });
+      return mapEntry(updated, false);
+    } catch (err) {
+      if (isNameConflict(err)) throw new Error("A file with that name is already in that folder.");
+      throw err;
+    }
+  }
+
   /** Delete a file or folder — to the recycle bin; a 404 resolves (already gone). */
   async function remove(itemId: string): Promise<void> {
     if (USE_MOCK) {
@@ -493,7 +537,7 @@ export function createDriveLibrary(cfg: DriveLibraryConfig) {
     }
   }
 
-  return { list, getPath, download, photo, createFolder, upload, rename, remove, resetMock: seedMock };
+  return { list, getPath, download, photo, createFolder, upload, rename, move, remove, resetMock: seedMock };
 }
 
 export type DriveLibrary = ReturnType<typeof createDriveLibrary>;

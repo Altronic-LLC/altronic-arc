@@ -20,6 +20,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.245.0",
+    date: "2026-12-03",
+    changes: [
+      "Suppliers have a Category (what they mainly supply) and Sub-Categories (the other things they supply). Sub-Category is the field that used to be called Core Competency",
+      "The supplier list has Category and Sub-Category columns and filters; a supplier's side panel sets both, and New supplier can set the Category",
+      "A supplier's page now lists SAP's quality notifications against that supplier, overdue ones first, with how many are open and overdue; SAP reloads them nightly",
+      "A supplier's page now lists the MRB entries for that supplier: those caused by the vendor first, then every other category below for reference, each with how many are live, how many need a disposition and the total cost",
+      "MRB entries are found by the vendor name: the BP number an older entry starts with, or the supplier's company name, and the page says which spellings it matched",
+      "An MRB entry links to the supplier its vendor matches",
+      "When you add or edit an MRB entry, the Vendor Name box suggests the suppliers' names, so new entries show on the right supplier's page",
+      "Suppliers are named company first, then BP number (\"Pulp Packaging – 103124\"), and the list sorts alphabetically by company",
+      "A supplier's header has its own Edit button for the company name, BP number, address and website, and the address shows under the name",
+      "The side panel's Edit now edits the side panel: Primary Supply Focus, Panels Only, Supplier Score and Supplier Identifier, which now show there",
+      "What does Class mean? under a supplier's performance figures explains SAP's A, B and C",
+      "A supplier's page has a Documents card with a place for its NDA, W-9, Liability Certification, Quality Certifications and Miscellaneous files, kept in the Supplier Documents library in SharePoint: add, download, rename, move to another type, or remove",
+      "W-9s are kept in a locked folder only Supply Chain and Accounting can open; everyone else sees the W-9 type as restricted",
+      "The supplier's other attachments, and files attached to comments, are under Other attachments",
+      "Supplier contacts have nine more categories: Sales, Operations, Shipping, Project Manager, Quoting, Purchasing, General Manager, Administration and General Inbox",
+    ],
+  },
+  {
     version: "0.244.0",
     date: "2026-12-03",
     changes: [

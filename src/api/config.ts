@@ -1327,6 +1327,20 @@ export const SP_SUPPLIER_COLD_CALLS_LIST_ID: string | undefined =
 export const SUPPLIER_COLD_CALLS_CONFIGURED = USE_MOCK || !!SP_SUPPLIER_COLD_CALLS_LIST_ID;
 
 /**
+ * "Supplier Documents" — a document LIBRARY on the PMO site holding each
+ * supplier's NDA, W-9, liability and quality certificates (Teresa
+ * Yurcich-Shannon, 2026-12-01). The library's LIST id; its drive is looked up
+ * from it. Created by scripts/create-supplier-documents-library.ps1, and
+ * meant to carry its own SharePoint permissions (W-9s hold tax ids). NO
+ * default: unset, the supplier page says it isn't set up yet.
+ */
+export const SP_SUPPLIER_DOCUMENTS_LIST_ID: string | undefined =
+  import.meta.env.VITE_SP_SUPPLIER_DOCUMENTS_LIST_ID || undefined;
+
+/** Supplier Documents can be read and written — always in the demo. */
+export const SUPPLIER_DOCUMENTS_CONFIGURED = USE_MOCK || !!SP_SUPPLIER_DOCUMENTS_LIST_ID;
+
+/**
  * "Cost Impact Portal" — Supply Chain's notice that a purchased part's cost
  * has changed, on the **ALTRONICSALESTEAM site** (SITES.salesTeam) — a
  * Supply Chain feature living on a Sales-site list, the same arrangement as

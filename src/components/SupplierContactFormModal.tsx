@@ -6,7 +6,7 @@ import {
   useSupplierContactCategoryChoices,
 } from "@/hooks/useSupplierContacts";
 import { useSuppliers, useUpdateSupplierPointOfContact } from "@/hooks/useSuppliers";
-import { supplierLabel } from "@/lib/supplierMapper";
+import { supplierDisplayName } from "@/lib/supplierMapper";
 import { ChoiceSelect, SingleSelect } from "./SearchableSelect";
 import { YES, YesNoField } from "./YesNoField";
 import { useOverlayDismiss } from "./useOverlayDismiss";
@@ -45,7 +45,7 @@ export function SupplierContactFormModal({
     initialSupplierId ? String(initialSupplierId) : "",
   );
   const supplierOptions = useMemo(
-    () => suppliers.map((s) => ({ value: String(s.id), label: supplierLabel(s) })),
+    () => suppliers.map((s) => ({ value: String(s.id), label: supplierDisplayName(s) })),
     [suppliers],
   );
   const [firstName, setFirstName] = useState("");
