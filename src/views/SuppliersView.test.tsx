@@ -45,6 +45,35 @@ describe("SuppliersView", () => {
     expect(screen.getByText("Avnet Inc – 103836")).toBeInTheDocument();
   });
 
+  it("shows each supplier's Category and Sub-Categories as columns", async () => {
+    await renderList();
+    const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
+    expect(headers.some((h) => h?.includes("Category") && !h.includes("Sub"))).toBe(true);
+    expect(headers.some((h) => h?.includes("Sub-Category"))).toBe(true);
+    const arrow = screen.getByText("Arrow Electronics – 103832").closest("tr") as HTMLElement;
+    expect(within(arrow).getByText("Integrated Circuits (IC)")).toBeInTheDocument();
+    expect(within(arrow).getByText("Capacitors")).toBeInTheDocument();
+  });
+
+  it("filters by Category", async () => {
+    await renderList();
+    await userEvent.click(filterTrigger("Category"));
+    await userEvent.click(await screen.findByRole("option", { name: "Electronic" }));
+    await waitFor(() =>
+      expect(screen.queryByText("Arrow Electronics – 103832")).not.toBeInTheDocument(),
+    );
+    expect(screen.getByText("TTI, Inc. – 104054")).toBeInTheDocument();
+  });
+
+  // A Sub-Category is not a child of the Category: one supplier's
+  // Sub-Category matches whatever its Category is.
+  it("filters by Sub-Category, whatever the Category", async () => {
+    await renderList("?competency=Capacitors");
+    expect(screen.getByText("Arrow Electronics – 103832")).toBeInTheDocument();
+    expect(screen.getByText("TTI, Inc. – 104054")).toBeInTheDocument();
+    expect(screen.queryByText("Avnet Inc – 103836")).not.toBeInTheDocument();
+  });
+
   it("keeps the status filter in the URL so a view can be shared", async () => {
     await renderList("?status=Phase+Out");
     expect(screen.getByText("Avnet Inc – 103836")).toBeInTheDocument();

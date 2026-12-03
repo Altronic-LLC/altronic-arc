@@ -139,6 +139,8 @@ export function toSupplier(item: GraphListItem): Supplier {
     website: text(f.Website).trim(),
     supplierScore: text(f.SupplierScore).trim(),
     coreCompetencies: toCoreCompetencies(f.CoreCompetency),
+    // Unclamped, like Sub-Category: a Category added in SharePoint must show.
+    category: text(f.Category).trim() || null,
     status: toSupplierStatus(f.Status),
     // Unclamped on purpose — the column's choice list is still the literal
     // placeholder "Choice", so clamping would discard any real value the day
@@ -187,6 +189,9 @@ export function buildSupplierCreateFields(
     // SharePoint's own views read it as blank rather than No — the same rule
     // the ECN boolean columns follow on create.
     PanelsOnly: input.panelsOnly,
+    // Left out when blank: the column may not exist yet, and naming a column a
+    // list hasn't got refuses the whole create.
+    ...(input.category?.trim() ? { Category: input.category.trim() } : {}),
     AssignedBuyerLookupId: resolved.assignedBuyer?.lookupId ?? null,
     ...multiPersonField("Watchers", resolved.watchers),
   };
@@ -217,6 +222,8 @@ export function supplierDetailsPatch(
     notes?: string;
     supplierIdentifier?: string;
     coreCompetencies?: SupplierCoreCompetency[];
+    /** `null` clears it. */
+    category?: string | null;
     // The four performance numbers. `null` clears the column — a score that
     // has never been recorded is genuinely different from a zero.
     allDeliveries?: number | null;
@@ -243,6 +250,7 @@ export function supplierDetailsPatch(
   if (changed.supplierIdentifier !== undefined)
     fields.SupplierIdentifier = changed.supplierIdentifier.trim();
   if (changed.coreCompetencies !== undefined) fields.CoreCompetency = changed.coreCompetencies;
+  if (changed.category !== undefined) fields.Category = changed.category?.trim() || null;
   if (changed.primarySupplyFocus !== undefined)
     fields.PrimarySupplyFocus = changed.primarySupplyFocus.trim() || null;
   if (changed.panelsOnly !== undefined) fields.PanelsOnly = changed.panelsOnly;

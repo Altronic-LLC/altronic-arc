@@ -2672,8 +2672,88 @@ export type SupplierStatus = (typeof SUPPLIER_STATUSES)[number];
 export const SUPPLIER_PRIMARY_SUPPLY_FOCUSES = ["Choice"] as const;
 
 /**
- * `CoreCompetency` — a MULTI choice (Graph returns an array). These are SAP
- * material-group texts, plus the five Supply Chain added on 2026-11-24.
+ * `Category` — a SINGLE choice, one per supplier (Supply Chain, Teresa
+ * Yurcich-Shannon, 2026-12-03). Added to the Suppliers List by
+ * scripts/set-supplier-categories.ps1. Mostly SAP material-group wording,
+ * and deliberately mixed in level (Maintenance beside Turning Parts).
+ *
+ * Only the FALLBACK: screens offer the column's LIVE choices
+ * (`listSupplierCategoryChoices`), and a supplier keeps whatever its row holds.
+ */
+export const SUPPLIER_CATEGORIES = [
+  "Actuators",
+  "Adhesives",
+  "Aluminum / other grades",
+  "Aluminum / Profile",
+  "Asset Tool",
+  "Auxiliary Material",
+  "Cable & Wire",
+  "Capacitors",
+  "Casting / Aluminum",
+  "Chemical",
+  "Conduit",
+  "Connectors",
+  "Diodes",
+  "Display - LCD, HMI, Touchscreen, etc.",
+  "Electric Motor",
+  "Electro magnets",
+  "Electronic",
+  "Filter",
+  "Forming Part",
+  "Gray Market",
+  "Hose / Fitting",
+  "Ignition coil",
+  "Information Technology",
+  "Injection Molding",
+  "Injection Molding / Machining",
+  "Integrated Circuits (IC)",
+  "Isolator",
+  "Keypads",
+  "Machinery & Equipment",
+  "Machining",
+  "Machining Element / Bearing",
+  "Machining Element / JL Nut",
+  "Magnetics - Transformers, Ferrite, Choke, Inductor, etc",
+  "Maintenance",
+  "Marketing Material",
+  "Miscellaneous Components",
+  "Miscellaneous grades",
+  "Miscellaneous Hardware",
+  "Monitoring / Sensors",
+  "Moulding Die",
+  "Office Material",
+  "Outsourced Process",
+  "Packaging",
+  "Perishable Tool",
+  "Plant & Office Equipment",
+  "Printed CB - PCB Assy",
+  "Product",
+  "Raw Material",
+  "Raw Material / Non-Ferrous",
+  "Repair- and Spare parts",
+  "Resistor",
+  "Rubber Products",
+  "Seal and sealing element / Gasket",
+  "Service",
+  "Sinter Part",
+  "Spark Plugs",
+  "Stamping Part",
+  "Support Labor",
+  "Switches",
+  "Terminal",
+  "Test Fixtures",
+  "Transducers",
+  "Transistors",
+  "Turning Parts",
+  "Type Plate / Label",
+  "Valve/Valve spare part (non HOERBIGER)",
+] as const;
+/**
+ * `CoreCompetency` — shown as **Sub-Category** since 2026-12-03. A MULTI
+ * choice (Graph returns an array); the internal name is unchanged so
+ * SharePoint views and reports keep working. A Sub-Category is NOT a child of
+ * the Category — the same one sits under many — so it is never narrowed by
+ * the Category picked. Teresa's reviewed list (2026-12-03).
  *
  * Only the FALLBACK: screens offer the column's LIVE choices
  * (`listSupplierCoreCompetencyChoices`), and a supplier keeps whatever its row
@@ -2681,70 +2761,89 @@ export const SUPPLIER_PRIMARY_SUPPLY_FOCUSES = ["Choice"] as const;
  * vanished from ARC and the next edit (a whole-array write) erased it.
  */
 export const SUPPLIER_CORE_COMPETENCIES = [
-  "Assembly",
+  "Aluminum / other grades",
+  "Aluminum / Profile",
+  "Bar",
+  "Batteries",
+  "Bobbins",
   "Cable & Wire",
   "Capacitors",
   "Casting / Aluminum",
-  "Casting / Steel",
+  "Ceramics",
   "Chemical",
-  "Choke",
-  "Circuit Protection - Fuse",
-  "Conduit",
+  "Cleaners",
+  "Coating",
+  "Connecting",
   "Connectors",
+  "Consulting general",
   "Control system",
-  "Diodes",
-  "Displays",
-  "Engineering Services",
-  "Ferrite",
-  "Forging Part",
+  "Conveyor belt",
+  "Crystals",
+  "Display - LCD, HMI, Touchscreen, etc.",
+  "Electro magnets",
+  "Engineering",
+  "Extinguishing Unit",
+  "Eye Detectors",
   "Forming Part",
-  "Freight",
+  "GTI Mixers",
   "Hardware",
-  "Hose / Fitting",
-  "Hydraulic Unit",
-  "IC",
-  "Inductor",
+  "Ignition coil",
   "Injection Molding",
+  "Integrated Circuits (IC)",
   "Isolator",
-  "Labels",
+  "IT Consulting",
+  "Keypads",
+  "LEDs",
   "Logistics / Handling",
-  "Lubricants / Chemicals",
   "Machined Parts",
   "Machinery & Equipment",
-  "Magnetics - Transformers",
+  "Machining Element / Bearing",
+  "Machining Element / JL Nut",
+  "Magnetics - Transformers, Ferrite, Choke, Inductor, etc",
+  "Maintenance service",
+  "Marketing Material",
   "Mecatronic",
+  "Milling Parts",
   "Miscellaneous auxiliary materials",
   "Miscellaneous Components",
   "Miscellaneous Hardware",
+  "Modems",
   "Monitoring / Sensors",
+  "Motors",
   "Moulding Die",
-  "Nut",
+  "Office Equipment",
   "Office Material",
-  "Output Switches",
+  "Operating Equipment",
   "Packaging",
-  "PCB/PCBA",
+  "Paint",
+  "Pallets",
   "Perishable Tool",
-  "PM Material (Mat group to be to revised)",
+  "Powder",
+  "Printed CB - PCB Assy",
+  "Production incl. fitter assignments",
   "Profile",
-  "Raw Material",
   "Regulators",
   "Repair- and Spare parts",
   "Resistor",
-  "Seals and Gaskets",
-  "Services",
-  "Sockets",
-  "Software",
+  "Seal and sealing element / Gasket",
+  "Software and Software maintenance",
   "Spark Plugs",
   "Spring",
   "Stamping Part",
-  "Standardized part",
-  "Supplier Tools",
+  "Supplier Tools (miscellaneous)",
   "Switches",
   "System Unit",
+  "Technician",
+  "Teflon Tape",
   "Terminal",
+  "Thermocouples",
+  "Threaded Pin",
   "Tools and tool parts according drawing",
   "Transducers",
   "Transistors",
+  "Turning Parts",
+  "Type Plate / Label",
+  "Work safety and accident prevention articles",
 ] as const;
 /** Any string: whatever the live column offers, or a row already holds. */
 export type SupplierCoreCompetency = string;
@@ -2779,7 +2878,10 @@ export interface Supplier {
   website: string;
   /** `SupplierScore` — a TEXT column despite the name; values seen are small integers as strings. */
   supplierScore: string;
+  /** `CoreCompetency`, shown as Sub-Category — several per supplier. */
   coreCompetencies: SupplierCoreCompetency[];
+  /** `Category` — one per supplier; null when unset, or before the column exists. */
+  category: string | null;
   status: SupplierStatus | null;
   /**
    * `PrimarySupplyFocus` — a choice column that is NOT CONFIGURED in
@@ -2822,6 +2924,8 @@ export interface SupplierInput {
   status: SupplierStatus | null;
   primarySupplyFocus: string;
   panelsOnly: boolean;
+  /** Left out of the create when blank, or while the Category column doesn't exist. */
+  category?: string | null;
   assignedBuyer: Person | null;
   watchers: Person[];
 }

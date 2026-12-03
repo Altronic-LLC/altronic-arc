@@ -6458,6 +6458,9 @@ const SECTIONS: ManualSection[] = [
       "supplier issue tracker",
       "supplier issue tracking",
       "core competency",
+      "category",
+      "sub-category",
+      "supplier category",
       "assigned buyer",
       "point of contact",
       "business partner number",
@@ -6472,7 +6475,7 @@ const SECTIONS: ManualSection[] = [
       "sap onboarding",
     ],
     searchText:
-      "The SRM Tool at /supply-chain/suppliers, under Departments > Supply Chain, backed by three lists on the Altronic_PMO SharePoint site: Suppliers List, Supplier Contact List and Supplier Issue Tracker. Suppliers List is the anchor — open a supplier to see their contacts and open issues; the other two lists have no screens of their own. A Supplier Onboarding link next to New Supplier opens Medius, Cooper's supplier-onboarding tool for SAP, in a new tab — a plain link today, with no automatic sync back into this list yet. A supplier carries a Company Name, Business Partner Number, Address, Website, Status (Active, Phase Out, Archive, Indirect), Core Competency (a multi-choice of ~59 material/part categories), an Assigned Buyer, a Point of Contact, Watchers, Notes, Supplier Score, a Primary Supply Focus, a Panels Only Yes/No flag, four performance figures (Supplier Performance Rate, Quality Performance, Logistical Performance and All Deliveries) you can edit from the Edit scores button on the sidebar, and a Logo image when one is on file — Change and Remove links on the detail page let anyone add, swap or remove a supplier's logo (an image under 5MB) without going to SharePoint. The supplier list searches by company name and BP number and filters by Status and Core Competency; each row shows the supplier's logo when it has one. A supplier's website shows under its name on its page, as a link; with none on file, Add website opens Details. Suppliers are named company first, then BP number (Pulp Packaging – 103124), and listed alphabetically by company. The header's Edit button edits the company name, BP number, address and website; the sidebar's Edit edits Primary Supply Focus, Panels Only, Supplier Score and Supplier Identifier. What does Class mean? under the performance figures explains SAP's A / B / C. A Documents card keeps the supplier's NDA, W-9, Liability Certification, Quality Certifications and Miscellaneous files in the Supplier Documents library in SharePoint. A contact has a Contact Category (Quality, Accounting, Customer Service, Sales, Operations, Shipping, Project Manager, Quoting, Purchasing, General Manager, Administration, General Inbox), shown on its row. Turning on Primary point of contact on a contact's card, or answering Yes when adding one, makes it the supplier's Point of Contact; it is marked Primary contact and listed first. Core Competency and Contact Category offer whatever choices the lists have in SharePoint. Contacts and Issues each expand into a card on the supplier's page with their own fields, comments, watchers and attachments — the same expandable-card pattern Build Request parts use. Supplier Contacts have no delete on Suppliers or Issues — a supplier is the anchor other records point at, and an issue is closed by resolving it, not removing it; contacts can be removed, though removing needs more SharePoint permission than editing, so if you're refused, set the contact's Status to Not Active instead. Adding a contact asks which supplier it belongs to — prefilled to the supplier whose page you opened it from, changeable before you save, and required, since a contact with no supplier appears on no screen. Any signed-in user can add, edit, comment on and watch a supplier, a contact or an issue.",
+      "The SRM Tool at /supply-chain/suppliers, under Departments > Supply Chain, backed by three lists on the Altronic_PMO SharePoint site: Suppliers List, Supplier Contact List and Supplier Issue Tracker. Suppliers List is the anchor — open a supplier to see their contacts and open issues; the other two lists have no screens of their own. A Supplier Onboarding link next to New Supplier opens Medius, Cooper's supplier-onboarding tool for SAP, in a new tab — a plain link today, with no automatic sync back into this list yet. A supplier carries a Company Name, Business Partner Number, Address, Website, Status (Active, Phase Out, Archive, Indirect), a Category (one per supplier, what it mainly supplies), Sub-Categories (the other things it supplies — several allowed; the Sub-Category list is the same whatever the Category, since one Sub-Category belongs under many), an Assigned Buyer, a Point of Contact, Watchers, Notes, Supplier Score, a Primary Supply Focus, a Panels Only Yes/No flag, four performance figures (Supplier Performance Rate, Quality Performance, Logistical Performance and All Deliveries) you can edit from the Edit scores button on the sidebar, and a Logo image when one is on file — Change and Remove links on the detail page let anyone add, swap or remove a supplier's logo (an image under 5MB) without going to SharePoint. The supplier list searches by company name and BP number and filters by Status, Category and Sub-Category; each row shows the supplier's logo when it has one. A supplier's website shows under its name on its page, as a link; with none on file, Add website opens Details. Suppliers are named company first, then BP number (Pulp Packaging – 103124), and listed alphabetically by company. The header's Edit button edits the company name, BP number, address and website; the sidebar's Edit edits Primary Supply Focus, Panels Only, Supplier Score and Supplier Identifier. What does Class mean? under the performance figures explains SAP's A / B / C. A Documents card keeps the supplier's NDA, W-9, Liability Certification, Quality Certifications and Miscellaneous files in the Supplier Documents library in SharePoint. A contact has a Contact Category (Quality, Accounting, Customer Service, Sales, Operations, Shipping, Project Manager, Quoting, Purchasing, General Manager, Administration, General Inbox), shown on its row. Turning on Primary point of contact on a contact's card, or answering Yes when adding one, makes it the supplier's Point of Contact; it is marked Primary contact and listed first. Category, Sub-Category and Contact Category offer whatever choices the lists have in SharePoint. Contacts and Issues each expand into a card on the supplier's page with their own fields, comments, watchers and attachments — the same expandable-card pattern Build Request parts use. Supplier Contacts have no delete on Suppliers or Issues — a supplier is the anchor other records point at, and an issue is closed by resolving it, not removing it; contacts can be removed, though removing needs more SharePoint permission than editing, so if you're refused, set the contact's Status to Not Active instead. Adding a contact asks which supplier it belongs to — prefilled to the supplier whose page you opened it from, changeable before you save, and required, since a contact with no supplier appears on no screen. Any signed-in user can add, edit, comment on and watch a supplier, a contact or an issue.",
     render: () => (
       <>
         <P>
@@ -6490,8 +6493,8 @@ const SECTIONS: ManualSection[] = [
         <H3>Suppliers List — the anchor</H3>
         <P>
           The supplier list searches by <strong>company name or BP
-          number</strong> and filters by <strong>Status</strong> and{" "}
-          <strong>Core Competency</strong>. Suppliers are named company
+          number</strong> and filters by <strong>Status</strong>,{" "}
+          <strong>Category</strong> and <strong>Sub-Category</strong>. Suppliers are named company
           first, then BP number — <strong>Pulp Packaging – 103124</strong>{" "}
           — and listed alphabetically by company. A row shows the supplier's{" "}
           <strong>logo</strong> when one is on file, and the detail page
@@ -6516,10 +6519,16 @@ const SECTIONS: ManualSection[] = [
             <strong>Notes</strong> — its own Edit button.
           </LI>
           <LI>
-            <strong>Status</strong> and <strong>Core Competency</strong> in
-            the sidebar — save the moment you change them. Core Competency
-            offers whatever choices the list has in SharePoint, so a new one
-            Supply Chain adds there shows up straight away.
+            <strong>Status</strong>, <strong>Category</strong> and{" "}
+            <strong>Sub-Category</strong> in the sidebar — save the moment
+            you change them. A supplier has one <strong>Category</strong>
+            (what it mainly supplies) and any number of{" "}
+            <strong>Sub-Categories</strong> (the other things it supplies).
+            The Sub-Category list is the same whatever the Category, because
+            one Sub-Category belongs under many. Both offer whatever choices
+            the list has in SharePoint, so a new one Supply Chain adds there
+            shows up straight away. Sub-Category is the field that used to be
+            called Core Competency.
           </LI>
           <LI>
             <strong>Assigned Buyer</strong>, <strong>Point of Contact</strong>{" "}

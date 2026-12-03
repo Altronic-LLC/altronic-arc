@@ -23,6 +23,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: "0.244.0",
     date: "2026-12-03",
     changes: [
+      "Suppliers have a Category (what they mainly supply) and Sub-Categories (the other things they supply). Sub-Category is the field that used to be called Core Competency",
+      "The supplier list has Category and Sub-Category columns and filters; a supplier's side panel sets both, and New supplier can set the Category",
       "A supplier's page now lists SAP's quality notifications against that supplier, overdue ones first, with how many are open and overdue; SAP reloads them nightly",
       "A supplier's page now lists the MRB entries for that supplier: those caused by the vendor first, then every other category below for reference, each with how many are live, how many need a disposition and the total cost",
       "MRB entries are found by the vendor name: the BP number an older entry starts with, or the supplier's company name, and the page says which spellings it matched",

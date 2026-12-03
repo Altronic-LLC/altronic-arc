@@ -9,6 +9,7 @@ import {
   useEditSupplierComment,
   useSetSupplierWatchers,
   useSupplier,
+  useSupplierCategoryChoices,
   useSupplierCoreCompetencyChoices,
   useSuppliers,
   useUpdateSupplierAssignedBuyer,
@@ -23,7 +24,9 @@ import { collectSupplierIssuePeople, useSupplierIssuesFor } from "@/hooks/useSup
 import { useDirectoryPeople } from "@/hooks/useDirectory";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import type { Comment } from "@/types/task";
+import { supplierCategoryAvailable } from "@/api/suppliers";
 import {
+  SUPPLIER_CATEGORIES,
   SUPPLIER_CORE_COMPETENCIES,
   SUPPLIER_PRIMARY_SUPPLY_FOCUSES,
   SUPPLIER_STATUSES,
@@ -75,6 +78,7 @@ export function SupplierDetailView() {
   const { data: supplier, isLoading } = useSupplier(supplierId);
   const { data: suppliers = [] } = useSuppliers();
   const { data: liveCompetencies = SUPPLIER_CORE_COMPETENCIES } = useSupplierCoreCompetencyChoices();
+  const { data: liveCategories = SUPPLIER_CATEGORIES } = useSupplierCategoryChoices();
   const currentUser = useCurrentUser();
   const directory = useDirectoryPeople();
 
@@ -335,10 +339,32 @@ export function SupplierDetailView() {
             />
           </SidebarField>
 
-          <SidebarField label="Core Competency">
+          {/* Category: one per supplier, saved on pick. Until the column
+              exists (scripts/set-supplier-categories.ps1), say so rather than
+              offer a picker whose save would be refused. */}
+          <SidebarField label="Category">
+            {supplierCategoryAvailable() ? (
+              <ChoiceSelect
+                value={supplier.category ?? ""}
+                onChange={(v) =>
+                  updateDetails.mutate({ current: supplier, changed: { category: v || null } })
+                }
+                options={coreCompetencyOptions(liveCategories, supplier.category ? [supplier.category] : [])}
+                emptyLabel="Not set"
+                searchPlaceholder="Search categories…"
+              />
+            ) : (
+              <p className="text-xs text-fg-muted">Not set up in SharePoint yet.</p>
+            )}
+          </SidebarField>
+
+          {/* The CoreCompetency column, shown as Sub-Category. Several per
+              supplier, and NOT narrowed by the Category: the same
+              Sub-Category belongs under many Categories. */}
+          <SidebarField label="Sub-Category">
             <MultiSelect
               allLabel="Not set"
-              searchPlaceholder="Search competencies…"
+              searchPlaceholder="Search sub-categories…"
               options={coreCompetencyOptions(liveCompetencies, supplier.coreCompetencies).map((c) => ({
                 value: c,
                 label: c,
@@ -602,7 +628,7 @@ function headerFields(): EditableFieldSpec[] {
 
 /**
  * The side panel's Edit — the side-panel fields that aren't edited on the
- * spot. Status, Core Competency, Assigned Buyer, Point of Contact and
+ * spot. Status, Category, Sub-Category, Assigned Buyer, Point of Contact and
  * Watchers already save as they're picked.
  */
 function detailsFields(): EditableFieldSpec[] {

@@ -4,6 +4,7 @@ import {
   clearSupplierLogo,
   createSupplier,
   editSupplierComment,
+  listSupplierCategoryChoices,
   listSupplierCoreCompetencyChoices,
   listSuppliers,
   setSupplierWatchers,
@@ -55,7 +56,16 @@ export function useSuppliers() {
   });
 }
 
-/** The Core Competency column's live choices (fallback: the built-in list). */
+/** The Category column's live choices (fallback: the built-in list). */
+export function useSupplierCategoryChoices() {
+  return useQuery({
+    queryKey: ["suppliers", "categoryChoices"] as const,
+    queryFn: listSupplierCategoryChoices,
+    staleTime: 10 * 60_000,
+  });
+}
+
+/** The Sub-Category (CoreCompetency) column's live choices (fallback: the built-in list). */
 export function useSupplierCoreCompetencyChoices() {
   return useQuery({
     queryKey: ["suppliers", "coreCompetencyChoices"] as const,

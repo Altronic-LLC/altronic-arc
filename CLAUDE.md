@@ -4651,13 +4651,8 @@ Teresa Yurcich-Shannon (Supply Chain) sent seven requests. Built:
 
 NOT built, waiting on decisions:
 
-- **Category / Sub-Category** (rename Core Competency, add a multi-select
-  Sub-Category). Teresa is breaking down the choices by Category and
-  Sub-Category. Today's Core Competency choices are SAP material-group names
-  — sub-category-like ("Capacitors") — so whether CoreCompetency becomes
-  Category or Sub-Category, and whether Sub-Category is limited to the
-  chosen Categories, needs her list first. The core-competency fill
-  (`backfill-supplier-core-competency.ps1`) should wait for it.
+- **Category / Sub-Category** — built 2026-12-03 (see "Category and
+  Sub-Category" below); the load itself waits on the test run with Teresa.
 - **Tenure.** SAP can't say it: LFA1 ERDAT (and BUT000 CRDAT) start on
   2017-02-10, the move to S/4 — 1,679 of the 3,050 vendors were created in
   2017 — and purchase orders begin in 2014. Options: a "Vendor since" column filled once from SAP's first PO
@@ -4779,43 +4774,70 @@ is the Pricing Calculator's switch and does not reach this. Pinned in
 `api/supplierPerformance.real.test.ts` (the table name, paging) and the two
 `*.performance.test.tsx` view tests, verified by disabling the SAP-first rule.
 
-#### Core Competency comes from what SAP says we buy — a one-time backfill
+#### Category and Sub-Category — Teresa's reviewed file, loaded by script
 
-Tim, 2026-11-24: 528 of 531 suppliers had no Core Competency. **The choices
-ARE SAP material-group texts** (T023T `WGBEZ60`; "Magnetics - Transformers,
-Ferrite, Choke, Inductor, etc" was split into four), and every PO line has a
-material group, so `scripts/backfill-supplier-core-competency.ps1` fills it:
+Core Competency was blank on 528 of 531 suppliers (2026-11-24). A first
+fill from SAP PO spend was planned, then Supply Chain chose to categorise
+every supplier by hand: Teresa Yurcich-Shannon reviewed all 531 and gave
+each a **Category** and up to three **Sub-Categories**, mostly in SAP's
+material-group wording ("Turning Parts", not "Machined Parts"). Her file is
+`Supplier Eval\Completed Categories.xlsx` (outside the repo); the cleaned
+copy beside it, `Completed Categories - cleaned.xlsx` (+ `.csv`), merges
+two-spellings-of-one-value, trims cells, drops a Sub-Category repeating the
+Category, logs every change and lists questions for her.
 
-- **`-PlanTo <dir>`** reads `sap.EKKO` → `sap.EKPO` → `sap.T023T` in the
-  mirrored S/4 database (`db-s4-altronic-prod-roundhouse`, Fabric SQL
-  endpoint, an `az` token on the connection; deleted lines out) and writes
-  `core-competency-proposal.csv`. A group counts at ≥ 10% of the supplier's
-  PO spend, top 3. Groups whose text isn't a choice go through the script's
-  `$GroupToChoices` table; the rest are named in `unmappedTop`, never
-  guessed. The folder must be OUTSIDE the repo (supplier spend).
-- **`-Csv <reviewed.csv> [-Apply]`** applies the `proposed` column as a
-  reviewer left it. It writes ONLY a supplier still blank on a fresh read,
-  refuses a row whose id is now another BP or that names any value the live
-  column doesn't declare (the whole row, never half), sends the
-  `Collection(Edm.String)` annotation, reads every write back, and writes a
-  results CSV. `-Limit n` to try a few first.
+**The columns** (Tim, 2026-12-03):
+- **Category** — a NEW single-choice column (internal name `Category`,
+  drop-down, indexed, no fill-in values). ~66 choices.
+- **Sub-Category** — the EXISTING `CoreCompetency` column, already
+  multi-choice (checkBoxes), shown as "Sub-Category". The internal name
+  stays, so SharePoint views and reports keep working.
+- **A Sub-Category is NOT a child of the Category** — the same one sits under
+  many ("Repair- and Spare parts" under nine) — so both are flat lists, and
+  ARC must not limit Sub-Category by the Category picked.
+- **The Category list mixes SAP levels** (Maintenance, Service, Auxiliary
+  Material beside Turning Parts, Connectors). That is Teresa's taxonomy, on
+  purpose; don't "tidy" it.
 
-- **`-UpdateChoices [-Apply]`** fixes the column FIRST (the apply refuses a
-  value the column doesn't declare): adds Packaging, Raw Material, Freight,
-  Machinery & Equipment and Services, and replaces "Casting / Steel Chemical
-  Connectors" — three choices glued into one — with "Casting / Steel".
-  Keeps every other choice, sorts A–Z, keeps checkBoxes, reads it back, and
-  refuses to retire a choice any supplier still holds.
+`scripts/set-supplier-categories.ps1` (was `backfill-supplier-core-competency.ps1`;
+its SAP `-PlanTo` step is in git history) does it in three steps, each a
+test run with `-WhatIf` (or no `-Apply`) that writes NOTHING to SharePoint
+and a review CSV beside the input:
 
-Supply Chain's decisions (2026-11-24): a ONE-TIME fill after they scrub the
-CSV (a live feed from Medius/SAP is a possible phase 2); add the five
-choices; 10% / top 3 is a fair start; the magnetics rows are reviewed by
-hand (SAP has one group for what the column splits four ways — the plan
-fills only "Magnetics - Transformers"). A `USE ONLY IF…` parent group is
-mapped only where the parent alone says what we buy (raw material, freight,
-service, machinery); **PRODUCT, **AUXILIARY MATERIAL and the rest stay
-unmapped. With the five: 457 proposed, 71 still unmatched (Electro magnets,
-Valves, Keypads, Ignition coil, coating, the vague parents).
+1. **`-SetupColumns -Csv <file>`** creates Category with the file's
+   choices, adds the file's Sub-Categories to CoreCompetency (never removes
+   here) and shows it as Sub-Category; reads every change back. It refuses
+   an existing `Category` column that isn't single choice, and stops if
+   SharePoint gives the new column another internal name.
+2. **`-Csv <file>`** sets every supplier to EXACTLY the file: a value
+   already there is REPLACED, and no Sub-Category in the file CLEARS
+   CoreCompetency (Arrow and TTI had values). A row with no Category is left
+   alone. The ID must still be that BP (fresh read before the write); an
+   undeclared value refuses the whole row; a supplier already matching is not
+   written; ONE PATCH per supplier (Category a string, CoreCompetency an
+   annotated array); read back. Suppliers on the list but not in the file are
+   listed, untouched. `-Limit n` to try a few.
+3. **`-TidyChoices -Csv <file>`**, after the load, removes choices no
+   supplier holds and the file doesn't use (the old spellings: IC, PCB/PCBA,
+   Labels, …). A held choice is never removed.
+
+**In ARC** (v0.244.0): `Supplier.category` (`string | null`, unclamped)
+beside `coreCompetencies` (the domain key keeps the column's name); a
+Category column and filter (`?category=`) and a Sub-Category column and
+filter (`?competency=`, kept so shared links work) on the list; a Category
+picker (saves on pick) above Sub-Category in the side panel; an optional
+Category on New supplier. Choices are LIVE (`listSupplierCategoryChoices`,
+fallback `SUPPLIER_CATEGORIES`; Sub-Category's fallback is Teresa's list).
+**The column comes from the script, separately from a deploy**, so every
+read asks for `Category` and, on a 400 only, retries without and remembers
+(`supplierCategoryAvailable`, the MRB Watchers arrangement); a write naming it
+is then refused naming the script, the side panel says it isn't set up, and
+New supplier hides the picker. Pinned in `api/suppliers.category.real.test.ts`
+(the fallback verified by breaking it).
+
+`-WhatIf` wins over `-Apply`. The script clears `$WhatIfPreference` after
+reading it, so `Export-Csv` still writes the review file. It refuses an input
+inside the repo (supplier names).
 
 **ARC reads the column's LIVE choices and keeps whatever a row holds**
 (`listSupplierCoreCompetencyChoices`, `coreCompetencyOptions`). The mapper
