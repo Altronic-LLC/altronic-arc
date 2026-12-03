@@ -340,7 +340,7 @@ export function SupplierDetailView() {
           </SidebarField>
 
           {/* Category: one per supplier, saved on pick. Until the column
-              exists (the one-time set-supplier-categories.ps1 load), say so rather than
+              exists (scripts/set-supplier-categories.ps1), say so rather than
               offer a picker whose save would be refused. */}
           <SidebarField label="Category">
             {supplierCategoryAvailable() ? (

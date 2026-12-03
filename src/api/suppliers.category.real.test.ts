@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // =============================================================================
 // Supplier Category (2026-12-03) in REAL mode — invisible from the mock
-// branch. The column came from the one-time set-supplier-categories.ps1, which
+// branch. The column comes from scripts/set-supplier-categories.ps1, which
 // runs separately from any deploy, so a list without it must still load:
 // selecting a missing column 400s the whole read.
 // =============================================================================
