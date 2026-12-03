@@ -20,7 +20,7 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    version: "0.244.0",
+    version: "0.245.0",
     date: "2026-12-03",
     changes: [
       "Suppliers have a Category (what they mainly supply) and Sub-Categories (the other things they supply). Sub-Category is the field that used to be called Core Competency",
@@ -38,6 +38,21 @@ export const CHANGELOG: ChangelogEntry[] = [
       "W-9s are kept in a locked folder only Supply Chain and Accounting can open; everyone else sees the W-9 type as restricted",
       "The supplier's other attachments, and files attached to comments, are under Other attachments",
       "Supplier contacts have nine more categories: Sales, Operations, Shipping, Project Manager, Quoting, Purchasing, General Manager, Administration and General Inbox",
+    ],
+  },
+  {
+    version: "0.244.0",
+    date: "2026-12-03",
+    changes: [
+      "Insourcing Quotes: each line can have a note and an MOQ / Mult (minimum order quantity and order multiple, typed as you want it shown), both printed under the line's description on the customer PDF",
+      "A line's notes can include a table — name its columns and add rows, or paste cells from Excel — to itemize something like an NRE charge; it prints under the line on the customer PDF and doesn't change the line's price or the total",
+      "Quote status and customer type offer exactly the choices on the SharePoint list, always; a choice added there shows up in ARC with no update",
+      "Drag files onto a quote's Project folder to upload them into the folder you're in, or onto any subfolder to upload them straight into it",
+      "Adding a quantity break fills in its quantity from the line's quantity quoted (100, then 200, 300…); change it if you want something else",
+      "A quote can carry a lead time and the revision of the customer's data it was priced from, both printed on the customer PDF",
+      "New quote statuses: Labor/Component quotes in process and Ready to quote",
+      "A status note beside a quote's status says where it stands, in words; it shows on the quotes list too and is never printed",
+      "A quote can be Assigned to the person working it, from the quote page; they're emailed that it's theirs and added as a watcher, and the quotes list has an Assigned column you can sort and filter. Internal, never printed",
     ],
   },
   {

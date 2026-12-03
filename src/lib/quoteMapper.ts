@@ -1,11 +1,13 @@
 import type { GraphListItem, Person } from "@/types/task";
 import {
-  QUOTE_CUSTOMER_TYPES,
   type Quote,
   type QuoteAssembly,
   type QuoteCustomer,
   type QuoteCustomerType,
   QUOTE_ALTERNATE_SOURCES,
+  MAX_LINE_TABLE_COLUMNS,
+  MAX_LINE_TABLE_ROWS,
+  type QuoteLineTable,
   type QuoteAlternate,
   type QuoteAlternateSource,
   type QuotePriceBreak,
@@ -14,7 +16,7 @@ import {
   type QuoteStatus,
 } from "@/types/quote";
 import { parseCommunication } from "./communicationParser";
-import { parsePersonField } from "./taskMapper";
+import { parsePersonField, parseSinglePersonField } from "./taskMapper";
 import { multiPersonField } from "./graphFields";
 import { parseQuoteRoles, serializeQuoteRoles } from "./quoteRoles";
 
@@ -82,6 +84,20 @@ export const QUOTE_SELECT = [
   "Attachments",
 ].join(",");
 
+/**
+ * Quotes columns added for BusinessIT#82 (2026-12-03), after the list was
+ * live. Selected SEPARATELY, like ProjectFolder: `api/quotes.ts` steps down
+ * to a read without them on a 400 and remembers, so a list the script hasn't
+ * reached yet still loads. `AssignedTo` is a SINGLE person — both halves.
+ */
+export const QUOTE_ISSUE82_COLUMNS = [
+  "LeadTime",
+  "CustomerDataRev",
+  "StatusNote",
+  "AssignedTo",
+  "AssignedToLookupId",
+] as const;
+
 export const QUOTE_ASSEMBLY_SELECT = [
   "Title",
   "QuoteRef",
@@ -108,6 +124,9 @@ export const QUOTE_ASSEMBLY_SELECT = [
  * `listQuoteAssemblies` retries without these on a 400 and remembers.
  */
 export const QUOTE_ASSEMBLY_EUR_COLUMNS = ["TargetPriceEur", "EurUsdRate"] as const;
+
+/** Quote Assemblies columns added for BusinessIT#82 — read with the same step-down. */
+export const QUOTE_ASSEMBLY_ISSUE82_COLUMNS = ["MOQ", "LineNotes", "LineNotesTable"] as const;
 
 export const QUOTE_CUSTOMER_SELECT = ["Title", "CustomerCode", "CustomerNumber", "Active", "Note"].join(",");
 
@@ -161,6 +180,32 @@ function bool(value: unknown, fallback = false): boolean {
   return fallback;
 }
 
+/**
+ * A single-person column read either way Graph hands it back: the expanded
+ * object, or a bare `<Name>LookupId` (a nameless Person — the API names it
+ * from the PMO directory, else "User #n"). The FAIT / Supplier shape.
+ */
+function personOrLookup(expanded: unknown, rawLookupId: unknown): Person | null {
+  const person = parseSinglePersonField(expanded);
+  if (person) return person;
+  const id = toInt(rawLookupId);
+  return id === null ? null : { displayName: "", lookupId: id };
+}
+
+/**
+ * Name the people who arrived as a bare lookupId. Mutates in place. An id the
+ * directory doesn't know renders as `User #46` — an assignment that IS set
+ * must never look unset.
+ */
+export function attachQuotePeople(quotes: Quote[], siteUsers: Map<number, Person>): void {
+  for (const quote of quotes) {
+    const p = quote.assignedTo;
+    if (!p || p.displayName) continue;
+    const known = p.lookupId ? siteUsers.get(p.lookupId) : undefined;
+    quote.assignedTo = known ? { ...known } : { ...p, displayName: `User #${p.lookupId ?? "?"}` };
+  }
+}
+
 function parseCreatedBy(item: GraphListItem): Person | null {
   const user = item.createdBy?.user;
   if (!user?.displayName && !user?.email) return null;
@@ -169,7 +214,9 @@ function parseCreatedBy(item: GraphListItem): Person | null {
 
 /** A stored Customer Type, or null when blank or not one of the three. */
 export function toCustomerType(value: unknown): QuoteCustomerType | null {
-  return (QUOTE_CUSTOMER_TYPES as readonly unknown[]).includes(value) ? (value as QuoteCustomerType) : null;
+  // AS STORED — whatever SharePoint holds, not clamped to a list in code.
+  const v = text(value).trim();
+  return v || null;
 }
 
 /** A stored EAU: a whole number ≥ 1, else null (never a guess). */
@@ -177,6 +224,7 @@ export function parseEau(value: unknown): number | null {
   const n = num(value);
   return n !== null && Number.isInteger(n) && n >= 1 ? n : null;
 }
+
 
 /**
  * The stored status, AS STORED — `""` when blank. Statuses are added and
@@ -225,6 +273,66 @@ export function serializePriceBreaks(breaks: readonly QuotePriceBreak[]): string
   return JSON.stringify(
     breaks.map((b) => ({ qty: b.qty, discountPct: b.discountPct, note: b.note ?? "" })),
   );
+}
+
+// -----------------------------------------------------------------------------
+// A line's notes table — JSON in a plain-text note column (Ray, 2026-12-03)
+// -----------------------------------------------------------------------------
+
+/**
+ * Tidy a table: texts trimmed, at most MAX_LINE_TABLE_COLUMNS columns, every
+ * row padded or cut to the header's width, blank rows dropped, at most
+ * MAX_LINE_TABLE_ROWS rows. A table with no filled row is null — nothing to
+ * print.
+ */
+export function normalizeLineTable(table: QuoteLineTable | null | undefined): QuoteLineTable | null {
+  if (!table) return null;
+  const columns = table.columns.slice(0, MAX_LINE_TABLE_COLUMNS).map((c) => text(c).trim());
+  if (columns.length === 0) return null;
+  const rows = table.rows
+    .map((r) => columns.map((_, i) => text(r[i]).trim()))
+    .filter((r) => r.some(Boolean))
+    .slice(0, MAX_LINE_TABLE_ROWS);
+  return rows.length === 0 ? null : { columns, rows };
+}
+
+/**
+ * `LineNotesTable` JSON → a table. Blank is no table. Anything that isn't
+ * `{ columns: [...], rows: [[...]] }` is CORRUPT — reported, never read as
+ * empty, because the next save would overwrite whatever is really there.
+ */
+export function parseLineTable(raw: unknown): { table: QuoteLineTable | null; corrupt: boolean } {
+  if (typeof raw !== "string" || !raw.trim()) return { table: null, corrupt: false };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { table: null, corrupt: true };
+  }
+  const p = parsed as { columns?: unknown; rows?: unknown } | null;
+  if (!p || typeof p !== "object" || !Array.isArray(p.columns) || !Array.isArray(p.rows)) {
+    return { table: null, corrupt: true };
+  }
+  const rows = p.rows.filter((r): r is unknown[] => Array.isArray(r)).map((r) => r.map((c) => text(c)));
+  return { table: normalizeLineTable({ columns: p.columns.map((c) => text(c)), rows }), corrupt: false };
+}
+
+/** A table → the stored JSON; no table (or an empty one) is `""`. */
+export function serializeLineTable(table: QuoteLineTable | null | undefined): string {
+  const t = normalizeLineTable(table);
+  return t ? JSON.stringify(t) : "";
+}
+
+/**
+ * Cells pasted from a spreadsheet: one line per row, cells split on TABS.
+ * Blank lines are skipped. Used to fill the grid from the cell pasted into.
+ */
+export function parsePastedCells(value: string): string[][] {
+  return value
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .filter((line) => line.trim())
+    .map((line) => line.split("\t").map((c) => c.trim()));
 }
 
 // -----------------------------------------------------------------------------
@@ -352,6 +460,7 @@ export function toQuote(item: GraphListItem): Quote {
     rev: num(f.Rev) ?? 1,
     customerId: lookupId(f, "CustomerRef"),
     status: toStatus(f.Status),
+    statusNote: text(f.StatusNote),
     validityDays: num(f.ValidityDays) ?? 30,
     contactName: text(f.ContactName).trim(),
     contactEmail: text(f.ContactEmail).trim(),
@@ -359,6 +468,9 @@ export function toQuote(item: GraphListItem): Quote {
     budgetaryText: text(f.BudgetaryText),
     quoteNotes: text(f.QuoteNotes),
     customerReference: text(f.CustomerReference).trim(),
+    customerDataRev: text(f.CustomerDataRev).trim(),
+    leadTime: text(f.LeadTime).trim(),
+    assignedTo: personOrLookup(f.AssignedTo, f.AssignedToLookupId),
     customerType: toCustomerType(f.CustomerType),
     projectContext: text(f.ProjectContext),
     projectFolder: text(f.ProjectFolder).trim(),
@@ -407,6 +519,12 @@ export function toQuoteAssembly(item: GraphListItem): QuoteAssembly {
     targetPriceEur: num(f.TargetPriceEur),
     eurUsdRate: num(f.EurUsdRate),
     estimatedEau: parseEau(f.EstimatedEAU),
+    moq: text(f.MOQ).trim(),
+    lineNotes: text(f.LineNotes),
+    ...(() => {
+      const t = parseLineTable(f.LineNotesTable);
+      return { lineTable: t.table, lineTableCorrupt: t.corrupt };
+    })(),
     customerPrice: num(f.CustomerPrice),
   };
 }
@@ -506,6 +624,10 @@ export interface QuoteCreateFieldsInput {
   budgetaryText: string;
   quoteNotes: string;
   customerReference?: string;
+  customerDataRev?: string;
+  leadTime?: string;
+  /** Already RESOLVED against the PMO site; dropped when it has no lookupId. */
+  assignedTo?: Person | null;
   customerType?: QuoteCustomerType | null;
   projectContext?: string;
   projectFolder?: string;
@@ -541,6 +663,10 @@ export function buildQuoteCreateFields(input: QuoteCreateFieldsInput): Record<st
   if (input.budgetaryText) fields.BudgetaryText = input.budgetaryText;
   if (input.quoteNotes) fields.QuoteNotes = input.quoteNotes;
   if (input.customerReference?.trim()) fields.CustomerReference = input.customerReference.trim();
+  if (input.customerDataRev?.trim()) fields.CustomerDataRev = input.customerDataRev.trim();
+  if (input.leadTime?.trim()) fields.LeadTime = input.leadTime.trim();
+  // A single person: a bare integer.
+  if (input.assignedTo?.lookupId) fields.AssignedToLookupId = input.assignedTo.lookupId;
   if (input.customerType) fields.CustomerType = input.customerType;
   if (input.projectContext?.trim()) fields.ProjectContext = input.projectContext;
   if (input.projectFolder?.trim()) fields.ProjectFolder = input.projectFolder.trim();
@@ -568,6 +694,9 @@ export type QuotePatch = Partial<
     | "budgetaryText"
     | "quoteNotes"
     | "customerReference"
+    | "customerDataRev"
+    | "leadTime"
+    | "statusNote"
     | "customerType"
     | "projectContext"
     | "projectFolder"
@@ -589,6 +718,9 @@ const QUOTE_COLUMNS: ColumnSpec<Required<QuotePatch>> = {
   budgetaryText: { column: "BudgetaryText", write: str },
   quoteNotes: { column: "QuoteNotes", write: str },
   customerReference: { column: "CustomerReference", write: trimmed },
+  customerDataRev: { column: "CustomerDataRev", write: trimmed },
+  leadTime: { column: "LeadTime", write: trimmed },
+  statusNote: { column: "StatusNote", write: trimmed },
   // A strict choice column: one of the three, or null to clear.
   customerType: { column: "CustomerType", write: (v) => toCustomerType(v) },
   projectContext: { column: "ProjectContext", write: str },
@@ -652,10 +784,16 @@ export interface QuoteAssemblyInput {
   eurUsdRate?: number | null;
   /** Estimated annual usage — whole number ≥ 1, or null. */
   estimatedEau: number | null;
+  /** "MOQ / Mult" — free text. Printed. */
+  moq?: string;
+  /** A note on the line. Printed. */
+  lineNotes?: string;
+  /** The line's notes table. Printed. */
+  lineTable?: QuoteLineTable | null;
   customerPrice: number | null;
 }
 
-export type QuoteAssemblyPatch = Partial<Omit<QuoteAssembly, "id" | "quoteId">>;
+export type QuoteAssemblyPatch = Partial<Omit<QuoteAssembly, "id" | "quoteId" | "lineTableCorrupt">>;
 
 export function buildQuoteAssemblyCreateFields(input: QuoteAssemblyInput): Record<string, unknown> {
   const fields: Record<string, unknown> = {
@@ -683,6 +821,10 @@ export function buildQuoteAssemblyCreateFields(input: QuoteAssemblyInput): Recor
   }
   const eau = parseEau(input.estimatedEau);
   if (eau !== null) fields.EstimatedEAU = eau;
+  if (input.moq?.trim()) fields.MOQ = input.moq.trim();
+  if (input.lineNotes?.trim()) fields.LineNotes = input.lineNotes;
+  const lineTable = serializeLineTable(input.lineTable);
+  if (lineTable) fields.LineNotesTable = lineTable;
   if (input.customerPrice !== null) fields.CustomerPrice = input.customerPrice;
   return fields;
 }
@@ -704,6 +846,9 @@ const ASSEMBLY_COLUMNS: ColumnSpec<Required<QuoteAssemblyPatch>> = {
   targetPriceEur: { column: "TargetPriceEur", write: nullableNum },
   eurUsdRate: { column: "EurUsdRate", write: nullableNum },
   estimatedEau: { column: "EstimatedEAU", write: (v) => parseEau(v) },
+  moq: { column: "MOQ", write: trimmed },
+  lineNotes: { column: "LineNotes", write: str },
+  lineTable: { column: "LineNotesTable", write: (v) => serializeLineTable(v as QuoteLineTable | null) },
   customerPrice: { column: "CustomerPrice", write: nullableNum },
 };
 
@@ -721,6 +866,10 @@ export function applyQuoteAssemblyPatch(row: QuoteAssembly, changes: QuoteAssemb
     (next as Record<string, unknown>)[key] = changes[key];
   }
   next.priceBreaks = [...next.priceBreaks];
+  if (changes.lineTable !== undefined) {
+    next.lineTable = normalizeLineTable(changes.lineTable);
+    next.lineTableCorrupt = false;
+  }
   return next;
 }
 

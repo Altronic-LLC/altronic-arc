@@ -7062,7 +7062,7 @@ const SECTIONS: ManualSection[] = [
       "manager",
     ],
     searchText:
-      "Insourcing Quotes at /sales/quotes, under Departments > Supply Chain (listed there for now). It takes the final cost of each part being quoted and turns it into a selling price, and is where Sales, Engineering, Supply Chain and Operations discuss the quote. Each line carries its final Material cost, Labor cost and Overhead as a percent of material (18% unless you change it); the line's target gross margin prices it from that total cost, with up to three quantity breaks and an optional manual price. A Customer reference / description prints on the quote and shows in the quotes list. A Customer type (Cooper, Arcline or External) is set on the quote and never prints. Each line can carry the customer's target price and estimated EAU, and the target is in USD or EUR (EUR converted at a changeable EUR → USD rate, 1.12 by default); the Target & volume card shows each part on its own — our price against its target, a year's revenue at its EAU, its GM and GM in dollars (quoters and managers) — and a free-text Project context; none of it prints. Statuses come from the SharePoint list (Sent, Won, Lost, Expired and the Waiting on… statuses); a new quote has none. The quotes list shows Annual Revenue. The PDF leads each line with the customer's part number. Each quote has a Project folder in General/IC Quotes — create and name it from the quote or link an existing one, then open and create subfolders and upload files in the quote; every rev shares it. The customer's notes from the customer list show on each of their quotes but never print. Link a quote to an Engineering or Operations task and project in the right-hand panel. An Alternates table — a designator per row, up to three options, each a manufacturer, its part number and lead time, plus the reason for choosing the alternate — typed or pasted from Excel, prints on its own page of the PDF under Alternate 1, 2 and 3. SAP part numbers are entered as ####-####-## (10 digits), formatted as you type. Quote numbers look like IQ-COO-0042-R1: the customer code, a running number and the rev. Three roles on the Quote Roles list: viewer (sees quotes and sell prices, comments, attaches), quoter (sees cost and margin, creates and edits quotes and lines, links tasks, new revs, generates the PDF), manager (also sets Won, Lost or Expired, creates customers and manages roles). No role means no access. Viewers can't see cost or margin on screen, but that is not a security boundary. New revision keeps what was sent; editing updates the current rev in place and asks first if it was Sent. Generate the customer PDF locally; it names you, whoever generates it, as Prepared by. Save PDF to folder writes it to General/IC Quotes on the Altronic_PMO site, and Saved PDFs on the quote lists every one saved for any rev. Budgetary text, quote notes, the customer reference and the Alternates table print on the customer's quote; comments, attachments, customer notes, cost and margin never do.",
+      "Insourcing Quotes at /sales/quotes, under Departments > Supply Chain (listed there for now). It takes the final cost of each part being quoted and turns it into a selling price, and is where Sales, Engineering, Supply Chain and Operations discuss the quote. Each line carries its final Material cost, Labor cost and Overhead as a percent of material (18% unless you change it); the line's target gross margin prices it from that total cost, with up to three quantity breaks and an optional manual price. A Customer reference / description prints on the quote and shows in the quotes list. A Customer type (Cooper, Arcline or External) is set on the quote and never prints. Each line can carry the customer's target price and estimated EAU, and the target is in USD or EUR (EUR converted at a changeable EUR → USD rate, 1.12 by default); the Target & volume card shows each part on its own — our price against its target, a year's revenue at its EAU, its GM and GM in dollars (quoters and managers) — and a free-text Project context; none of it prints. Statuses come from the SharePoint list (Labor/Component quotes in process, Ready to quote, Sent, Won, Lost, Expired and the Waiting on… statuses); a new quote has none. A Status note says where a quote stands and an Assigned person says who is working it (and is emailed when assigned); neither prints. Each line can carry an MOQ / Mult, Line notes and a notes table (to itemize an NRE charge, say), and the quote a Lead time and the Customer data revision; all four print. The quotes list shows Annual Revenue. The PDF leads each line with the customer's part number. Each quote has a Project folder in General/IC Quotes — create and name it from the quote or link an existing one, then open and create subfolders and upload files in the quote; every rev shares it. The customer's notes from the customer list show on each of their quotes but never print. Link a quote to an Engineering or Operations task and project in the right-hand panel. An Alternates table — a designator per row, up to three options, each a manufacturer, its part number and lead time, plus the reason for choosing the alternate — typed or pasted from Excel, prints on its own page of the PDF under Alternate 1, 2 and 3. SAP part numbers are entered as ####-####-## (10 digits), formatted as you type. Quote numbers look like IQ-COO-0042-R1: the customer code, a running number and the rev. Three roles on the Quote Roles list: viewer (sees quotes and sell prices, comments, attaches), quoter (sees cost and margin, creates and edits quotes and lines, links tasks, new revs, generates the PDF), manager (also sets Won, Lost or Expired, creates customers and manages roles). No role means no access. Viewers can't see cost or margin on screen, but that is not a security boundary. New revision keeps what was sent; editing updates the current rev in place and asks first if it was Sent. Generate the customer PDF locally; it names you, whoever generates it, as Prepared by. Save PDF to folder writes it to General/IC Quotes on the Altronic_PMO site, and Saved PDFs on the quote lists every one saved for any rev. Budgetary text, quote notes, the customer reference and the Alternates table print on the customer's quote; comments, attachments, customer notes, cost and margin never do.",
     render: () => (
       <>
         <P>
@@ -7147,10 +7147,16 @@ const SECTIONS: ManualSection[] = [
           RFQ number, or a few words on what is being quoted. It prints on the
           quote under the customer, and shows in the quotes list, where the
           search finds it too. Pick the <strong>Customer type</strong> —
-          Cooper, Arcline or External; it is internal and never prints. The
+          the choices are the ones set on the SharePoint list (Cooper, Arcline
+          and External today); it is internal and never prints. The Status
+          and Customer type choices always match SharePoint's list. The
           quotes list shows it in its own column, and the{" "}
           <strong>Customer type</strong> filter narrows the list to one type
-          (or to quotes with none set). ARC
+          (or to quotes with none set). The{" "}
+          <strong>Customer data revision</strong> — the revision of the
+          customer's drawing or data you priced from — and the quote's{" "}
+          <strong>Lead time</strong> (for example "6–8 weeks ARO") both print
+          on the quote. ARC
           numbers it for you —{" "}
           <code>IQ-COO-0042-R1</code> is customer code COO, quote 42, rev 1.
           The running number is shared by every customer, so two quotes can
@@ -7160,7 +7166,8 @@ const SECTIONS: ManualSection[] = [
         <H3>Status</H3>
         <P>
           The <strong>Status</strong> panel offers the statuses on the
-          SharePoint list: <strong>Sent</strong>, <strong>Won</strong>,{" "}
+          SharePoint list: <strong>Labor/Component quotes in process</strong>,{" "}
+          <strong>Ready to quote</strong>, <strong>Sent</strong>, <strong>Won</strong>,{" "}
           <strong>Lost</strong>, <strong>Expired</strong>,{" "}
           <strong>Waiting on labor</strong>, <strong>Waiting on customer</strong>,{" "}
           <strong>Waiting on material quotes</strong>,{" "}
@@ -7172,6 +7179,21 @@ const SECTIONS: ManualSection[] = [
           someone picks another status. The quotes list has a pill for each
           status, and <strong>No status</strong> while any quote has none.
         </P>
+        <P>
+          Under the status buttons, the{" "}
+          <strong>Status note</strong> says where the quote stands in your own
+          words — "waiting on the harness labor", say. Type it and press Enter
+          or click away to save. It shows under the status in the quotes list,
+          the search finds it, and it never prints.
+        </P>
+        <P>
+          <strong>Assigned</strong>, in the right-hand panel, is who is working
+          the quote. Pick a person and they are emailed that the quote is
+          theirs, and added as a watcher. If you replace someone, they're
+          told they've been unassigned. Clearing it doesn't remove anyone as a
+          watcher. It is internal, and the
+          quotes list has an Assigned column you can sort and filter by.
+        </P>
         <H3>Adding lines</H3>
         <P>
           A quote holds one or more <strong>line items</strong> — the parts the
@@ -7179,7 +7201,16 @@ const SECTIONS: ManualSection[] = [
           customer's part number and, if it has one, the{" "}
           <strong>Altronic Part Number</strong> — it's optional, but a line
           needs one of the two. Then the SAP part number, a description, the
-          quantity quoted, and the part's <strong>final</strong> cost of one. A
+          quantity quoted, and the part's <strong>final</strong> cost of one.
+          A line can also carry an <strong>MOQ / Mult</strong> (minimum order
+          quantity and order multiple, typed as you want it printed — "100 /
+          25", say) and <strong>Line notes</strong>; both print under its
+          description on the customer's quote. Under the notes,{" "}
+          <strong>Add a table</strong> itemizes something like an NRE charge:
+          it starts with Item and Amount columns, which you can rename, and you
+          can add up to four columns and twenty rows — or copy cells in Excel
+          and paste them into any cell. The table prints under the line, and
+          doesn't change the line's price or the quote total. A
           line is shown by the customer's part number first:
         </P>
         <UL>
@@ -7198,7 +7229,9 @@ const SECTIONS: ManualSection[] = [
         </UL>
         <P>
           Then set the line's <strong>target gross margin</strong>, up to three
-          quantity breaks, and an optional manual price. The form shows the
+          quantity breaks, and an optional manual price. A new break starts at
+          the quantity quoted and each further one steps up by it (quoted 100:
+          100, 200, 300) — change any of them. The form shows the
           material, overhead, labor and total cost, and the price they give.
         </P>
         <P>
@@ -7267,7 +7300,9 @@ const SECTIONS: ManualSection[] = [
           Once it's set, the card shows what's in the folder. Click a subfolder
           to open it and the path above to go back; you can't go above the
           quote's own folder. <strong>New subfolder</strong> makes a folder
-          wherever you are, <strong>Upload files</strong> adds files there, and{" "}
+          wherever you are, <strong>Upload files</strong> adds files there —
+          or drag files onto the card to upload them into the folder you're
+          in, or onto a subfolder to upload them straight into it — and{" "}
           <strong>Open in SharePoint</strong> opens the folder you're in — rename
           or delete things there. If the folder is renamed or moved in
           SharePoint, the card says it can't find it and offers to link it

@@ -1,6 +1,6 @@
 import type { jsPDF } from "jspdf";
 import type { UserOptions } from "jspdf-autotable";
-import type { QuotePdfAlternate, QuotePdfAssembly, QuotePdfModel } from "@/types/quote";
+import type { QuoteLineTable, QuotePdfAlternate, QuotePdfAssembly, QuotePdfModel } from "@/types/quote";
 import { ALTRONIC_WORDMARK_ASPECT, ALTRONIC_WORDMARK_BLACK_PNG } from "@/assets/brand/altronicWordmark";
 
 // =============================================================================
@@ -277,17 +277,24 @@ function drawCustomer(doc: jsPDF, model: QuotePdfModel, y: number): number {
   const rightEnd = byLines.length > 0 ? column(MARGIN_X + colW, "PREPARED BY", byLines) : y;
   let end = Math.max(leftEnd, rightEnd) + 14;
 
-  const reference = model.customerReference.trim();
-  if (reference) {
+  // The customer's reference, the revision of their data the quote was priced
+  // from, and the quote's lead time — each a labelled block, only when set.
+  const blocks: [string, string][] = [
+    ["REFERENCE", model.customerReference.trim()],
+    ["CUSTOMER DATA REVISION", model.customerDataRev.trim()],
+    ["LEAD TIME", model.leadTime.trim()],
+  ];
+  for (const [label, value] of blocks) {
+    if (!value) continue;
     doc.setFont("helvetica", "bold");
     doc.setFontSize(8);
     doc.setTextColor(...MID_GREY);
-    doc.text("REFERENCE", MARGIN_X, end);
+    doc.text(label, MARGIN_X, end);
     end += 14;
     doc.setFont("helvetica", "normal");
     doc.setFontSize(10);
     doc.setTextColor(...BLACK);
-    for (const part of doc.splitTextToSize(reference, CONTENT_W) as string[]) {
+    for (const part of doc.splitTextToSize(value, CONTENT_W) as string[]) {
       doc.text(part, MARGIN_X, end);
       end += lineHeight(10);
     }
@@ -445,6 +452,85 @@ function priceCellHeight(a: QuotePdfAssembly, tiers: TierLayout[]): number {
 }
 
 /** All quote lines as ONE open table, under a "QUOTED ITEMS" caption. */
+/**
+ * The Description cell: the description on one line, then the line's MOQ / Mult and
+ * its note when set (BusinessIT#82). A note keeps its own line breaks.
+ */
+export function descriptionCell(a: Pick<QuotePdfAssembly, "description" | "moq" | "lineNotes">): string {
+  const lines = [a.description.trim().replace(/\s+/g, " ")];
+  const moq = a.moq.trim();
+  if (moq) lines.push(`MOQ / Mult: ${moq}`);
+  const note = a.lineNotes.trim();
+  if (note) lines.push(`Note: ${note}`);
+  return lines.filter(Boolean).join("\n");
+}
+
+// -----------------------------------------------------------------------------
+// A line's notes table (Ray, 2026-12-03) — drawn by hand in its own full-width
+// row under the line, aligned with the Description column. Equal columns; a
+// column whose every filled cell is an amount or a number is right-aligned.
+// -----------------------------------------------------------------------------
+
+const NOTE_TABLE_SIZE = 8;
+const NOTE_TABLE_PAD = 3;
+const NOTE_TABLE_X = COL_PART + CELL_PAD_X;
+const NOTE_TABLE_W = CONTENT_W - COL_PART - COL_SUB - CELL_PAD_X * 2;
+
+/** "$4,500.00", "850", "12.5%", "-1,200" — an amount or a number. */
+export function looksNumeric(value: string): boolean {
+  return /^[-+(]?\s*[$€£]?\s*[\d,]+(\.\d+)?\s*%?\)?$/.test(value.trim());
+}
+
+interface NoteTableLayout {
+  colW: number;
+  right: boolean[];
+  rows: { cells: string[][]; height: number; head: boolean }[];
+  height: number;
+}
+
+function noteTableLayout(doc: jsPDF, table: QuoteLineTable): NoteTableLayout {
+  const n = table.columns.length;
+  const colW = NOTE_TABLE_W / n;
+  const right = table.columns.map((_, c) => {
+    const filled = table.rows.map((r) => r[c] ?? "").filter((v) => v.trim());
+    return filled.length > 0 && filled.every(looksNumeric);
+  });
+  const lh = lineHeight(NOTE_TABLE_SIZE);
+  const rows = [table.columns, ...table.rows].map((cells, k) => {
+    doc.setFont("helvetica", k === 0 ? "bold" : "normal");
+    doc.setFontSize(NOTE_TABLE_SIZE);
+    const wrapped = cells.map((v) => doc.splitTextToSize(v || " ", colW - NOTE_TABLE_PAD * 2) as string[]);
+    const lines = Math.max(1, ...wrapped.map((w) => w.length));
+    return { cells: wrapped, height: lines * lh + NOTE_TABLE_PAD * 2, head: k === 0 };
+  });
+  return { colW, right, rows, height: rows.reduce((s, r) => s + r.height, 0) };
+}
+
+function drawNoteTable(doc: jsPDF, layout: NoteTableLayout, cellX: number, cellY: number): void {
+  const x0 = cellX + NOTE_TABLE_X;
+  let y = cellY + 2;
+  for (const row of layout.rows) {
+    doc.setFont("helvetica", row.head ? "bold" : "normal");
+    doc.setFontSize(NOTE_TABLE_SIZE);
+    doc.setTextColor(...(row.head ? MID_GREY : DARK_GREY));
+    row.cells.forEach((lines, c) => {
+      const left = x0 + c * layout.colW + NOTE_TABLE_PAD;
+      const rightEdge = x0 + (c + 1) * layout.colW - NOTE_TABLE_PAD;
+      let ty = y + NOTE_TABLE_PAD + NOTE_TABLE_SIZE * 0.85;
+      for (const line of lines) {
+        if (layout.right[c]) doc.text(line, rightEdge, ty, { align: "right" });
+        else doc.text(line, left, ty);
+        ty += lineHeight(NOTE_TABLE_SIZE);
+      }
+    });
+    y += row.height;
+    doc.setDrawColor(...(row.head ? MID_GREY : FAINT_GREY));
+    doc.setLineWidth(row.head ? 0.6 : 0.4);
+    doc.line(x0, y, x0 + NOTE_TABLE_W, y);
+  }
+  doc.setTextColor(...BLACK);
+}
+
 function drawItems(
   doc: jsPDF,
   autoTable: AutoTableFn,
@@ -458,6 +544,14 @@ function drawItems(
 
   const parts = assemblies.map((a) => partCell(doc, a));
   const tiers = assemblies.map((a) => tierLayouts(doc, a));
+  const noteTables = assemblies.map((a) => (a.lineTable ? noteTableLayout(doc, a.lineTable) : null));
+  // Body rows: each line, then its notes table (when it has one) as a row of
+  // its own. `rowOf[k]` says what body row k is.
+  const rowOf: { kind: "line" | "table"; i: number }[] = [];
+  assemblies.forEach((_, i) => {
+    rowOf.push({ kind: "line", i });
+    if (noteTables[i]) rowOf.push({ kind: "table", i });
+  });
   const headLabels = ["PART #", "DESCRIPTION", "PRICE", "QTY", "SUBTOTAL"];
   const rightAligned = new Set([3, 4]);
 
@@ -469,13 +563,11 @@ function drawItems(
     rowPageBreak: "avoid",
     showHead: "everyPage",
     head: [headLabels],
-    body: assemblies.map((a) => [
-      "",
-      a.description.trim().replace(/\s+/g, " "),
-      "",
-      String(a.quotedQty),
-      formatQuotePrice(a.lineTotal),
-    ]),
+    body: rowOf.map(({ kind, i }) => {
+      const a = assemblies[i];
+      if (kind === "table") return [{ content: "", colSpan: 5 }];
+      return ["", descriptionCell(a), "", String(a.quotedQty), formatQuotePrice(a.lineTotal)];
+    }),
     styles: {
       font: "helvetica",
       fontSize: BODY_SIZE,
@@ -515,7 +607,16 @@ function drawItems(
         return;
       }
       if (data.section !== "body") return;
-      const i = data.row.index;
+      const row = rowOf[data.row.index];
+      const i = row.i;
+      if (row.kind === "table") {
+        data.cell.text = [""];
+        data.cell.styles.minCellHeight = (noteTables[i]?.height ?? 0) + CELL_PAD_BOTTOM + 2;
+        data.cell.styles.cellPadding = { top: 0, bottom: CELL_PAD_BOTTOM, left: CELL_PAD_X, right: CELL_PAD_X };
+        return;
+      }
+      // A line with a table under it: the rule goes under the table instead.
+      if (noteTables[i]) data.cell.styles.lineWidth = 0;
       if (col === 0) {
         data.cell.text = [""];
         data.cell.styles.minCellHeight = partCellHeight(parts[i]);
@@ -537,7 +638,12 @@ function drawItems(
         return;
       }
       if (data.section !== "body") return;
-      const i = data.row.index;
+      const row = rowOf[data.row.index];
+      const i = row.i;
+      if (row.kind === "table") {
+        if (col === 0 && noteTables[i]) drawNoteTable(doc, noteTables[i]!, cell.x, cell.y);
+        return;
+      }
       const x = cell.x + CELL_PAD_X;
       const base = firstBaseline(cell.y);
       if (col === 0) {

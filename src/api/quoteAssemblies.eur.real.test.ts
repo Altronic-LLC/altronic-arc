@@ -99,15 +99,22 @@ describe("Quote Assemblies — euro target columns", () => {
   });
 
   it("a 400 retries WITHOUT the euro columns, so the lines still load, and remembers", async () => {
-    graphFetchAll.mockRejectedValueOnce(new GraphError(400, "Bad Request", "", "")).mockResolvedValueOnce([ROW]).mockResolvedValueOnce([ROW]);
+    // The first 400 drops only MOQ / LineNotes; the second the euro columns too.
+    graphFetchAll
+      .mockRejectedValueOnce(new GraphError(400, "Bad Request", "", ""))
+      .mockRejectedValueOnce(new GraphError(400, "Bad Request", "", ""))
+      .mockResolvedValueOnce([ROW])
+      .mockResolvedValueOnce([ROW]);
     const lines = await listQuoteAssemblies();
     expect(lines).toHaveLength(1);
-    expect(graphFetchAll.mock.calls[1][0]).not.toMatch(/TargetPriceEur/);
+    expect(graphFetchAll.mock.calls[1][0]).toMatch(/TargetPriceEur/);
+    expect(graphFetchAll.mock.calls[1][0]).not.toMatch(/LineNotes/);
+    expect(graphFetchAll.mock.calls[2][0]).not.toMatch(/TargetPriceEur/);
     expect(quoteAssemblyEurColumnsAvailable()).toBe(false);
     // Remembered: the next read doesn't ask again.
     await listQuoteAssemblies();
-    expect(graphFetchAll).toHaveBeenCalledTimes(3);
-    expect(graphFetchAll.mock.calls[2][0]).not.toMatch(/TargetPriceEur/);
+    expect(graphFetchAll).toHaveBeenCalledTimes(4);
+    expect(graphFetchAll.mock.calls[3][0]).not.toMatch(/TargetPriceEur/);
   });
 
   it("anything but a 400 propagates — a throttle never reads as 'the columns are missing'", async () => {
@@ -133,7 +140,10 @@ describe("Quote Assemblies — euro target columns", () => {
   });
 
   it("refuses a euro write while the columns are missing, naming the script", async () => {
-    graphFetchAll.mockRejectedValueOnce(new GraphError(400, "Bad Request", "", "")).mockResolvedValueOnce([ROW]);
+    graphFetchAll
+      .mockRejectedValueOnce(new GraphError(400, "Bad Request", "", ""))
+      .mockRejectedValueOnce(new GraphError(400, "Bad Request", "", ""))
+      .mockResolvedValueOnce([ROW]);
     await listQuoteAssemblies();
     const previous = toQuoteAssembly(ROW);
     await expect(updateQuoteAssemblyFields(3, { targetPriceEur: 800 }, previous)).rejects.toThrow(

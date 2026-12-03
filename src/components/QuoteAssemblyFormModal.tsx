@@ -5,9 +5,10 @@ import {
   DEFAULT_QUOTE_OVERHEAD_PCT,
   MAX_QUOTE_PRICE_BREAKS,
   type QuoteAssembly,
+  type QuoteLineTable,
   type QuotePriceBreak,
 } from "@/types/quote";
-import type { QuoteAssemblyPatch } from "@/lib/quoteMapper";
+import { normalizeLineTable, type QuoteAssemblyPatch } from "@/lib/quoteMapper";
 import { eurToUsd, priceBreakProblems, priceQuoteAssembly, quoteLinePartNumber } from "@/lib/quotePricing";
 import { formatMoney, formatPct } from "@/lib/quoteMoney";
 import {
@@ -18,7 +19,8 @@ import {
 import { useCreateQuoteAssembly, useUpdateQuoteAssembly } from "@/hooks/useQuoteAssemblies";
 import { AutoGrowTextarea } from "./AutoGrowTextarea";
 import { ChoicePills } from "./ChoicePills";
-import { Field } from "./QuoteFormModal";
+import { Field, PRINTED_NOTE } from "./QuoteFormModal";
+import { QuoteLineTableEditor } from "./QuoteLineTableEditor";
 import { useOverlayDismiss } from "./useOverlayDismiss";
 
 // =============================================================================
@@ -51,7 +53,7 @@ import { useOverlayDismiss } from "./useOverlayDismiss";
 // this form, and every editor can see cost. The SAP # formats as ####-####-##.
 // =============================================================================
 
-interface BreakRow {
+export interface BreakRow {
   qty: string;
   discountPct: string;
   note: string;
@@ -86,6 +88,22 @@ export function rowsToBreaks(rows: BreakRow[]): QuotePriceBreak[] {
       discountPct: parseNum(r.discountPct) ?? 0,
       note: r.note.trim(),
     }));
+}
+
+/**
+ * The quantity a NEW break row starts with (Ray, 2026-12-03: "qty breaks
+ * should default from the order qty on, but can be adjusted"). The first break
+ * starts at the line's quoted quantity; each further one adds another quoted
+ * quantity on top of the highest break so far (quoted 100 → 100, 200, 300).
+ * At least 2 — a break of 1 is the base tier. Just a starting value: the box
+ * stays editable.
+ */
+export function defaultBreakQty(rows: BreakRow[], quotedQty: string): string {
+  const qty = Number(quotedQty);
+  const step = Number.isInteger(qty) && qty >= 1 ? qty : 1;
+  const used = rows.map((r) => Number(r.qty)).filter((n) => Number.isInteger(n) && n >= 1);
+  const next = used.length === 0 ? step : Math.max(...used) + step;
+  return String(Math.max(2, next));
 }
 
 const numStr = (n: number | null | undefined) => (n === null || n === undefined ? "" : String(n));
@@ -142,6 +160,10 @@ export function QuoteAssemblyFormModal({
       : String(DEFAULT_EUR_USD_RATE),
   );
   const [eau, setEau] = useState(numStr(assembly?.estimatedEau));
+  const [moq, setMoq] = useState(assembly?.moq ?? "");
+  const [lineNotes, setLineNotes] = useState(assembly?.lineNotes ?? "");
+  const [lineTable, setLineTable] = useState<QuoteLineTable | null>(assembly?.lineTable ?? null);
+  const tableUnreadable = !!assembly?.lineTableCorrupt;
   const [rows, setRows] = useState<BreakRow[]>(toRows(assembly?.priceBreaks ?? []));
   const [error, setError] = useState<string | null>(null);
   const firstFieldRef = useRef<HTMLInputElement>(null);
@@ -197,6 +219,10 @@ export function QuoteAssemblyFormModal({
       targetPriceEur: null,
       eurUsdRate: null,
       estimatedEau: null,
+      moq: "",
+      lineNotes: "",
+      lineTable: null,
+      lineTableCorrupt: false,
       customerPrice: null,
     };
     return priceQuoteAssembly(draft);
@@ -291,6 +317,9 @@ export function QuoteAssemblyFormModal({
       targetPriceEur: usingEur ? eur : null,
       eurUsdRate: usingEur ? rate : null,
       estimatedEau: eauNum,
+      moq: moq.trim(),
+      lineNotes,
+      lineTable: normalizeLineTable(lineTable),
     };
     try {
       if (assembly) {
@@ -312,6 +341,12 @@ export function QuoteAssemblyFormModal({
         if (values.targetPriceEur !== assembly.targetPriceEur) patch.targetPriceEur = values.targetPriceEur;
         if (values.eurUsdRate !== assembly.eurUsdRate) patch.eurUsdRate = values.eurUsdRate;
         if (values.estimatedEau !== assembly.estimatedEau) patch.estimatedEau = values.estimatedEau;
+        if (values.moq !== assembly.moq) patch.moq = values.moq;
+        if (values.lineNotes !== assembly.lineNotes) patch.lineNotes = values.lineNotes;
+        // An unreadable stored table is never written over.
+        if (!tableUnreadable && JSON.stringify(values.lineTable) !== JSON.stringify(assembly.lineTable)) {
+          patch.lineTable = values.lineTable;
+        }
         if (JSON.stringify(values.priceBreaks) !== JSON.stringify(assembly.priceBreaks)) {
           patch.priceBreaks = values.priceBreaks;
         }
@@ -433,6 +468,42 @@ export function QuoteAssemblyFormModal({
                 disabled={busy}
               />
             </Field>
+            <Field label="MOQ / Mult" hint={`Minimum order quantity / order multiple, as you want it printed. ${PRINTED_NOTE}`}>
+              <input
+                value={moq}
+                onChange={(e) => setMoq(e.target.value)}
+                placeholder="e.g. 100 / 25"
+                className="input"
+                disabled={busy}
+              />
+            </Field>
+            <Field label="Line notes" className="sm:col-span-2" hint={`${PRINTED_NOTE} Shown under the description.`}>
+              <AutoGrowTextarea
+                style={{ minHeight: "3rem" }}
+                value={lineNotes}
+                onChange={(e) => setLineNotes(e.target.value)}
+                rows={2}
+                placeholder="e.g. Includes mounting bracket."
+                className="input resize-y"
+                disabled={busy}
+              />
+            </Field>
+            <div className="sm:col-span-2">
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-fg-muted">
+                Notes table
+              </span>
+              {tableUnreadable ? (
+                <p role="alert" className="text-xs text-cooper-red">
+                  This line's notes table couldn't be read, so ARC won't change it. Check the LineNotesTable column on
+                  the Quote Assemblies list in SharePoint.
+                </p>
+              ) : (
+                <QuoteLineTableEditor table={lineTable} onChange={setLineTable} disabled={busy} />
+              )}
+              <span className="mt-1 block text-[11px] font-semibold text-fg-muted">
+                Optional — to itemize something like an NRE charge. {PRINTED_NOTE}
+              </span>
+            </div>
             <fieldset className="sm:col-span-2" data-testid="line-target-inputs">
               <legend className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-fg-muted">
                 Customer target and volume — internal, not printed
@@ -592,6 +663,9 @@ export function QuoteAssemblyFormModal({
               Quantity breaks (up to {MAX_QUOTE_PRICE_BREAKS})
             </legend>
             {rows.length === 0 && <p className="text-sm text-fg-muted">No breaks — one price at any quantity.</p>}
+            <p className="mb-2 text-[11px] text-fg-muted">
+              A new break starts at the quantity quoted, then steps up by it (e.g. 100, 200, 300). Change any of them.
+            </p>
             <div className="flex flex-col gap-2">
               {rows.map((row, i) => (
                 <div key={i} className="grid grid-cols-[1fr_1fr_2fr_auto] items-end gap-2">
@@ -647,7 +721,9 @@ export function QuoteAssemblyFormModal({
             {rows.length < MAX_QUOTE_PRICE_BREAKS && (
               <button
                 type="button"
-                onClick={() => setRows((prev) => [...prev, { qty: "", discountPct: "", note: "" }])}
+                onClick={() =>
+                  setRows((prev) => [...prev, { qty: defaultBreakQty(prev, quotedQty), discountPct: "", note: "" }])
+                }
                 className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline"
                 disabled={busy}
               >

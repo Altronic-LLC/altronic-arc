@@ -6,8 +6,10 @@ import {
   editQuoteComment,
   getQuote,
   listQuotes,
+  listQuoteCustomerTypeChoices,
   listQuoteStatusChoices,
   AlternatesUnreadableError,
+  setQuoteAssignedTo,
   setQuoteWatchers,
   updateQuoteFields,
   type QuoteCommentInput,
@@ -15,7 +17,7 @@ import {
 } from "@/api/quotes";
 import { createQuoteRevision } from "@/api/quoteRevisions";
 import { resolvePmoSiteUserLookupId } from "@/api/operationsTasks";
-import { notifyMentions } from "@/api/email";
+import { fireAssigneeChangeAlert, notifyMentions } from "@/api/email";
 import type { Person } from "@/types/task";
 import type { Quote } from "@/types/quote";
 import { applyQuotePatch, type QuotePatch } from "@/lib/quoteMapper";
@@ -79,6 +81,15 @@ export function useQuoteStatusChoices() {
   return useQuery<string[]>({
     queryKey: ["quoteStatusChoices"],
     queryFn: listQuoteStatusChoices,
+    staleTime: 10 * 60_000,
+  });
+}
+
+/** The Customer Type column's live choices (falls back to QUOTE_CUSTOMER_TYPES). */
+export function useQuoteCustomerTypeChoices() {
+  return useQuery<string[]>({
+    queryKey: ["quoteCustomerTypeChoices"],
+    queryFn: listQuoteCustomerTypeChoices,
     staleTime: 10 * 60_000,
   });
 }
@@ -192,6 +203,65 @@ export function useUpdateQuoteFields() {
     },
     onSettled: (_data, _err, vars) => {
       pendingBefore.delete(vars);
+      void qc.invalidateQueries({ queryKey: QUOTES_KEY });
+    },
+  });
+}
+
+// -----------------------------------------------------------------------------
+// Assigned — who is working the quote (BusinessIT#82). Internal; editing it
+// needs the edit right. A newly assigned person is added as a watcher in the
+// same write (api/quotes.ts) and EMAILED that they've been assigned (Ray,
+// 2026-12-03: the workflow goes to the assigned individual, not to a list on
+// a status change). Only that person — and whoever they replace — is told;
+// nobody is emailed for assigning themselves.
+// -----------------------------------------------------------------------------
+
+/** Who the quote was assigned to before this write, keyed on its variables. */
+const pendingAssignee = new WeakMap<object, Person | null>();
+
+export function useSetQuoteAssignedTo() {
+  const qc = useQueryClient();
+  const resolve = useResolveQuoteAccess();
+  const actor = useCurrentUser();
+  const actorRef = useRef(actor);
+  actorRef.current = actor;
+  return useMutation({
+    mutationFn: async ({ id, person }: { id: number; person: Person | null }) => {
+      requireQuoteGate(editQuoteGate(await resolve()));
+      return setQuoteAssignedTo(id, person);
+    },
+    onMutate: async (vars) => {
+      await qc.cancelQueries({ queryKey: QUOTES_KEY });
+      const previous = qc.getQueryData<Quote[]>(QUOTES_KEY);
+      pendingAssignee.set(vars, previous?.find((q) => q.id === vars.id)?.assignedTo ?? null);
+      patchQuote(qc, vars.id, (q) => ({ ...q, assignedTo: vars.person }));
+      return { previous };
+    },
+    onSuccess: (updated, vars) => {
+      patchQuote(qc, updated.id, () => updated);
+      const before = pendingAssignee.get(vars) ?? null;
+      // A genuine change only — re-picking the same person sends nothing
+      // (buildAssigneeChangeEmails compares the two sides).
+      fireAssigneeChangeAlert({
+        target: { kind: "quote", id: updated.id, title: updated.quoteNumber },
+        prev: before ? [before] : [],
+        next: vars.person ? [vars.person] : [],
+        actor: actorRef.current,
+        // The individual only: no broadcast to the watchers.
+        watchers: [],
+      });
+    },
+    onError: (err: unknown, _vars, ctx) => {
+      if (ctx?.previous) qc.setQueryData(QUOTES_KEY, ctx.previous);
+      errorToast(
+        err instanceof Error && /^Couldn't assign|can't be saved yet/.test(err.message)
+          ? err.message
+          : describeListWriteFailure(err, { action: "assign the quote", site: QUOTE_SITE_LABEL, permission: "editing" }),
+      );
+    },
+    onSettled: (_data, _err, vars) => {
+      pendingAssignee.delete(vars);
       void qc.invalidateQueries({ queryKey: QUOTES_KEY });
     },
   });

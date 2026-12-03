@@ -4821,7 +4821,7 @@ and a review CSV beside the input:
    supplier holds and the file doesn't use (the old spellings: IC, PCB/PCBA,
    Labels, …). A held choice is never removed.
 
-**In ARC** (v0.244.0): `Supplier.category` (`string | null`, unclamped)
+**In ARC** (v0.245.0): `Supplier.category` (`string | null`, unclamped)
 beside `coreCompetencies` (the domain key keeps the column's name); a
 Category column and filter (`?category=`) and a Sub-Category column and
 filter (`?competency=`, kept so shared links work) on the list; a Category
@@ -5625,6 +5625,73 @@ Parts Roles / CMMS pattern). Each tag implies the ones below it.
   built**; SharePoint list permissions are the real boundary. Don't describe
   the viewer role as securing cost — the Manual says this plainly too.
 
+**BusinessIT#82 (Valerie Sweeney; Ray's decisions, 2026-12-03)** added six
+columns and two statuses. Run `create-quote-lists.ps1` BEFORE the deploy
+that selects them (it adds the columns AND missing status choices):
+
+| Column | List | | |
+|---|---|---|---|
+| `LeadTime`, `CustomerDataRev` | Quotes | text | **printed** (labelled blocks under PREPARED FOR) |
+| `StatusNote` | Quotes | text | internal; under the status on the page and the list; a new rev starts without one |
+| `AssignedTo` | Quotes | SINGLE person | internal; who works the quote |
+| `MOQ` (shown "MOQ / Mult"), `LineNotes` | Quote Assemblies | FREE text (Ray: "100 / 25"), plain note | **printed** in the Description cell (`descriptionCell`) |
+| `LineNotesTable` | Quote Assemblies | plain note, JSON `{ columns, rows }` | **printed** — its own full-width row under the line (`drawNoteTable`) |
+
+- **Reads STEP DOWN on a 400** — `SELECT_TIERS` in `api/quotes.ts` (the new
+  columns + ProjectFolder → ProjectFolder → none) and in
+  `api/quoteAssemblies.ts` (EUR + MOQ/LineNotes → EUR → none), remembered for
+  the session. A write naming a column the list was found without is
+  refused, naming the script; a create drops it. `quoteIssue82ColumnsAvailable` /
+  `quoteAssemblyIssue82ColumnsAvailable` say which.
+- **Assigned is its own write** (`setQuoteAssignedTo` / `useSetQuoteAssignedTo`,
+  `editQuoteGate`): both halves selected, named from the PMO directory
+  (`attachQuotePeople`, `User #n` otherwise), a BARE integer resolved on PMO,
+  REFUSED when unresolvable, and folded into Watchers in the SAME PATCH from a
+  fresh read; clearing removes nobody. Internal — the PDF's Prepared by is
+  still whoever generates it (Ray's pick). A new rev carries it.
+- **The workflow email goes to the ASSIGNED person, on assignment** (Ray,
+  2026-12-03 — not to a list when the status reaches Ready to quote; that
+  version was built and removed the same day, with its
+  `VITE_QUOTE_READY_TO_QUOTE_ALERTS` variable). `useSetQuoteAssignedTo`'s
+  onSuccess calls `fireAssigneeChangeAlert` with the pre-write assignee
+  (captured in onMutate) as `prev` and `watchers: []`: the new person gets
+  "You've been assigned", whoever they replace gets "unassigned", nobody else
+  is emailed, re-picking the same person sends nothing, and assigning
+  yourself sends nothing. "Ready to quote" is now just a status.
+  `ChangeTarget` gained the `quote` kind for it.
+- **The viewer cost-leak test scans the page WITHOUT the Status section**
+  (`textOutsideStatus`), because "Labor/Component quotes in process" is a
+  workflow label everyone sees. Don't widen that exclusion.
+- **The notes table** (Ray, 2026-12-03: "itemize something like an NRE
+  charge") — `QuoteLineTableEditor`: optional, starts Item | Amount, 1–4
+  columns, ≤ 20 rows, Excel cells pasted into any cell fill the grid from
+  there (`parsePastedCells`). `normalizeLineTable` trims, pads, drops blank
+  rows; no filled row = no table (`""`). It changes NO price or total. A value
+  ARC can't parse is `lineTableCorrupt`: shown as an error, never written over
+  (`LineTableUnreadableError`, the Alternates rule), and a new rev starts it
+  empty with a warning. On the PDF a column whose filled cells all look like
+  amounts (`looksNumeric`) is right-aligned.
+- **Customer type is LIVE too** (Ray, 2026-12-03): `listQuoteCustomerTypeChoices`
+  → `useQuoteCustomerTypeChoices`, `QUOTE_CUSTOMER_TYPES` only the fallback;
+  `QuoteCustomerType` is a `string` read as stored (`toCustomerType` no
+  longer clamps). Pills while SharePoint has ≤ 3 choices, a `ChoiceSelect`
+  past that. Exactly SharePoint's list in the picker (Ray chose that over
+  keeping a removed value); the form only sends what changed, so an untouched
+  removed value isn't cleared.
+- **The Project folder card takes dropped files** (Ray, 2026-12-03: "drag and
+  drop into any folder or sub folder"): ONE `useFileDrop` target on the card,
+  which reads the row under the pointer (`data-drop-folder` on a folder's
+  `<li>`) at drop time — on a subfolder → into it, anywhere else → the folder
+  on screen. Nested drop targets would fire twice and strand the highlight.
+  Quotes only for now; the other folder screens still drop into the current
+  folder only.
+- **A new break's quantity defaults from the quoted quantity** (Ray,
+  2026-12-03): `defaultBreakQty` — the first at the quoted qty, each further
+  one the highest break so far + the quoted qty, at least 2. Only a starting
+  value in the box; tests that type a break quantity clear it first.
+- EAU stays internal (Ray chose MOQ only for the PDF). MOQ is free text, not a
+  number — it carries the order multiple too ("MOQ / Mult").
+
 **Statuses come from the LIVE column** (Ray, 2026-11-24, when Draft was
 removed and Waiting on labor / Waiting on customer / Waiting on material
 quotes / Revisiting COGS / Engineering Task in process were added in
@@ -5632,8 +5699,11 @@ SharePoint). `listQuoteStatusChoices` → `useQuoteStatusChoices` reads the
 `Status` choices; `QUOTE_STATUSES` is only the fallback (and the demo's).
 Four rules:
 - **`QuoteStatus` is a `string`, read AS STORED** — an old "Draft" (one live
-  quote had it) is kept and shown, offered in its own picker
-  (`withCurrentChoice`) and as a list pill, never re-read as something else.
+  quote had it) is kept and shown on the header chip and as a list pill,
+  never re-read as something else. **The status PICKER offers exactly
+  SharePoint's choices** (Ray, 2026-12-03: "match what SharePoint has, at all
+  times") — no `withCurrentChoice`, so a status SharePoint dropped isn't
+  offered; a quote holding one simply has no pill lit.
 - **A new quote and a new rev start with NO status** (`""`, left out of the
   create POST): the column has no default and isn't required. The list has a
   "No status" pill (`?status=none`) while any quote has none; a `""` write

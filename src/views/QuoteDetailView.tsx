@@ -22,10 +22,10 @@ import {
   useQuoteRevisions,
   useQuoteStatusChoices,
   useQuotes,
+  useSetQuoteAssignedTo,
   useSetQuoteWatchers,
   useUpdateQuoteFields,
 } from "@/hooks/useQuotes";
-import { withCurrentChoice } from "@/api/columnChoices";
 import { useDeleteQuoteAssembly, useQuoteAssemblies } from "@/hooks/useQuoteAssemblies";
 import { useQuoteCustomers } from "@/hooks/useQuoteCustomers";
 import type { MyQuoteAccess } from "@/hooks/useQuoteRoles";
@@ -51,9 +51,11 @@ import { tabLabel } from "@/lib/openItems";
 import { LoadingTasks } from "@/components/LoadingTasks";
 import { ListAccessNotice } from "@/components/ListAccessNotice";
 import { PersonMultiField } from "@/components/PersonMultiField";
+import { SingleSelect } from "@/components/SearchableSelect";
 import { QuotesNav } from "@/components/QuotesNav";
 import { CustomerNotes, PRINTED_NOTE, QuoteFormModal } from "@/components/QuoteFormModal";
 import { QuoteAssemblyFormModal } from "@/components/QuoteAssemblyFormModal";
+import { QuoteLineTableView } from "@/components/QuoteLineTableEditor";
 import { AlternatesEditor, QuoteAlternatesCard } from "@/components/QuoteAlternatesCard";
 import { QuoteLinksPanel } from "@/components/QuoteLinksPanel";
 import { QuoteProjectFolderCard } from "@/components/QuoteProjectFolderCard";
@@ -193,6 +195,7 @@ function QuoteWorksheet({ access }: { access: MyQuoteAccess }) {
 
   const update = useUpdateQuoteFields();
   const setWatchers = useSetQuoteWatchers();
+  const setAssignedTo = useSetQuoteAssignedTo();
   const addComment = useAddQuoteComment();
   const editComment = useEditQuoteComment();
   const createRev = useCreateQuoteRevision();
@@ -223,6 +226,12 @@ function QuoteWorksheet({ access }: { access: MyQuoteAccess }) {
     [quotes, directory, currentUser],
   );
   const pricing = useMemo(() => priceQuote(assemblies), [assemblies]);
+  // The Assigned picker's people — always including whoever is assigned now,
+  // so an assignment that IS set never reads as "Not assigned".
+  const assignablePeople = useMemo(
+    () => (quote?.assignedTo ? mergePeople(mentionCandidates, [quote.assignedTo]) : mentionCandidates),
+    [mentionCandidates, quote?.assignedTo],
+  );
   const sortedAssemblies = useMemo(
     () => [...assemblies].sort((a, b) => a.lineNo - b.lineNo || a.id - b.id),
     [assemblies],
@@ -503,7 +512,13 @@ function QuoteWorksheet({ access }: { access: MyQuoteAccess }) {
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="flex min-w-0 flex-col gap-4">
-          <StatusControl quote={q} access={access} onPick={setStatus} />
+          <StatusControl
+            quote={q}
+            access={access}
+            onPick={setStatus}
+            canEditNote={canEdit}
+            onSaveNote={(statusNote) => patchQuote({ statusNote })}
+          />
 
           {/* Header card */}
           <Card
@@ -519,6 +534,12 @@ function QuoteWorksheet({ access }: { access: MyQuoteAccess }) {
               <ReadField label="Customer number">{customer?.customerNumber || null}</ReadField>
               <ReadField label="Customer reference / description" wide note={PRINTED_NOTE}>
                 {q.customerReference || null}
+              </ReadField>
+              <ReadField label="Customer data revision" note={PRINTED_NOTE}>
+                {q.customerDataRev || null}
+              </ReadField>
+              <ReadField label="Lead time" note={PRINTED_NOTE}>
+                {q.leadTime || null}
               </ReadField>
               <ReadField label="Customer type" note="Internal — not printed.">{q.customerType}</ReadField>
               <ReadField label="Contact">{q.contactName || null}</ReadField>
@@ -661,6 +682,23 @@ function QuoteWorksheet({ access }: { access: MyQuoteAccess }) {
                 searchPlaceholder="Add a watcher…"
               />
             </SidebarField>
+            <SidebarField label="Assigned">
+              <SingleSelect
+                selected={q.assignedTo ? personKey(q.assignedTo) : null}
+                onChange={(key) =>
+                  setAssignedTo.mutate({
+                    id: q.id,
+                    person: key ? (assignablePeople.find((p) => personKey(p) === key) ?? null) : null,
+                  })
+                }
+                options={assignablePeople.map((p) => ({ value: personKey(p), label: p.displayName || p.email || "" }))}
+                allLabel="Not assigned"
+                ariaLabel="Assigned"
+                searchPlaceholder="Search people…"
+                disabled={!canEdit || setAssignedTo.isPending}
+              />
+              <p className="mt-1 px-1 text-[11px] text-fg-muted">Who is working this quote. Internal — not printed.</p>
+            </SidebarField>
             <SidebarField label="Raised by">
               <p className="px-1 text-sm text-fg">
                 {q.createdBy?.displayName ?? <span className="text-fg-muted">Unknown</span>}
@@ -798,15 +836,22 @@ function StatusControl({
   quote,
   access,
   onPick,
+  canEditNote,
+  onSaveNote,
 }: {
   quote: Quote;
   access: MyQuoteAccess;
   onPick: (to: QuoteStatus) => void;
+  canEditNote: boolean;
+  onSaveNote: (note: string) => void;
 }) {
   // The column's LIVE choices, plus this quote's own status if the column no
   // longer offers it (an old "Draft") — so it still shows as current.
   const { data: live = QUOTE_STATUSES as readonly string[] } = useQuoteStatusChoices();
-  const gates = withCurrentChoice(live, quote.status).map((s) => ({
+  // Exactly the column's choices in SharePoint (Ray, 2026-12-03) — a status
+  // SharePoint no longer offers isn't offered here; the header chip still
+  // shows what the quote holds.
+  const gates = live.map((s) => ({
     status: s,
     gate: s === quote.status ? null : setQuoteStatusGate(access, quote.status, s),
   }));
@@ -855,7 +900,71 @@ function StatusControl({
           ))}
         </ul>
       )}
+      <StatusNoteField value={quote.statusNote} canEdit={canEditNote} onSave={onSaveNote} />
     </section>
+  );
+}
+
+/**
+ * The status note — free text on where the quote stands (Ray, 2026-12-03).
+ * Internal, never printed. Saves on blur or Enter when it changed; Escape puts
+ * the saved note back. Not behind the Sent guard: it is internal, like the
+ * links.
+ */
+function StatusNoteField({
+  value,
+  canEdit,
+  onSave,
+}: {
+  value: string;
+  canEdit: boolean;
+  onSave: (note: string) => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  const [focused, setFocused] = useState(false);
+  // Follow the saved value — unless somebody is typing in the box.
+  useEffect(() => {
+    if (!focused) setDraft(value);
+  }, [value, focused]);
+
+  function commit() {
+    const next = draft.trim();
+    if (next !== value.trim()) onSave(next);
+  }
+
+  return (
+    <div className="mt-3">
+      <label htmlFor="quote-status-note" className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-fg-muted">
+        Status note <span className="font-normal normal-case tracking-normal">— internal, not printed</span>
+      </label>
+      {canEdit ? (
+        <input
+          id="quote-status-note"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onFocus={() => setFocused(true)}
+          onBlur={() => {
+            setFocused(false);
+            commit();
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              (e.target as HTMLInputElement).blur();
+            } else if (e.key === "Escape") {
+              e.stopPropagation();
+              setDraft(value);
+            }
+          }}
+          placeholder="e.g. Waiting on the harness labor from Bob"
+          className="input"
+        />
+      ) : (
+        <p id="quote-status-note" className="text-sm text-fg">
+          {value || <span className="text-fg-muted">None</span>}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -895,6 +1004,22 @@ function AssemblyCard({
             Altronic # {assembly.altronicPartNumber || "—"} · SAP # {assembly.sapPartNumber || "—"} · Customer part #{" "}
             {assembly.customerPartNumber || "—"}
           </p>
+          {assembly.moq.trim() && (
+            <p className="mt-1 text-xs text-fg" data-testid="line-moq">
+              <span className="font-semibold text-accent">MOQ / Mult</span> {assembly.moq.trim()}
+            </p>
+          )}
+          {assembly.lineNotes.trim() && (
+            <p className="mt-1 whitespace-pre-wrap text-xs text-fg" data-testid="line-notes">
+              <span className="font-semibold text-accent">Note</span> {assembly.lineNotes.trim()}
+            </p>
+          )}
+          {assembly.lineTable && <QuoteLineTableView table={assembly.lineTable} />}
+          {assembly.lineTableCorrupt && (
+            <p role="alert" className="mt-1 text-xs text-cooper-red">
+              This line's notes table couldn't be read. Check the LineNotesTable column in SharePoint.
+            </p>
+          )}
         </div>
         <div className="text-right">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-accent">Price</p>

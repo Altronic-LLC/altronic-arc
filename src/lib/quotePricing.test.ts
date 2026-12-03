@@ -33,6 +33,10 @@ function assembly(over: Partial<QuoteAssembly> = {}): QuoteAssembly {
     targetPriceEur: null,
     eurUsdRate: null,
     estimatedEau: null,
+    moq: "",
+    lineNotes: "",
+    lineTable: null,
+    lineTableCorrupt: false,
     customerPrice: null,
     ...over,
   };

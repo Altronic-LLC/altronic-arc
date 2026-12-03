@@ -117,6 +117,13 @@ export function buildQuotePdfModel(args: {
       quotedQty: pricing.quotedQty,
       quotedUnitPrice: pricing.quotedUnitPrice as number,
       lineTotal: pricing.lineTotal as number,
+      // Printed: the line's MOQ and note (BusinessIT#82). Never EAU or target.
+      moq: a.moq.trim(),
+      lineNotes: a.lineNotes.trim(),
+      // Field by field: the table's own texts only.
+      lineTable: a.lineTable
+        ? { columns: [...a.lineTable.columns], rows: a.lineTable.rows.map((r) => [...r]) }
+        : null,
     });
   }
 
@@ -133,6 +140,8 @@ export function buildQuotePdfModel(args: {
       contactName: quote.contactName,
       contactEmail: quote.contactEmail,
       customerReference: quote.customerReference.trim(),
+      customerDataRev: quote.customerDataRev.trim(),
+      leadTime: quote.leadTime.trim(),
       // Field by field, trimmed — never the caller's object.
       preparedBy: preparedByOf(args.preparedBy),
       assemblies,
