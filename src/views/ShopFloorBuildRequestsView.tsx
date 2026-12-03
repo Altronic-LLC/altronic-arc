@@ -11,7 +11,7 @@ import { LoadingTasks } from "@/components/LoadingTasks";
 import { SearchInput } from "@/components/SearchInput";
 import { BuildRequestsGate, SapLoadStamp, ShopFloorStatusChip } from "@/components/shopFloorAtoms";
 import { formatPlantWhen } from "@/lib/plantTime";
-import { formatQty, uomLabel, type ShopFloorOp } from "@/lib/shopFloor";
+import { formatQty, orderTypeLabel, uomLabel, type ShopFloorOp } from "@/lib/shopFloor";
 import {
   BUILD_REQUEST_SECTIONS,
   buildRequestTree,
@@ -313,6 +313,7 @@ function OrderCard({
                 {current.workCenterName && current.workCenter && ` (${current.workCenter})`}
               </span>
             )}
+            {o.orderType && <span>Order type {orderTypeLabel(o.orderType)}</span>}
             {o.dueDate && <span>Due {o.dueDate}</span>}
             {o.completedDate && <span>Completed {o.completedDate}</span>}
             {o.createdDate && (
