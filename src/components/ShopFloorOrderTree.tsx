@@ -5,7 +5,7 @@ import { useOrderTreeData, type ShopFloorViewMode } from "@/hooks/useShopFloor";
 import { useIsPhone } from "@/hooks/useIsPhone";
 import { describeShopFloorFailure } from "@/api/shopFloor";
 import { SearchInput } from "./SearchInput";
-import { HotChip, OrderPriorityChips, ShopFloorStatusChip, TimingChip } from "./shopFloorAtoms";
+import { HotChip, OrderPriorityChips, OrderTypeChip, ShopFloorStatusChip, TimingChip } from "./shopFloorAtoms";
 import { formatPlantWhen } from "@/lib/plantTime";
 import {
   formatQty,
@@ -257,7 +257,14 @@ function OrderCard({
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="flex flex-wrap items-center gap-2">
             <span className="font-display text-base font-semibold text-fg">Order {o.orderNo}</span>
-            {o.hot ? <HotChip /> : here && <OrderPriorityChips op={here} />}
+            {o.hot ? (
+              <>
+                <HotChip />
+                <OrderTypeChip op={o} />
+              </>
+            ) : (
+              here && <OrderPriorityChips op={here} />
+            )}
             {o.stale && <span className="text-[11px] text-fg-muted">Old order</span>}
           </span>
           <span className="truncate text-sm text-fg">
