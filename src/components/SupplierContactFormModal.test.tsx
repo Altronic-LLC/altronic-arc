@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "@/test/render";
 import { SupplierContactFormModal } from "./SupplierContactFormModal";
 import { MOCK_SUPPLIERS } from "@/data/srmMockData";
+import { supplierDisplayName } from "@/lib/supplierMapper";
 
 // =============================================================================
 // The supplier on a new contact is PICKABLE (Ray, 2026-09-09).
@@ -24,6 +25,19 @@ vi.mock("@/hooks/useSupplierContacts", () => ({
     },
     isPending: false,
   }),
+  useSupplierContactCategoryChoices: () => ({ data: ["Quality", "Accounting", "Customer Service"] }),
+}));
+
+const pointOfContactWrites = vi.hoisted(() => [] as Array<{ id: number; contactId: number | null }>);
+
+vi.mock("@/hooks/useSuppliers", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/useSuppliers")>()),
+  useUpdateSupplierPointOfContact: () => ({
+    mutateAsync: async (vars: { id: number; contactId: number | null }) => {
+      pointOfContactWrites.push(vars);
+    },
+    isPending: false,
+  }),
 }));
 
 function renderModal(supplierId = MOCK_SUPPLIERS[0].id) {
@@ -35,6 +49,7 @@ function renderModal(supplierId = MOCK_SUPPLIERS[0].id) {
 
 beforeEach(() => {
   created.length = 0;
+  pointOfContactWrites.length = 0;
 });
 
 describe("SupplierContactFormModal", () => {
@@ -44,7 +59,7 @@ describe("SupplierContactFormModal", () => {
     // no extra clicks.
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Supplier" })).toHaveTextContent(
-        MOCK_SUPPLIERS[0].title,
+        supplierDisplayName(MOCK_SUPPLIERS[0]),
       ),
     );
   });
@@ -67,7 +82,7 @@ describe("SupplierContactFormModal", () => {
     // than the field's own subtree.
     const listbox = await screen.findByRole("listbox");
     const other = MOCK_SUPPLIERS[1];
-    await userEvent.click(within(listbox).getByRole("option", { name: other.title }));
+    await userEvent.click(within(listbox).getByRole("option", { name: supplierDisplayName(other) }));
 
     await userEvent.type(screen.getByRole("textbox", { name: "Email" }), "a@b.com");
     await userEvent.click(screen.getByRole("button", { name: "Add" }));
@@ -95,5 +110,44 @@ describe("SupplierContactFormModal", () => {
 
     expect(await screen.findByText(/at least a name or an email/i)).toBeInTheDocument();
     expect(created).toHaveLength(0);
+  });
+
+  it("sends the picked Contact Category (BusinessIT#80)", async () => {
+    renderModal();
+    await userEvent.type(screen.getByRole("textbox", { name: "Email" }), "a@b.com");
+    await userEvent.click(screen.getByRole("button", { name: "Category" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Accounting" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(created).toHaveLength(1));
+    expect(created[0].category).toBe("Accounting");
+  });
+
+  // BusinessIT#83 — make the new contact the supplier's Point of Contact.
+  it("leaves the supplier's point of contact alone by default", async () => {
+    renderModal();
+    await userEvent.type(screen.getByRole("textbox", { name: "Email" }), "a@b.com");
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(created).toHaveLength(1));
+    expect(pointOfContactWrites).toHaveLength(0);
+  });
+
+  it("makes the NEW contact the supplier's point of contact when Yes is picked", async () => {
+    renderModal();
+    await userEvent.type(screen.getByRole("textbox", { name: "Email" }), "a@b.com");
+    const group = screen.getByRole("radiogroup", { name: "Primary point of contact" });
+    await userEvent.click(within(group).getByRole("radio", { name: "Yes" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    await waitFor(() => expect(pointOfContactWrites).toHaveLength(1));
+    // The mocked create hands back id 1 — the contact that now exists.
+    expect(pointOfContactWrites[0]).toEqual({ id: MOCK_SUPPLIERS[0].id, contactId: 1 });
+  });
+
+  it("sends no category when none is picked", async () => {
+    renderModal();
+    await userEvent.type(screen.getByRole("textbox", { name: "Email" }), "a@b.com");
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(created).toHaveLength(1));
+    expect(created[0].category).toBeNull();
   });
 });

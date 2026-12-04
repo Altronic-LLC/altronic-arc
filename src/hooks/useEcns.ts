@@ -25,6 +25,7 @@ import { describeListWriteFailure } from "@/lib/listWriteErrors";
 import { ecnDistributionGroupsConfigured } from "@/api/ecnDistributionGroups";
 import {
   buildEcnDistributionEmails,
+  buildNewEcnNoticeEmails,
   canSendDistributionNow,
   ecnDistributionRecipients,
   shouldDistributeEcn,
@@ -101,6 +102,10 @@ export function useCreateEcn() {
       qc.setQueryData<Ecn[]>(ECN_KEY, (old) => (old ? [created, ...old] : [created]));
       qc.invalidateQueries({ queryKey: ECN_KEY });
       pushToast({ message: `Raised ${ecnLabel(created)}.` });
+
+      // Tell the ticked distribution roles a new ECN exists (information only;
+      // the sign-off distribution is unchanged). Best-effort, never throws.
+      void announceNewEcn(qc, created, actor);
 
       // Every new ECN gets its Cross-Functional Checklist automatically (Ray,
       // 2026-09-15). BEST-EFFORT and deliberately after the ECN is already in
@@ -401,6 +406,45 @@ export async function distributeEcn(qc: QueryClient, ecn: Ecn, actor: Person): P
       message: `${label} is signed off, but its distribution couldn't be emailed (${
         err instanceof Error ? err.message : "unknown error"
       }). Press Send now on the ECN to try again.`,
+      variant: "error",
+    });
+    return false;
+  }
+}
+
+/**
+ * The new-ECN notice (Ray, 2026-11-30): email everyone in the new ECN's ticked
+ * roles that it exists, with a link to review it. Nothing is recorded on the
+ * ECN — DistributedTo / DistributedAt belong to the sign-off distribution,
+ * which still goes as before. Quiet when the groups aren't set up or nothing
+ * is ticked (the Distribution card already says so); never throws. Returns
+ * whether anybody was emailed.
+ */
+export async function announceNewEcn(qc: QueryClient, ecn: Ecn, actor: Person): Promise<boolean> {
+  const label = ecnLabel(ecn);
+  try {
+    if (!ecnDistributionGroupsConfigured() || ecn.distribution.length === 0) return false;
+    const groups = await readEcnDistributionGroups(qc);
+    const emails = buildNewEcnNoticeEmails({
+      ecn,
+      label,
+      recipients: ecnDistributionRecipients(groups, ecn.distribution),
+      actor,
+      projectTitle: projectTitleFor(qc, ecn),
+    });
+    if (emails.length === 0) return false;
+    // A failed send toasts itself (api/email.ts).
+    const result = await notifyChangeEmails({ target: { kind: "ecn", id: ecn.id, title: label }, emails });
+    const n = result.sent.length;
+    if (n > 0) {
+      pushToast({ message: `Told ${n} ${n === 1 ? "person" : "people"} on ${label}'s distribution that it was raised.` });
+    }
+    return n > 0;
+  } catch (err) {
+    pushToast({
+      message: `${label} was raised, but its distribution couldn't be told about it (${
+        err instanceof Error ? err.message : "unknown error"
+      }).`,
       variant: "error",
     });
     return false;

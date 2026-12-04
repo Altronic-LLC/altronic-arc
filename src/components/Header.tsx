@@ -13,6 +13,7 @@ import {
   Ruler,
   Weight,
   Factory,
+  Warehouse,
   CircuitBoard,
   ClipboardCheck,
   ClipboardX,
@@ -21,6 +22,7 @@ import {
   Cpu,
   DollarSign,
   FileCheck,
+  Wrench,
   FileDiff,
   FileSpreadsheet,
   FileStack,
@@ -43,6 +45,7 @@ import {
   Moon,
   Receipt,
   PackageSearch,
+  PhoneCall,
   RefreshCw,
   Shield,
   Sun,
@@ -64,6 +67,7 @@ import { useMyPricingAccess } from "@/hooks/usePricingRoles";
 import { useMyMcnAccess } from "@/hooks/useMcnRoles";
 import { canSeeHr, useMyHrAccess } from "@/hooks/useHrRoles";
 import { useMyPlantMapAccess } from "@/hooks/usePlantMapRoles";
+import { useShopFloorAccess } from "@/hooks/useShopFloorSettings";
 import { usePanelTeamAccess } from "@/hooks/usePanelRoles";
 import { useTheme } from "@/hooks/useTheme";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
@@ -77,6 +81,7 @@ import { MCNS_CONFIGURED, PANEL_BOM_LIVE, PANEL_PLANNING_LIVE, PLANT_MAP_CONFIGU
 import { Brandmark } from "@/components/brand/Brandmark";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { UserMenu } from "@/components/UserMenu";
+import { OpenItemsBar } from "@/components/OpenItemsBar";
 import { NotifyAppManagerButton } from "@/components/NotifyAppManagerButton";
 
 // =============================================================================
@@ -110,7 +115,8 @@ interface DepartmentItem {
    * preview switch AND a pricing role); `"without"` only to everyone else —
    * the old "Coming soon" row, so the review stays private.
    */
-  pricingAccess?: "with" | "without";
+  /** Shown only to someone with a Pricing role. */
+  pricingAccess?: "with";
   /**
    * MCNs: `"with"` shown only to someone who can open them (everyone once
    * live; the pilot team, approvers and admins until then); `"without"` —
@@ -123,6 +129,12 @@ interface DepartmentItem {
    * the "Coming soon" row — to everyone else.
    */
   plantMapAccess?: "with";
+  /**
+   * Shop Floor Management: `"with"` shown to whoever can open the overview
+   * (ARC admins during the pilot, everyone once SHOP_FLOOR_LIVE); `"without"`
+   * — the "Coming soon" row — to everyone else.
+   */
+  shopFloorAccess?: "with" | "without";
   /**
    * Panel SAP BOM Builder (BusinessIT#59): `"with"` shown to whoever can open
    * it (panel Super Users during the limited demo, the panel team once live);
@@ -306,6 +318,14 @@ const DEPARTMENTS: DepartmentGroup[] = [
         matchesPath: (p) => p.startsWith("/operations/task"),
       },
       {
+        to: "/operations/shop-floor",
+        label: "Shop Floor Management",
+        icon: <Warehouse className="h-4 w-4" />,
+        matchesPath: (p) => p.startsWith("/operations/shop-floor"),
+        shopFloorAccess: "with",
+      },
+      { ...soon("Shop Floor Management", <Warehouse className="h-4 w-4" />), shopFloorAccess: "without" },
+      {
         to: "/operations/teradyne",
         label: "Teradyne Log",
         icon: <CircuitBoard className="h-4 w-4" />,
@@ -433,6 +453,12 @@ const DEPARTMENTS: DepartmentGroup[] = [
         icon: <FileCheck className="h-4 w-4" />,
         matchesPath: (p) => p.startsWith("/qc-forms"),
       },
+      {
+        to: "/quality/fixtures",
+        label: "Quality Fixture Log",
+        icon: <Wrench className="h-4 w-4" />,
+        matchesPath: (p) => p.startsWith("/quality/fixtures"),
+      },
     ],
   },
   {
@@ -451,6 +477,12 @@ const DEPARTMENTS: DepartmentGroup[] = [
         // Contacts and Issue Tracking live on a supplier's own detail page,
         // not as separate screens — see CLAUDE.md.
         matchesPath: (p) => p.startsWith("/supply-chain/supplier"),
+      },
+      {
+        to: "/supply-chain/cold-call-log",
+        label: "Cold Call Log",
+        icon: <PhoneCall className="h-4 w-4" />,
+        matchesPath: (p) => p.startsWith("/supply-chain/cold-call-log"),
       },
       {
         to: "/supply-chain/cost-impact-notices",
@@ -538,7 +570,6 @@ const DEPARTMENTS: DepartmentGroup[] = [
         matchesPath: (p) => p.startsWith("/sales/pricing"),
         pricingAccess: "with",
       },
-      { ...soon("Pricing", <Calculator className="h-4 w-4" />), pricingAccess: "without" },
     ],
   },
   {
@@ -643,7 +674,7 @@ export function Header() {
               stay reachable by URL, but aren't advertised in the nav yet. */}
           {isAdmin && (
             <NavLink
-              to="/admin/admins"
+              to="/admin"
               active={isAdminPage}
               icon={<Shield className="h-4 w-4" />}
             >
@@ -758,6 +789,7 @@ export function Header() {
           <UserMenu />
         </div>
       </div>
+      <OpenItemsBar />
     </header>
   );
 }
@@ -923,6 +955,7 @@ function DepartmentsMenu({
   const canSeeMcns = MCNS_CONFIGURED && mcnAccess.rights.canOpen;
   const plantMapAccess = useMyPlantMapAccess();
   const canSeePlantMap = PLANT_MAP_CONFIGURED && plantMapAccess.rights.canOpen;
+  const shopFloor = useShopFloorAccess();
   const panelTeam = usePanelTeamAccess();
   const hrAccess = useMyHrAccess();
   const hrVisible = canSeeHr(hrAccess);
@@ -993,7 +1026,7 @@ function DepartmentsMenu({
                   )
                   .filter(
                     (item) =>
-                      !item.pricingAccess || (item.pricingAccess === "with" ? canSeePricing : !canSeePricing),
+                      !item.pricingAccess || canSeePricing,
                   )
                   .filter(
                     (item) =>
@@ -1006,6 +1039,13 @@ function DepartmentsMenu({
                       !item.plantMapAccess ||
                       // Hidden while the roles list answers, and for anyone not on it.
                       (!plantMapAccess.resolving && canSeePlantMap),
+                  )
+                  .filter(
+                    (item) =>
+                      !item.shopFloorAccess ||
+                      // Neither row while the Admins list answers — no flash of "Coming soon".
+                      (!shopFloor.resolving &&
+                        (item.shopFloorAccess === "with" ? shopFloor.canOpen : !shopFloor.canOpen)),
                   )
                   .filter(
                     (item) =>

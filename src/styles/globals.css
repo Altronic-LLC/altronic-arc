@@ -1,5 +1,15 @@
 @import 'tailwindcss';
 
+/* Manrope (SIL Open Font License) — the Altronic typeface the Shop Floor
+   kiosk board is designed in. Shipped with ARC so a kiosk PC needs nothing
+   installed. A browser fetches a face only when something uses it, so these
+   cost the rest of ARC nothing. */
+@font-face { font-family: 'Manrope'; font-weight: 400; font-display: swap; src: url('../assets/fonts/manrope-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Manrope'; font-weight: 500; font-display: swap; src: url('../assets/fonts/manrope-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Manrope'; font-weight: 600; font-display: swap; src: url('../assets/fonts/manrope-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Manrope'; font-weight: 700; font-display: swap; src: url('../assets/fonts/manrope-latin-700-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Manrope'; font-weight: 800; font-display: swap; src: url('../assets/fonts/manrope-latin-800-normal.woff2') format('woff2'); }
+
 /* Dark mode is the .dark class on <html> (useTheme), as `darkMode: "class"` was
    under Tailwind 3. */
 @custom-variant dark (&:is(.dark *));
@@ -42,6 +52,10 @@
 
   --animate-fade-in: fadeIn 150ms ease-out;
   --animate-kiosk-fade: kioskFade 1000ms ease-in-out;
+  /* The footer's scrolling access notice (components/Marquee.tsx). The
+     component sets animation-duration inline per message, so the speed stays
+     the same however long it is; 20s is only the fallback. */
+  --animate-marquee: marquee 20s linear infinite;
 
   @keyframes fadeIn {
     0% {
@@ -59,6 +73,16 @@
     }
     100% {
       opacity: 1;
+    }
+  }
+  /* Half the track = one copy of the text plus its gap, so the second copy
+     lands exactly where the first began. */
+  @keyframes marquee {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(-50%);
     }
   }
 }

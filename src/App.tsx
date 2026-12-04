@@ -20,6 +20,7 @@ import { ProjectView } from "@/views/ProjectView";
 import { ProjectFoldersView } from "@/views/ProjectFoldersView";
 import { AdminProjectsView } from "@/views/AdminProjectsView";
 import { AdminAdminsView } from "@/views/AdminAdminsView";
+import { AdminHomeView } from "@/views/AdminHomeView";
 import { AdminEirRolesView } from "@/views/AdminEirRolesView";
 import { AdminMaintenanceRolesView } from "@/views/AdminMaintenanceRolesView";
 import { TestSheetsView } from "@/views/TestSheetsView";
@@ -121,6 +122,7 @@ const CustomerNoteDetailView = lazy(() =>
 const SuppliersView = lazy(() =>
   import("@/views/SuppliersView").then((m) => ({ default: m.SuppliersView })),
 );
+const SupplierColdCallsView = lazy(() => import("@/views/SupplierColdCallsView"));
 const SupplierDetailView = lazy(() =>
   import("@/views/SupplierDetailView").then((m) => ({ default: m.SupplierDetailView })),
 );
@@ -258,6 +260,22 @@ const CoatingSpecsView = lazy(() =>
 );
 const OperationsAlertRecipientsView = lazy(() =>
   import("@/views/OperationsAlertRecipientsView").then((m) => ({ default: m.OperationsAlertRecipientsView })),
+);
+
+// Shop Floor Management — Operations: SAP's open operations per work center,
+// read from Fabric. The plant-wide overview and one work center's queue.
+const ShopFloorView = lazy(() => import("@/views/ShopFloorView").then((m) => ({ default: m.ShopFloorView })));
+const ShopFloorKioskView = lazy(() =>
+  import("@/views/ShopFloorKioskView").then((m) => ({ default: m.ShopFloorKioskView })),
+);
+const ShopFloorSettingsView = lazy(() =>
+  import("@/views/ShopFloorSettingsView").then((m) => ({ default: m.ShopFloorSettingsView })),
+);
+const ShopFloorBuildRequestsView = lazy(() =>
+  import("@/views/ShopFloorBuildRequestsView").then((m) => ({ default: m.ShopFloorBuildRequestsView })),
+);
+const ShopFloorWorkCenterView = lazy(() =>
+  import("@/views/ShopFloorWorkCenterView").then((m) => ({ default: m.ShopFloorWorkCenterView })),
 );
 
 // Manufacturing Change Notices — Operations (BusinessIT#38), one lazy chunk each.
@@ -447,6 +465,11 @@ const PrintPanelQcIssueView = lazy(() =>
 const DevQzPrintTestView = lazy(() =>
   import("@/views/DevQzPrintTestView").then((m) => ({ default: m.DevQzPrintTestView })),
 );
+// Dev-only Shop Floor claim lock test (two people can't start one job) — same
+// `import.meta.env.DEV` guard on its <Route> below.
+const DevShopFloorLockTestView = lazy(() =>
+  import("@/views/DevShopFloorLockTestView").then((m) => ({ default: m.DevShopFloorLockTestView })),
+);
 // Dev-only Outlook conversation-grouping test (BusinessIT#7) — same
 // `import.meta.env.DEV` guard on its <Route> below.
 const DevEmailGroupingTestView = lazy(() =>
@@ -456,6 +479,16 @@ const DevEmailGroupingTestView = lazy(() =>
 // production, see the `import.meta.env.DEV` guard on its <Route> below.
 const DevFabricTestView = lazy(() =>
   import("@/views/DevFabricTestView").then((m) => ({ default: m.DevFabricTestView })),
+);
+// Quality Fixture Log (Quality Control) — QFLOG on the PMO site.
+const QualityFixturesView = lazy(() =>
+  import("@/views/QualityFixturesView").then((m) => ({ default: m.QualityFixturesView })),
+);
+const QualityFixtureDetailView = lazy(() =>
+  import("@/views/QualityFixtureDetailView").then((m) => ({ default: m.QualityFixtureDetailView })),
+);
+const QualityFixtureRolesView = lazy(() =>
+  import("@/views/QualityFixtureRolesView").then((m) => ({ default: m.QualityFixtureRolesView })),
 );
 const QcFormsView = lazy(() =>
   import("@/views/QcFormsView").then((m) => ({ default: m.QcFormsView })),
@@ -484,7 +517,10 @@ export function App() {
   // The kiosk view is chrome-less for the same reason — a monitor left
   // running unattended for hours shouldn't show ARC's own nav, an update
   // banner, or toasts nobody is there to dismiss.
-  const isKioskRoute = location.pathname === "/reports/kiosk";
+  // Chrome-less boards left running on a screen: the Reports cycle, and the
+  // Shop Floor work center board (its own route, not under /reports).
+  const isKioskRoute =
+    location.pathname === "/reports/kiosk" || location.pathname === "/operations/shop-floor/kiosk";
   const hideChrome = isPrintRoute || isKioskRoute;
 
   // Reset the window scroll on every route change. Without this, going
@@ -603,7 +639,11 @@ export function App() {
             />
             <Route
               path="/admin"
-              element={<Navigate to="/admin/admins" replace />}
+              element={
+                <RequireAdmin>
+                  <AdminHomeView />
+                </RequireAdmin>
+              }
             />
             <Route path="/test-sheets" element={<TestSheetsView />} />
             <Route path="/test-sheet/:id" element={<TestSheetDetailView />} />
@@ -622,6 +662,30 @@ export function App() {
               element={
                 <Suspense fallback={<LoadingTasks noun="test sheets" />}>
                   <QcFormPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/quality/fixtures"
+              element={
+                <Suspense fallback={<LoadingTasks noun="fixtures" />}>
+                  <QualityFixturesView />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/quality/fixtures/roles"
+              element={
+                <Suspense fallback={<LoadingTasks noun="Fixture Log roles" />}>
+                  <QualityFixtureRolesView />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/quality/fixtures/:id"
+              element={
+                <Suspense fallback={<LoadingTasks noun="the fixture" />}>
+                  <QualityFixtureDetailView />
                 </Suspense>
               }
             />
@@ -649,6 +713,14 @@ export function App() {
               element={
                 <Suspense fallback={<LoadingTasks noun="the suppliers" />}>
                   <SuppliersView />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/supply-chain/cold-call-log"
+              element={
+                <Suspense fallback={<LoadingTasks noun="the cold call log" />}>
+                  <SupplierColdCallsView />
                 </Suspense>
               }
             />
@@ -1237,6 +1309,46 @@ export function App() {
               }
             />
             <Route
+              path="/operations/shop-floor"
+              element={
+                <Suspense fallback={<LoadingTasks noun="the shop floor schedule" />}>
+                  <ShopFloorView />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/operations/shop-floor/kiosk"
+              element={
+                <Suspense fallback={<LoadingTasks noun="the shop floor board" />}>
+                  <ShopFloorKioskView />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/operations/shop-floor/settings"
+              element={
+                <Suspense fallback={<LoadingTasks noun="the shop floor settings" />}>
+                  <ShopFloorSettingsView />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/operations/shop-floor/build-requests"
+              element={
+                <Suspense fallback={<LoadingTasks noun="the build requests" />}>
+                  <ShopFloorBuildRequestsView />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/operations/shop-floor/:workCenter"
+              element={
+                <Suspense fallback={<LoadingTasks noun="the work center's schedule" />}>
+                  <ShopFloorWorkCenterView />
+                </Suspense>
+              }
+            />
+            <Route
               path="/operations/alert-recipients"
               element={
                 <Suspense fallback={<LoadingTasks noun="who's notified" />}>
@@ -1639,6 +1751,16 @@ export function App() {
                 element={
                   <Suspense fallback={<LoadingTasks noun="the QZ print test page" />}>
                     <DevQzPrintTestView />
+                  </Suspense>
+                }
+              />
+            )}
+            {import.meta.env.DEV && (
+              <Route
+                path="/dev/shop-floor-lock-test"
+                element={
+                  <Suspense fallback={<LoadingTasks noun="the lock test page" />}>
+                    <DevShopFloorLockTestView />
                   </Suspense>
                 }
               />

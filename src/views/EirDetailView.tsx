@@ -50,6 +50,7 @@ import { AttachmentsSection } from "@/components/AttachmentsSection";
 import { useCommentFileUpload } from "@/hooks/useAttachments";
 import { LoadingTasks } from "@/components/LoadingTasks";
 import { DetailTopBar } from "@/components/DetailTopBar";
+import { tabLabel } from "@/lib/openItems";
 import { PersonMultiField } from "@/components/PersonMultiField";
 import { useDirectoryPeople } from "@/hooks/useDirectory";
 import { mergePeople, personKey } from "@/lib/people";
@@ -76,6 +77,9 @@ import {
   toPlainTextForEditing,
 } from "@/lib/richText";
 import { DescriptionView } from "@/components/DescriptionView";
+import { SourceBuildRequestsCard } from "@/components/SourceBuildRequestsCard";
+import { commentAudience } from "@/lib/people";
+import { sourceFromEir } from "@/lib/buildRequestFromSource";
 import {
   convertToChecklist,
   looksLikeHtml,
@@ -243,7 +247,7 @@ export function EirDetailView() {
 
   return (
     <div className="mx-auto max-w-[1400px] px-4 py-4 sm:px-6 sm:py-6">
-      <DetailTopBar category="EIRs" listTo="/eirs" />
+      <DetailTopBar category="EIRs" listTo="/eirs" keepOpenLabel={tabLabel(eir.eirNo || `EIR #${eir.id}`, eir.title)} />
 
       <div className="flex flex-col gap-4 lg:flex-row">
         {/* Main column */}
@@ -446,6 +450,12 @@ export function EirDetailView() {
             }
           />
 
+          <SourceBuildRequestsCard
+            kind="eir"
+            id={eir.id}
+            makeSource={(tasks, eirs) => sourceFromEir(eir, tasks, eirs)}
+          />
+
           <AttachmentsSection parent="eir" itemId={eir.id} />
 
           {/* Comments */}
@@ -453,10 +463,10 @@ export function EirDetailView() {
             <h2 className="mb-3 font-display text-sm font-semibold uppercase tracking-wider text-fg-muted">
               Comments
             </h2>
-            <CommentComposer
+            <CommentComposer notifies={commentAudience(eir.watchers, eir.assignedEngineers)}
               draftKey={`eir:${eirId}`} onSubmit={handleAddComment} mentionablePeople={mentionCandidates} uploadFile={uploadCommentFile} />
             <div className="mt-5">
-              <CommentThread
+              <CommentThread notifies={commentAudience(eir.watchers, eir.assignedEngineers)}
                 uploadFile={uploadCommentFile}
                 comments={eir.comments}
                 currentUserEmail={currentUser.email}

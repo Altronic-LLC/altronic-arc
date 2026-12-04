@@ -32,6 +32,7 @@ import { AttachmentsSection } from "@/components/AttachmentsSection";
 import { CommentComposer } from "@/components/CommentComposer";
 import { CommentThread } from "@/components/CommentThread";
 import { DetailTopBar } from "@/components/DetailTopBar";
+import { tabLabel } from "@/lib/openItems";
 import { LoadingTasks } from "@/components/LoadingTasks";
 import { ListAccessNotice } from "@/components/ListAccessNotice";
 import { PersonMultiField } from "@/components/PersonMultiField";
@@ -45,6 +46,7 @@ import {
   PricingStatusChip,
   ReadField,
 } from "@/components/pricingAtoms";
+import { commentAudience } from "@/lib/people";
 
 // =============================================================================
 // One pricing request (/sales/pricing/request/:id).
@@ -171,7 +173,7 @@ function RequestDetail({ access }: { access: MyPricingAccess }) {
 
   return (
     <PricingPage wide>
-      <DetailTopBar category="Pricing" listTo="/sales/pricing" />
+      <DetailTopBar category="Pricing" listTo="/sales/pricing" keepOpenLabel={tabLabel(r.requestNumber, r.description)} />
 
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
@@ -292,14 +294,14 @@ function RequestDetail({ access }: { access: MyPricingAccess }) {
 
           <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
             <h2 className="mb-3 font-display text-sm font-semibold uppercase tracking-wider text-fg-muted">Discussion</h2>
-            <CommentComposer
+            <CommentComposer notifies={commentAudience(r.watchers)}
               draftKey={`pricingRequest:${r.id}`}
               uploadFile={uploadCommentFile}
               onSubmit={handleAddComment}
               mentionablePeople={mentionCandidates}
             />
             <div className="mt-5">
-              <CommentThread
+              <CommentThread notifies={commentAudience(r.watchers)}
                 uploadFile={uploadCommentFile}
                 comments={r.comments}
                 currentUserEmail={currentUser.email}

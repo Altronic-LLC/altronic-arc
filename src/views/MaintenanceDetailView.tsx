@@ -48,6 +48,7 @@ import { CommentComposer } from "@/components/CommentComposer";
 import { AttachmentsSection } from "@/components/AttachmentsSection";
 import { useCommentFileUpload } from "@/hooks/useAttachments";
 import { DetailTopBar } from "@/components/DetailTopBar";
+import { tabLabel } from "@/lib/openItems";
 import { LoadingTasks } from "@/components/LoadingTasks";
 import { DateField } from "@/components/DateField";
 import { ChoiceSelect, SingleSelect } from "@/components/SearchableSelect";
@@ -71,6 +72,7 @@ import { mergePeople } from "@/lib/people";
 import { fromDateInputValue, toDateInputValue, toSpDateOnly, formatSpDate } from "@/lib/spDates";
 import { toggleChecklistItem } from "@/lib/descriptionChecklist";
 import { cn } from "@/lib/cn";
+import { commentAudience } from "@/lib/people";
 
 /**
  * One work order.
@@ -266,7 +268,11 @@ export function MaintenanceDetailView() {
 
   return (
     <div className="mx-auto max-w-[1400px] px-4 py-4 sm:px-6 sm:py-6">
-      <DetailTopBar category="Maintenance" listTo="/operations/maintenance" />
+      <DetailTopBar
+          category="Maintenance"
+          listTo="/operations/maintenance"
+          keepOpenLabel={tabLabel(task.woNumber || `#${task.id}`, task.title)}
+        />
 
       <div className="flex flex-col gap-4 lg:flex-row">
         <div className="flex min-w-0 flex-1 flex-col gap-4">
@@ -405,10 +411,10 @@ export function MaintenanceDetailView() {
             </h2>
             {/* A failed post is reported by the composer, which puts the
                 comment back in the box. */}
-            <CommentComposer
+            <CommentComposer notifies={commentAudience(task.watchers, task.assigned)}
               draftKey={`workOrder:${taskId}`} onSubmit={handleAddComment} mentionablePeople={mentionCandidates} uploadFile={uploadCommentFile} />
             <div className="mt-5">
-              <CommentThread
+              <CommentThread notifies={commentAudience(task.watchers, task.assigned)}
                 uploadFile={uploadCommentFile}
                 comments={task.comments}
                 currentUserEmail={currentUser.email}

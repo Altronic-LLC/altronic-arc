@@ -85,7 +85,8 @@ export interface ChangeTarget {
     | "pullTest"
     | "harnessPartNumber"
     | "scheduledMaintenance"
-    | "newHire";
+    | "newHire"
+    | "quote";
   id: number;
   title: string;
   /** Overrides which Outlook conversation the email joins — see lib/emailThread.ts. */
@@ -119,6 +120,7 @@ const NOUNS: Record<ChangeTarget["kind"], string> = {
   harnessPartNumber: "harness part number",
   scheduledMaintenance: "PM schedule",
   newHire: "new hire",
+  quote: "quote",
 };
 
 function nounFor(target: ChangeTarget): string {

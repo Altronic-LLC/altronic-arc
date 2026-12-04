@@ -38,13 +38,13 @@ describe("SuppliersView — performance from SAP", () => {
 
     const arrow = rowFor(/Arrow Electronics/);
     expect(within(arrow).getByText("91%")).toBeInTheDocument();
-    expect(within(arrow).getByTitle("SAP classification A")).toBeInTheDocument();
+    expect(within(arrow).getByTitle(/^SAP class A:/)).toBeInTheDocument();
     expect(within(arrow).queryByText("*")).not.toBeInTheDocument();
 
     const avnet = rowFor(/Avnet/);
     expect(within(avnet).getByText(/93%/)).toBeInTheDocument();
     expect(within(avnet).getByTitle(/Entered in ARC/)).toBeInTheDocument();
-    expect(within(avnet).queryByTitle(/SAP classification/)).not.toBeInTheDocument();
+    expect(within(avnet).queryByTitle(/^SAP class/)).not.toBeInTheDocument();
 
     expect(screen.getByText(/Performance entered in ARC/)).toBeInTheDocument();
   });

@@ -46,7 +46,8 @@ const chrome = spawn(CHROME, [
   // two runs back to back never collide on a port the last Chrome still holds.
   "--remote-debugging-port=0",
   // SHOT_WIDTH / SHOT_HEIGHT check a layout at another size (default 1300 x 1600).
-  // A short height shows what happens to a tall dialog on a laptop screen.
+  // A short height shows what happens to a tall dialog on a laptop screen; a
+  // kiosk board is 1920 x 1080.
   `--window-size=${process.env.SHOT_WIDTH ?? "1300"},${process.env.SHOT_HEIGHT ?? "1600"}`,
   `--user-data-dir=${profile}`,
   "about:blank",
@@ -115,6 +116,16 @@ if (theme) {
   // useTheme's storage key — read when the app renders after sign-in.
   await sleep(500);
   await evalJs(`localStorage.setItem("aets-theme", ${JSON.stringify(theme)}); true`);
+}
+// SHOT_STORAGE seeds localStorage before sign-in, as {"key": value}; a value
+// that isn't a string is stored as JSON. E.g. tabs kept open:
+//   SHOT_STORAGE='{"arc-open-items":[{"path":"/task/47","label":"T1","category":"Tasks"}]}'
+if (process.env.SHOT_STORAGE) {
+  await sleep(500);
+  for (const [key, value] of Object.entries(JSON.parse(process.env.SHOT_STORAGE))) {
+    const stored = typeof value === "string" ? value : JSON.stringify(value);
+    await evalJs(`localStorage.setItem(${JSON.stringify(key)}, ${JSON.stringify(stored)}); true`);
+  }
 }
 // The sign-in page appears only once MSAL has settled, so a single click on a
 // timer is a race (it missed about half the time). Click until it's gone.

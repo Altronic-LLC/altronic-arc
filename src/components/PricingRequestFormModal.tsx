@@ -92,13 +92,11 @@ export function PricingRequestFormModal({
   );
   const requester: Person | null = people.find((p) => personKey(p) === requesterKey) ?? null;
 
-  const chosen = customer && customer.name.trim() ? customer : null;
 
   const missing = [
     !altronic.trim() && !sap.trim() && "Altronic or SAP part #",
     !description.trim() && "Description",
     !requester && "Requested by",
-    !chosen && "Customer",
   ].filter(Boolean) as string[];
 
   async function handleSubmit(ev: React.FormEvent) {
@@ -115,9 +113,10 @@ export function PricingRequestFormModal({
         description: description.trim(),
         requestedBy: requester!,
         notes: notes.trim(),
-        customerSoldTo: chosen!.soldTo.trim(),
-        customerName: chosen!.name.trim(),
-        customerGroup: chosen!.customerGroup.trim(),
+        // The customer is OPTIONAL (Ray, 2026-11-23) — a generic request has none.
+        customerSoldTo: customer?.soldTo.trim() ?? "",
+        customerName: customer?.name.trim() ?? "",
+        customerGroup: customer?.customerGroup.trim() ?? "",
       });
       onClose();
       onSaved(created.id);
@@ -193,7 +192,10 @@ export function PricingRequestFormModal({
 
           <div className="flex flex-col gap-1 text-xs">
             <span className="font-semibold uppercase tracking-wider text-fg-muted">
-              Customer <span className="text-cooper-red">*</span>
+              Customer
+            </span>
+            <span className="text-[11px] text-fg-muted">
+              Optional — leave it blank for a generic request.
             </span>
             <SapCustomerPicker value={customer} onChange={setCustomer} />
           </div>

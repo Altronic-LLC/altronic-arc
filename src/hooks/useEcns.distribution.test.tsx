@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { ReactNode } from "react";
 import { renderHook, waitFor, act } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useEcns, useSendEcnDistribution, useUpdateEcnFields } from "./useEcns";
+import { useCreateEcn, useEcns, useSendEcnDistribution, useUpdateEcnFields } from "./useEcns";
 import { __resetEcnsForTests, getEcn } from "@/api/ecns";
 import { __resetEcnDistributionGroupsMockStore } from "@/api/ecnDistributionGroups";
 import { ecnDistributionPatch } from "@/lib/ecnMapper";
@@ -149,6 +149,48 @@ describe("Send now", () => {
     const { result } = setup();
     await waitFor(() => expect(result.current.list.data?.length).toBeGreaterThan(0));
     await act(() => expect(result.current.send.mutateAsync(3)).rejects.toThrow(/already sent/));
+    expect(notifyChangeEmails).not.toHaveBeenCalled();
+  });
+});
+
+describe("the new-ECN notice", () => {
+  function setupCreate() {
+    return renderHook(() => ({ list: useEcns(), create: useCreateEcn() }), { wrapper: wrapper() });
+  }
+  async function raise(distribution: string[]) {
+    const { result } = setupCreate();
+    await waitFor(() => expect(result.current.list.data?.length).toBeGreaterThan(0));
+    const created = await act(() =>
+      result.current.create.mutateAsync({
+        title: "New notice",
+        logNo: "269101",
+        projectLookupId: null,
+        values: {},
+        distribution,
+      }),
+    );
+    return created;
+  }
+
+  it("tells the ticked roles' people (not the raiser) that it exists, and records nothing", async () => {
+    const created = await raise(["Quality Manager", "Sales", "Purchasing Manager"]);
+    await waitFor(() => expect(notifyChangeEmails).toHaveBeenCalledTimes(1));
+    const input = notifyChangeEmails.mock.calls[0][0] as unknown as {
+      emails: Array<{ email: string; subject: string; headlineHtml: string }>;
+    };
+    const emailed = input.emails.map((e) => e.email);
+    expect(emailed).toContain("quinn.quality@example.com");
+    expect(emailed).toContain("sam.sales@example.com");
+    expect(emailed).not.toContain("bailey.buyer@example.com");
+    expect(input.emails[0].subject).toMatch(/^New ECN: /);
+    expect(input.emails[0].headlineHtml).toMatch(/review/);
+    // Not the sign-off distribution: nothing recorded, so sign-off still sends.
+    expect((await getEcn(created.id))?.distributedAt ?? null).toBeNull();
+  });
+
+  it("sends nothing when no role is ticked", async () => {
+    await raise([]);
+    await new Promise((r) => setTimeout(r, 20));
     expect(notifyChangeEmails).not.toHaveBeenCalled();
   });
 });
