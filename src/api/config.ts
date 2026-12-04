@@ -978,6 +978,20 @@ export const SP_SFB_AREAS_LIST_ID = import.meta.env.VITE_SP_SFB_AREAS_LIST_ID ||
 export const SHOP_FLOOR_LIVE = USE_MOCK || import.meta.env.VITE_SHOP_FLOOR_LIVE === "true";
 
 /**
+ * The SAP order types the work center KIOSKS show (contract §4 rule 5; Dave,
+ * 2026-12-03: production orders, ZP01, only). Comma-separated, so Ops can
+ * widen it with a repo variable and a redeploy, no code change. Supervisor
+ * screens and the build-request page show every type. Unset or blank = ZP01.
+ */
+export const SHOP_FLOOR_KIOSK_ORDER_TYPES: readonly string[] = (() => {
+  const list = (import.meta.env.VITE_SHOP_FLOOR_KIOSK_ORDER_TYPES || "")
+    .split(",")
+    .map((t: string) => t.trim().toUpperCase())
+    .filter(Boolean);
+  return list.length > 0 ? list : ["ZP01"];
+})();
+
+/**
  * "Operations Alert Recipients" — who the Operations department's emails go
  * to (an out-of-spec coating check), one row per person per alert. ARC admins
  * manage it at /operations/alert-recipients, no redeploy. Unset = nobody is

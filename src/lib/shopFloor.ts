@@ -78,6 +78,13 @@ export interface ShopFloorScheduleRow {
   IS_PRIORITY_M?: number | null;
   /** Code B: a build request (the Manufacturing Engineer's page reads build_request_ops). */
   IS_BUILD_REQUEST?: number | null;
+  /**
+   * SAP's ORDER type (AUFK.AUART), order level (contract §3, 12-03): ZP01
+   * production, ZPD1 prototype, ZPR2 repair, others as SAP has them. The kiosks show
+   * only KIOSK order types (§4 rule 5). NOT the control key, which can also
+   * read ZP01 — a different field.
+   */
+  ORDER_TYPE?: string | null;
 }
 
 /**
@@ -110,6 +117,8 @@ export const SHOP_FLOOR_OVERVIEW_FIELDS = [
   "IS_HOT",
   "IS_PRIORITY_M",
   "IS_BUILD_REQUEST",
+  // Order type (12-03) — the kiosk shows ZP01 only, and Next up skips the rest.
+  "ORDER_TYPE",
 ] as const;
 
 /** Everything a work center's own page shows, read for that work center only. */
@@ -183,13 +192,64 @@ export interface ShopFloorOp {
   priorityM: boolean;
   /** Code B — a build request. */
   buildRequest: boolean;
+  /** SAP's order type (ZP01, ZPR2, ZPD1 …), or null when blank. */
+  orderType: string | null;
+  /**
+   * Whether the order type is one the kiosks show (KIOSK order types, ZP01 by
+   * default). Decided when the row is read, so every rule below reads a flag,
+   * like priorityM. A blank type counts as shown: missing data must not empty
+   * a kiosk.
+   */
+  kioskOrderType: boolean;
+}
+
+/**
+ * The order types the kiosks show (contract §4 rule 5, Dave 2026-12-03). The
+ * app's list comes from VITE_SHOP_FLOOR_KIOSK_ORDER_TYPES (api/config.ts), so
+ * Ops can widen it without a code change; this is its default.
+ */
+export const DEFAULT_KIOSK_ORDER_TYPES: readonly string[] = ["ZP01"];
+
+/** Whether an order type is on the kiosk list. Blank is shown (see kioskOrderType). */
+export function isKioskOrderType(orderType: string | null, kioskOrderTypes: readonly string[]): boolean {
+  if (!orderType) return true;
+  const t = orderType.trim().toUpperCase();
+  return kioskOrderTypes.some((k) => k.trim().toUpperCase() === t);
+}
+
+/** What SAP's order types mean (ZPD1 = prototype: Tim, 2026-12-03). Anything else shows as its code. */
+const ORDER_TYPE_MEANINGS: Record<string, string> = {
+  ZP01: "Production",
+  ZPD1: "Prototype",
+  ZPR2: "Repair",
+};
+
+/** "ZPR2 · Repair", or the bare code when its meaning isn't known yet. */
+export function orderTypeLabel(orderType: string): string {
+  const meaning = ORDER_TYPE_MEANINGS[orderType.trim().toUpperCase()];
+  return meaning ? `${orderType} · ${meaning}` : orderType;
 }
 
 const flag = (v: number | null | undefined) => v === 1;
 const text = (v: string | null | undefined) => (v ?? "").trim();
 const num = (v: number | null | undefined) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
+/** A schedule row as an op, judged against the DEFAULT kiosk order types (ZP01). */
 export function toShopFloorOp(row: ShopFloorScheduleRow, id: number): ShopFloorOp {
+  return mapShopFloorOp(row, id, DEFAULT_KIOSK_ORDER_TYPES);
+}
+
+/**
+ * A row mapper judged against the given kiosk order types — what the API uses,
+ * with the configured list (lib/ can't read config). A separate function so
+ * `rows.map(toShopFloorOp)` stays safe: map's third argument is the array.
+ */
+export function shopFloorOpMapper(kioskOrderTypes: readonly string[]) {
+  return (row: ShopFloorScheduleRow, id: number): ShopFloorOp => mapShopFloorOp(row, id, kioskOrderTypes);
+}
+
+function mapShopFloorOp(row: ShopFloorScheduleRow, id: number, kioskOrderTypes: readonly string[]): ShopFloorOp {
+  const orderType = text(row.ORDER_TYPE) || null;
   return {
     id,
     key: row.ORDER_OP_KEY,
@@ -227,6 +287,8 @@ export function toShopFloorOp(row: ShopFloorScheduleRow, id: number): ShopFloorO
     hot: flag(row.IS_HOT),
     priorityM: flag(row.IS_PRIORITY_M),
     buildRequest: flag(row.IS_BUILD_REQUEST),
+    orderType,
+    kioskOrderType: isKioskOrderType(orderType, kioskOrderTypes),
   };
 }
 
@@ -523,18 +585,19 @@ export function withoutRecentlyFinished(
 // ---------------------------------------------------------------------------
 
 /**
- * Off the KIOSK (contract §4 rule 4): an M order — planners' "missing parts"
- * — unless somebody is on it, at a board or in SAP, so work in progress never
- * vanishes from the board. Supervisor screens show every M op.
+ * Off the KIOSK (contract §4 rules 4 and 5): an M order — planners' "missing
+ * parts" — or an order type the kiosks don't show (only ZP01, production, by
+ * default) — unless somebody is on it, at a board or in SAP, so work in
+ * progress never vanishes from the board. Supervisor screens show them all.
  */
 export function hiddenOnKiosk(op: ShopFloorOp, claimed?: ReadonlySet<string>): boolean {
-  return op.priorityM && !op.partiallyConfirmed && !claimed?.has(op.key);
+  return (op.priorityM || !op.kioskOrderType) && !op.partiallyConfirmed && !claimed?.has(op.key);
 }
 
 /**
- * The kiosk's ops: M orders removed BEFORE anything is counted or picked, so
- * Next up, the tiles and "N more below" all agree. M ops keep their
- * SAP_QUEUE_SEQ, so the lowest number left may not be 1.
+ * The kiosk's ops: M orders and other order types removed BEFORE anything is
+ * counted or picked, so Next up, the tiles and "N more below" all agree. They
+ * keep their SAP_QUEUE_SEQ, so the lowest number left may not be 1.
  */
 export function kioskOps(ops: ShopFloorOp[], claimed?: ReadonlySet<string>): ShopFloorOp[] {
   return ops.filter((o) => !hiddenOnKiosk(o, claimed));
@@ -561,15 +624,15 @@ export function orderPriorityText(op: Pick<ShopFloorOp, "orderPriority" | "hot" 
 // ---------------------------------------------------------------------------
 
 /**
- * The lowest SAP_QUEUE_SEQ with no open claim (contract §4), never an M order:
- * planners flagged it as waiting on parts, so it can't be the job to start —
- * on the kiosk (where it's hidden) or on a supervisor's screen. M ops keep
- * their queue numbers, so Next up may not be number 1.
+ * The lowest SAP_QUEUE_SEQ with no open claim (contract §4), never an M order
+ * (planners flagged it as waiting on parts) and never an order type the kiosks
+ * don't show — on the kiosk or on a supervisor's screen, so the two agree.
+ * Skipped ops keep their queue numbers, so Next up may not be number 1.
  */
 export function nextUp(ops: ShopFloorOp[], claimed?: ReadonlySet<string>): ShopFloorOp | null {
   let best: ShopFloorOp | null = null;
   for (const op of ops) {
-    if (!isBoardOp(op) || op.stale || op.priorityM) continue;
+    if (!isBoardOp(op) || op.stale || op.priorityM || !op.kioskOrderType) continue;
     if (shopFloorStatus(op, claimed) !== "queued") continue;
     if (!best || (op.queueSeq as number) < (best.queueSeq as number)) best = op;
   }
@@ -636,6 +699,8 @@ export interface ShopFloorCounts {
   hotStuck: number;
   /** Open ops on M orders — on supervisor screens; hidden on the kiosks. */
   priorityM: number;
+  /** Open ops of an order type the kiosks don't show (not M — those count above). */
+  otherOrderType: number;
 }
 
 export interface WorkCenterSummary extends ShopFloorCounts {
@@ -665,6 +730,7 @@ export function emptyCounts(): ShopFloorCounts {
     hot: 0,
     hotStuck: 0,
     priorityM: 0,
+    otherOrderType: 0,
   };
 }
 
@@ -687,6 +753,7 @@ export function countOps(
       if (status === "missing-parts" || status === "waiting") c.hotStuck++;
     }
     if (op.priorityM) c.priorityM++;
+    else if (!op.kioskOrderType) c.otherOrderType++;
     if (status === "running") c.running++;
     else if (status === "missing-parts") c.missingParts++;
     else if (status === "waiting") c.waiting++;

@@ -185,6 +185,19 @@ describe("visibleRunning", () => {
   });
 });
 
+describe("buildKioskBoard — order types (contract §4 rule 5, 12-03)", () => {
+  it("drops another order type before anything is counted; keeps one somebody started", () => {
+    const proto = op({ ORDER_TYPE: "ZPD1", SAP_QUEUE_SEQ: 1, ORDER_DUE_DATE: "2026-11-01T00:00:00Z" });
+    const started = op({ ORDER_TYPE: "ZPR2", IS_PARTIALLY_CONFIRMED: 1, SAP_QUEUE_SEQ: null });
+    const second = op({ ORDER_TYPE: "ZP01", SAP_QUEUE_SEQ: 2 });
+    const board = buildKioskBoard([proto, started, second], NOW);
+    expect(board.nextUp?.key).toBe(second.key);
+    // proto was queued AND late — neither counts; the started repair still shows.
+    expect(board.counts).toMatchObject({ queued: 1, late: 0, otherOrderType: 1 });
+    expect(board.counts.sapStarted).toBe(1);
+  });
+});
+
 describe("buildKioskBoard — M orders (contract §4 rule 4, 12-02)", () => {
   it("drops an M order before anything is counted: Next up is the next visible job, the tiles leave it out", () => {
     const m = op({ IS_PRIORITY_M: 1, SAP_QUEUE_SEQ: 1, ORDER_DUE_DATE: "2026-11-01T00:00:00Z" });
