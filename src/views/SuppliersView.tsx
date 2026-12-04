@@ -1,9 +1,14 @@
 import { useMemo, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { ExternalLink, MessageSquare, Plus, Truck } from "lucide-react";
-import { useSuppliers } from "@/hooks/useSuppliers";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { ExternalLink, MessageSquare, PhoneCall, Plus, Truck } from "lucide-react";
+import {
+  coreCompetencyOptions,
+  useSupplierCategoryChoices,
+  useSupplierCoreCompetencyChoices,
+  useSuppliers,
+} from "@/hooks/useSuppliers";
 import type { Supplier } from "@/types/task";
-import { SUPPLIER_CORE_COMPETENCIES, SUPPLIER_STATUSES } from "@/types/task";
+import { SUPPLIER_CATEGORIES, SUPPLIER_CORE_COMPETENCIES, SUPPLIER_STATUSES } from "@/types/task";
 import { matchesSearch, tokenizeQuery } from "@/lib/itemSearch";
 import { LoadingTasks } from "@/components/LoadingTasks";
 import { SortableHeader } from "@/components/SortableTableHeader";
@@ -17,6 +22,7 @@ import { SupplierClassChip } from "@/components/SupplierClassChip";
 import { useSupplierPerformanceIndex } from "@/hooks/useSupplierPerformance";
 import { supplierPerformanceFor, type SupplierPerformance } from "@/lib/supplierPerformance";
 import { cn } from "@/lib/cn";
+import { supplierDisplayName } from "@/lib/supplierMapper";
 
 // =============================================================================
 // SRM Tool — Suppliers List. This is the anchor screen: open a supplier, see
@@ -43,14 +49,18 @@ type PerformanceOf = (s: Supplier) => SupplierPerformance | null;
  */
 function supplierColumns(performanceOf: PerformanceOf): SortColumn<Supplier>[] {
   return [
-    // `title` is SharePoint's own display convention,
-    // "{BusinessPartnerNumber}-{CompanyName}" — the same string the cell shows.
-    { key: "name", label: "Supplier", value: (s) => s.title },
+    // "Company – BP", the same string the cell shows, so the column sorts
+    // alphabetically by company (Teresa Yurcich-Shannon, 2026-12-01) rather
+    // than by the BP number SharePoint's Title starts with.
+    { key: "name", label: "Supplier", value: (s) => supplierDisplayName(s) },
     { key: "status", label: "Status", value: (s) => s.status ?? "" },
+    // One per supplier (Teresa Yurcich-Shannon's categories, 2026-12-03).
+    { key: "category", label: "Category", value: (s) => s.category ?? "" },
     {
+      // The CoreCompetency column, shown as Sub-Category. A MULTI choice —
+      // joined so the cell and the filter menu agree.
       key: "coreCompetency",
-      label: "Core Competency",
-      // A MULTI choice — joined so the cell and the filter menu agree.
+      label: "Sub-Category",
       value: (s) => s.coreCompetencies.join(", "),
     },
     { key: "assignedBuyer", label: "Assigned Buyer", value: (s) => s.assignedBuyer?.displayName ?? "" },
@@ -84,6 +94,18 @@ const MEDIUS_SUPPLIER_DIRECTORY_URL = "https://app.medius.com/cooperservices/sup
 export function SuppliersView() {
   const navigate = useNavigate();
   const { data: suppliers = [], isLoading } = useSuppliers();
+  const { data: liveCompetencies = SUPPLIER_CORE_COMPETENCIES } = useSupplierCoreCompetencyChoices();
+  const { data: liveCategories = SUPPLIER_CATEGORIES } = useSupplierCategoryChoices();
+  // The live choices, plus anything a supplier holds that the column no
+  // longer offers, so every value on screen can be filtered on.
+  const competencyOptions = useMemo(
+    () => coreCompetencyOptions(liveCompetencies, suppliers.flatMap((s) => s.coreCompetencies)),
+    [liveCompetencies, suppliers],
+  );
+  const categoryOptions = useMemo(
+    () => coreCompetencyOptions(liveCategories, suppliers.map((s) => s.category ?? "")),
+    [liveCategories, suppliers],
+  );
   const [params, setParams] = useSearchParams();
   const [showNew, setShowNew] = useState(false);
   const [showAll, setShowAll] = useState(false);
@@ -91,6 +113,7 @@ export function SuppliersView() {
   const q = params.get("q") ?? "";
   const status = params.get("status") ?? "";
   const competency = params.get("competency") ?? "";
+  const category = params.get("category") ?? "";
 
   function setParam(key: string, value: string) {
     const next = new URLSearchParams(params);
@@ -104,11 +127,12 @@ export function SuppliersView() {
     const tokens = tokenizeQuery(q);
     return suppliers.filter((s) => {
       if (status && s.status !== status) return false;
-      if (competency && !s.coreCompetencies.includes(competency as Supplier["coreCompetencies"][number]))
+      if (category && s.category !== category) return false;
+      if (competency && !s.coreCompetencies.includes(competency))
         return false;
       return matchesSearch(s, tokens);
     });
-  }, [suppliers, q, status, competency]);
+  }, [suppliers, q, status, category, competency]);
 
   // One read of SAP's table for the whole list. Nothing is presented as a
   // supplier's score until it has answered (or failed), so ARC's older
@@ -164,6 +188,14 @@ export function SuppliersView() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+          <Link
+            to="/supply-chain/cold-call-log"
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-1.5 text-sm font-medium text-fg transition-colors hover:bg-surface-2"
+            title="Suppliers we don't do business with yet"
+          >
+            <PhoneCall className="h-4 w-4" />
+            Cold Call Log
+          </Link>
           <a
             href={MEDIUS_SUPPLIER_DIRECTORY_URL}
             target="_blank"
@@ -187,7 +219,7 @@ export function SuppliersView() {
       <div
         role="search"
         aria-label="Supplier filters"
-        className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-surface p-3 sm:grid-cols-3"
+        className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-surface p-3 sm:grid-cols-2 lg:grid-cols-4"
       >
         <Filter label="Search">
           <SearchInput
@@ -204,13 +236,24 @@ export function SuppliersView() {
             emptyLabel="Any status"
           />
         </Filter>
-        <Filter label="Core Competency">
+        <Filter label="Category">
+          <ChoiceSelect
+            value={category}
+            onChange={(v) => setParam("category", v)}
+            options={categoryOptions}
+            emptyLabel="Any category"
+            searchPlaceholder="Search categories…"
+          />
+        </Filter>
+        {/* ?competency= is kept as the URL key: it is the CoreCompetency
+            column, and links already shared keep working. */}
+        <Filter label="Sub-Category">
           <ChoiceSelect
             value={competency}
             onChange={(v) => setParam("competency", v)}
-            options={SUPPLIER_CORE_COMPETENCIES}
-            emptyLabel="Any competency"
-            searchPlaceholder="Search competencies…"
+            options={competencyOptions}
+            emptyLabel="Any sub-category"
+            searchPlaceholder="Search sub-categories…"
           />
         </Filter>
       </div>
@@ -291,10 +334,10 @@ function Row({
   const pct = performance?.supplierPct ?? null;
   return (
     <tr onClick={onOpen} className={cn("cursor-pointer border-t border-border transition-colors hover:bg-surface-2")}>
-      <td className="max-w-[18rem] truncate px-4 py-2 font-medium text-fg" title={supplier.title}>
+      <td className="max-w-[18rem] truncate px-4 py-2 font-medium text-fg" title={supplierDisplayName(supplier)}>
         <span className="inline-flex items-center gap-2">
           <SupplierLogo supplierId={supplier.id} logo={supplier.logo} className="h-6 w-6 shrink-0 p-0.5" />
-          {supplier.title || `#${supplier.id}`}
+          {supplierDisplayName(supplier)}
           {supplier.comments.length > 0 && (
             <span
               className="inline-flex items-center gap-0.5 text-[10px] text-fg-muted"
@@ -307,7 +350,13 @@ function Row({
         </span>
       </td>
       <td className="px-4 py-2 text-fg-muted">{supplier.status || "—"}</td>
-      <td className="max-w-56 truncate px-4 py-2 text-fg-muted">
+      <td className="max-w-48 truncate px-4 py-2 text-fg-muted" title={supplier.category ?? undefined}>
+        {supplier.category || "—"}
+      </td>
+      <td
+        className="max-w-56 truncate px-4 py-2 text-fg-muted"
+        title={supplier.coreCompetencies.join(", ") || undefined}
+      >
         {supplier.coreCompetencies.join(", ") || "—"}
       </td>
       <td className="px-4 py-2 text-fg-muted">{supplier.assignedBuyer?.displayName || "—"}</td>

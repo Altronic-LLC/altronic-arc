@@ -20,6 +20,271 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.245.0",
+    date: "2026-12-03",
+    changes: [
+      "Suppliers have a Category (what they mainly supply) and Sub-Categories (the other things they supply). Sub-Category is the field that used to be called Core Competency",
+      "The supplier list has Category and Sub-Category columns and filters; a supplier's side panel sets both, and New supplier can set the Category",
+      "A supplier's page now lists SAP's quality notifications against that supplier, overdue ones first, with how many are open and overdue; SAP reloads them nightly",
+      "A supplier's page now lists the MRB entries for that supplier: those caused by the vendor first, then every other category below for reference, each with how many are live, how many need a disposition and the total cost",
+      "MRB entries are found by the vendor name: the BP number an older entry starts with, or the supplier's company name, and the page says which spellings it matched",
+      "An MRB entry links to the supplier its vendor matches",
+      "When you add or edit an MRB entry, the Vendor Name box suggests the suppliers' names, so new entries show on the right supplier's page",
+      "Suppliers are named company first, then BP number (\"Pulp Packaging – 103124\"), and the list sorts alphabetically by company",
+      "A supplier's header has its own Edit button for the company name, BP number, address and website, and the address shows under the name",
+      "The side panel's Edit now edits the side panel: Primary Supply Focus, Panels Only, Supplier Score and Supplier Identifier, which now show there",
+      "What does Class mean? under a supplier's performance figures explains SAP's A, B and C",
+      "A supplier's page has a Documents card with a place for its NDA, W-9, Liability Certification, Quality Certifications and Miscellaneous files, kept in the Supplier Documents library in SharePoint: add, download, rename, move to another type, or remove",
+      "W-9s are kept in a locked folder only Supply Chain and Accounting can open; everyone else sees the W-9 type as restricted",
+      "The supplier's other attachments, and files attached to comments, are under Other attachments",
+      "Supplier contacts have nine more categories: Sales, Operations, Shipping, Project Manager, Quoting, Purchasing, General Manager, Administration and General Inbox",
+    ],
+  },
+  {
+    version: "0.244.0",
+    date: "2026-12-03",
+    changes: [
+      "Insourcing Quotes: each line can have a note and an MOQ / Mult (minimum order quantity and order multiple, typed as you want it shown), both printed under the line's description on the customer PDF",
+      "A line's notes can include a table — name its columns and add rows, or paste cells from Excel — to itemize something like an NRE charge; it prints under the line on the customer PDF and doesn't change the line's price or the total",
+      "Quote status and customer type offer exactly the choices on the SharePoint list, always; a choice added there shows up in ARC with no update",
+      "Drag files onto a quote's Project folder to upload them into the folder you're in, or onto any subfolder to upload them straight into it",
+      "Adding a quantity break fills in its quantity from the line's quantity quoted (100, then 200, 300…); change it if you want something else",
+      "A quote can carry a lead time and the revision of the customer's data it was priced from, both printed on the customer PDF",
+      "New quote statuses: Labor/Component quotes in process and Ready to quote",
+      "A status note beside a quote's status says where it stands, in words; it shows on the quotes list too and is never printed",
+      "A quote can be Assigned to the person working it, from the quote page; they're emailed that it's theirs and added as a watcher, and the quotes list has an Assigned column you can sort and filter. Internal, never printed",
+    ],
+  },
+  {
+    version: "0.243.0",
+    date: "2026-12-02",
+    changes: [
+      "Shop Floor: SAP's order priority now shows. A HOT order (priority 1) carries a violet HOT badge on the kiosk's Next up and job rows and on the supervisor screens, which also get a Hot tile, a Hot column and a Hot jobs only filter",
+      "Orders planners have marked M (waiting on parts) no longer show on the kiosk boards unless somebody is already on them, so they're never Next up and the kiosk's counts leave them out; supervisors still see them, marked M · parts, with their own tile",
+      "Build request orders carry a Build request chip on the supervisor screens; other priority codes show as Priority and the code",
+      "New Build requests page for the Manufacturing Engineer: every build-request order with all its steps, grouped Not released, In work and Completed, with what's done, the step it's at, and where each open step stands on the floor now",
+      "Shop floor areas can be ticked Build requests: their supervisors, and ARC admins, can open the Build requests page, and such an area needs no work centers",
+      "The Shop Floor Management work center list fits the screen with no sideways scrolling: long names shorten, Next up always shows, and on narrower screens Area, Started in SAP, Behind and Waiting step out (they stay on the tiles and each work center's page)",
+      "A work center's page, and an area on Shop Floor Management, can switch between Queue and Orders: Orders lists every order with a step there, opened out to its whole route — which steps are done (from SAP's confirmations), where it is now, what's left and which work center it waits on — with this work center's steps marked Here. The choice is remembered",
+      "The kiosk shows each job's operation description: under the order and op number in the queue, on its own line above the material on Next up (the card stays the same size), and first on the running cards",
+    ],
+  },
+  {
+    version: "0.242.1",
+    date: "2026-12-01",
+    changes: [
+      "On a work center's kiosk board, the job list below Next up scrolls by touch, with no scroll bar, so jobs behind very late ones can be reached and started; it says how many more are below, offers Back to top, and returns to the top after a minute untouched",
+    ],
+  },
+  {
+    version: "0.242.0",
+    date: "2026-12-01",
+    changes: [
+      "New under Operations: Shop Floor Management — every work center's open operations from SAP, plant-wide and per work center, in plant time, with when SAP's schedule was last loaded (amber if over an hour old)",
+      "Every job shows where it stands: Running, in the queue, Late (its order is past due, red), Behind (past its scheduled start, amber), At risk, Started in SAP, Missing parts, or Waiting on an earlier step",
+      "At risk marks a queued job whose order has more standard work left — plus the jobs ahead of it — than its work center has working time before the order is due, from SAP's factory calendar and each work center's own shift in SAP, breaks taken off; hover the chip for the figures",
+      "Each work center shows its next-up job and opens to its whole queue in SAP's order, with each job's standard time left and its whole order's work left (No std time where SAP has none); columns sort and filter",
+      "A full-screen kiosk board for each work center (Open kiosk board): tap a job, scan your badge and press Start or Finish. Two people can't start one job, starting another closes your first, and a finished job leaves the board until SAP confirms it",
+      "The kiosk updates itself when SAP reloads, shows two running jobs with + more for the rest, and turns a job amber once it's run past its work center's limit — closing it and putting it back in the queue where that's allowed",
+      "Areas: ARC admins group work centers into areas with supervisors. A supervisor's screen opens on their areas, with a Late and behind list across them; All work centers shows each area's totals, and the area is in the link",
+      "Shop floor settings (ARC admins): for each work center the automatic close and its limit, shifts a day and jobs at once where SAP's hours and people are wrong; the plant's shift times; the areas; and every open job, which an admin or the area's supervisor can release",
+      "Shop floor settings lists every work center's shift, breaks and people from SAP, and which hours At risk uses for it",
+      "Started in SAP is split into Active in SAP (confirmed in SAP today or on the two working days before) and Idle in SAP (how many days since); idle jobs go to the end of the board",
+      "A Performance tab on each kiosk board: good pieces, first-pass yield and earned hours confirmed in SAP, today and this week, earned hours by day, and the work center's late and at-risk jobs; efficiency and utilization follow once badge time is recorded",
+      "Shop Floor Management is in a pilot with ARC admins and area supervisors; everyone else sees it as coming soon. The kiosk boards work for everyone",
+    ],
+  },
+  {
+    version: "0.241.0",
+    date: "2026-11-30",
+    changes: [
+      "Suppliers: a contact's card has a Primary point of contact switch that makes it the supplier's Point of Contact in the side panel, replacing whoever it was",
+      "Suppliers: Add contact asks whether the new contact is the primary point of contact",
+      "Suppliers: the primary contact is marked Primary contact and listed first",
+      "Suppliers: when SharePoint won't let you remove a contact, the message now says so in plain words and suggests setting it to Not Active instead",
+    ],
+  },
+  {
+    version: "0.240.1",
+    date: "2026-11-30",
+    changes: [
+      "Parts List: on a new 722 or 723 controlled part, the control category for a part that isn't SIL is now COO-CNTL instead of Other, and it saves the description as COO-CNTL - CAPACITOR - CERAMIC",
+    ],
+  },
+  {
+    version: "0.240.0",
+    date: "2026-11-30",
+    changes: [
+      "ECNs: raising a new ECN now emails everyone in its ticked distribution roles that it exists, with a link to review it — information only",
+      "The sign-off distribution email is unchanged: it still goes the first time Sign-off status is filled in",
+    ],
+  },
+  {
+    version: "0.239.0",
+    date: "2026-11-25",
+    changes: [
+      "Engineering tasks: a From library button on Attachments links files already in the project folder library, so they are no longer copied to the top of the project folder",
+      "The library opens at the task's project folder; go into any subfolder, or up to Project Folders, and tick the files to link",
+      "A file that isn't in SharePoint yet can be uploaded into the folder it belongs in, from the same window, then linked",
+      "Linked files are listed on the task with the folder each is in, and still open after they are renamed or moved in SharePoint",
+      "Unlink takes a file off the task and leaves it where it is in SharePoint",
+      "Comments on Engineering tasks have From library too: the comment links the file instead of uploading a copy, and the file is linked to the task",
+    ],
+  },
+  {
+    version: "0.238.0",
+    date: "2026-11-25",
+    changes: [
+      "Comments: if someone your comment will email is out of office, the comment box says so before you send — with their automatic reply, and the date they're back when it's scheduled",
+      "People you @-mention are checked as you pick them; the item's watchers and assignees once you start writing",
+      "If ARC can't check, nothing is shown and your comment goes out as normal",
+    ],
+  },
+  {
+    version: "0.237.0",
+    date: "2026-11-25",
+    changes: [
+      "Suppliers: a supplier's website now shows under its name — click it to open the site in a new tab",
+      "A supplier with no website has an Add website link that opens Details",
+      "Suppliers: Core Competency offers the choices set in SharePoint, so new ones (Packaging, Raw Material, Freight, Machinery & Equipment, Services) appear without an ARC update",
+      "A Core Competency ARC didn't recognise is no longer hidden, or lost the next time the supplier is edited",
+      "Supplier contacts have a Category — Quality, Accounting or Customer Service — set when adding a contact or on its card, and shown on the contact's row",
+    ],
+  },
+  {
+    version: "0.236.1",
+    date: "2026-11-25",
+    changes: [
+      "The footer stays one row on a computer: a SharePoint access notice too long to fit now scrolls sideways instead of making the footer taller — hover to pause it, click to read it in full",
+      "The footer names the maintainer as Ray White (still a link to email him) rather than spelling out the address",
+      "On a phone the footer is two rows: the access alert icon now sits beside the About and version buttons",
+    ],
+  },
+  {
+    version: "0.236.0",
+    date: "2026-11-24",
+    changes: [
+      "Application Photos opens as a photo gallery — folders as tiles, then a picture of every photo in the folder",
+      "Click a photo to preview it larger before opening it: Previous / Next (or the arrow keys) step through the folder, and Open, Download, Rename and Delete are on the preview",
+      "Application Photos: a Gallery / List switch, so the table is still there when you want it",
+    ],
+  },
+  {
+    version: "0.235.0",
+    date: "2026-11-24",
+    changes: [
+      "Parts List: the SAP admin can replace a part's datasheet with a newer PDF from the part's page — Replace datasheet, beside Open datasheet",
+      "The replaced datasheet keeps the same link, and the old PDF stays in its SharePoint version history",
+    ],
+  },
+  {
+    version: "0.234.2",
+    date: "2026-11-24",
+    changes: [
+      "Insourcing Quotes: a customer's edit form now says Status: Active / Retired, and explains that Retired hides the customer from New quote",
+      "Insourcing Quotes: the customer list always shows every customer — retired ones are marked Retired rather than hidden — so a manager can switch a customer between Active and Retired at any time",
+      "Insourcing Quotes: New quote names any retired customers it leaves out of the picker, with a link to the customer list to make one Active again",
+    ],
+  },
+  {
+    version: "0.234.1",
+    date: "2026-11-24",
+    changes: [
+      "Insourcing Quotes: when ARC has been updated since the page was opened, generating the customer PDF now says to reload the page instead of showing a file error",
+    ],
+  },
+  {
+    version: "0.234.0",
+    date: "2026-11-24",
+    changes: [
+      "Suppliers: a new Cold Call Log keeps suppliers we don't do business with yet — company, website, commodity, who you spoke to and notes — so anyone looking for a new source can start there",
+      "Open it from its own card on the Dashboard, the Cold Call Log button on the Suppliers list, or Departments → Supply Chain; anyone can add, edit or remove an entry",
+    ],
+  },
+  {
+    version: "0.233.0",
+    date: "2026-11-24",
+    changes: [
+      "Keep a task, EIR, build request or any other record open: press Keep open at the top of its page, and it joins a row of tabs under the header so you can switch between the records you're working on",
+      "Drag a tab to move it, or press Ctrl+Shift+← / → on it; × closes a tab without changing the record",
+      "Up to 10 records can be kept open; on a phone they're an Open menu",
+      "The tabs are kept in this browser, so they're still there after a refresh",
+    ],
+  },
+  {
+    version: "0.232.0",
+    date: "2026-11-24",
+    changes: [
+      "Insourcing Quotes: statuses now match the SharePoint list — Draft is gone, and Waiting on labor, Waiting on customer, Waiting on material quotes, Revisiting COGS and Engineering Task in process are offered. A new quote starts with no status",
+      "Insourcing Quotes: the quotes list shows Annual Revenue (price × estimated EAU) in place of Total, and no longer shows Created, Expires or the Assemblies count",
+      "Insourcing Quotes: a line's customer target is entered in USD or EUR — in EUR it is converted to dollars at the EUR → USD rate, which starts at 1.12 (the 2026 average) and can be changed",
+      "Insourcing Quotes: Target & volume shows each part on its own, with its own target, price, EAU and annual revenue, instead of quote totals",
+      "Insourcing Quotes: the customer PDF leads each line with the customer's part number, and the quantity and subtotal no longer wrap",
+      "Insourcing Quotes: a line's Altronic part number is optional — a line needs the customer's part number or an Altronic one, and is shown by the customer's number first",
+      "Insourcing Quotes: each quote has a Project folder in General / IC Quotes on the Altronic_PMO site — name and create it from the quote, or link one already there, then open subfolders, create subfolders and upload files without leaving the quote. Every revision of the quote shares it",
+      "Insourcing Quotes: field labels on a quote are shown in red, so a label and its value are easier to tell apart",
+      "Insourcing Quotes: sections on a quote are shaded so they stand apart — totals and the quoted quantity in green, Target & volume in blue, Alternates in yellow",
+    ],
+  },
+  {
+    version: "0.231.0",
+    date: "2026-11-23",
+    changes: [
+      "Tasks: a Category filter on the task List and Kanban shows only tasks filed under the categories you pick — Label Change or Drawing, say — rather than every task that mentions the word",
+      "Operations tasks: the same filter, as Task Type",
+      "Tasks: New Child Task now starts with the parent task's watchers, and you can add or remove anyone before creating it",
+    ],
+  },
+  {
+    version: "0.230.0",
+    date: "2026-11-23",
+    changes: [
+      "Admin: the Admin page is now a set of buttons grouped by department, with a search box, in place of the long list of links on the Admins page",
+      "Admin: the Admin link on every admin screen now goes back to the Admin page, rather than to the list of admins",
+      "Parts List: a datasheet chosen on the New Part form now uploads even if the PDF is renamed, moved or saved again before the part is added — it used to fail, and had to be uploaded again from the part's page",
+      "If the chosen PDF can't be read, the New Part form says so straight away, so you can choose it again before the part is added",
+      "Report issue now includes why a new part's datasheet didn't upload, and no longer lists a part with no datasheet yet as an error",
+    ],
+  },
+  {
+    version: "0.229.1",
+    date: "2026-11-23",
+    changes: [
+      "Pricing: the Tour's demo screens now match the real Requests list, form and request page, step by step",
+      "Pricing: the customer is optional on a new request, for a generic price request; a customer PDF of one prints with no customer",
+    ],
+  },
+  {
+    version: "0.229.0",
+    date: "2026-11-23",
+    changes: [
+      "Pricing is open: everyone on the Pricing Roles list can use it, and it is no longer shown as Coming soon",
+      "Pricing: a Tour on the Pricing bar walks you through requesting a price and what happens on the pricing side, on demo screens, with every email it sends",
+      "Pricing now reads all of its SAP figures live, comparable parts included, so nothing needs typing in while SAP has it",
+      "Parts SAP is still setting up (new parts not yet released) are found in SAP instead of reading as not in SAP",
+      "New Product Pricing: a button on each component and part pulls SAP's current cost into its base cost",
+      "Pricing: a new request needs only the customer's name — the sold-to number is optional, for a prospect or a new account",
+    ],
+  },
+  {
+    version: "0.228.0",
+    date: "2026-11-23",
+    changes: [
+      "Parts List: list 722 is now called Controlled Parts instead of SIL — every 722 part is controlled, and only some of them are SIL",
+      "723 is a new Controlled Parts list linked to 722: once 722 is full, New part takes the next free 723 number, and a search on either list covers both",
+      "On a new controlled part, the SIL category dropdown is now Control category, with an Other choice for a controlled part that isn't SIL; Other saves the description as CONTROLLED - CAPACITOR - CERAMIC",
+    ],
+  },
+  {
+    version: "0.227.0",
+    date: "2026-11-23",
+    changes: [
+      "Quality Control: the Quality Fixture Log — every custom QC fixture, tester and gauge (QF numbers), with where it's kept, what it tests, a comment and its attachments, readable and searchable by everyone",
+      "Fixture Log editors add fixtures (the next free QF number is filled in), edit them, attach photos and drawings, and retire a fixture taken out of service; a retired fixture stays on the log and its number is never reused",
+      "Who can edit is the new Quality Fixture Roles list, under Roles on the log, managed by a Fixture Log admin or an ARC admin",
+    ],
+  },
+  {
     version: "0.226.0",
     date: "2026-11-23",
     changes: [
@@ -54,7 +319,6 @@ export const CHANGELOG: ChangelogEntry[] = [
       "Panel Orders: an order's Project Reference is now a link to that project's Panel Project Dashboard",
       "Panel Orders: new Drawing Number field on each order — on the New Panel Order form, the order page and the order list, and searchable. Orders moved from the old Panel Job Dashboard get the drawing number they had there",
       "Panel Orders: orders moved from the old Panel Job Dashboard are linked to their Panel Project Reference where the drawing number names exactly one project",
-
     ],
   },
   {

@@ -219,3 +219,41 @@ export function buildEcnDistributionEmails(args: {
     detailHtml,
   }));
 }
+
+/**
+ * The NEW-ECN notice (Ray, 2026-11-30): when an ECN is raised, everyone in its
+ * ticked roles is told it exists and asked to review it — information only.
+ * It is NOT the sign-off distribution: nothing is recorded on the ECN, and the
+ * sign-off email still goes when Sign-off status is first filled in. The
+ * person who raised it is left off STRICTLY.
+ */
+export function buildNewEcnNoticeEmails(args: {
+  ecn: Ecn;
+  /** `ecnLabel(ecn)` — passed in, as for the sign-off email. */
+  label: string;
+  recipients: EcnDistributionRecipient[];
+  actor: Person;
+  projectTitle?: string | null;
+}): ChangeEmail[] {
+  const actorEmail = (args.actor.email ?? "").trim().toLowerCase();
+  const recipients = args.recipients.filter((r) => r.email.toLowerCase() !== actorEmail);
+  const e = args.ecn;
+  const detailHtml = [
+    line("Log#", e.logNo),
+    line("Title", e.title),
+    line("Project", args.projectTitle ?? ""),
+  ].join("");
+  const who = escapeHtml(args.actor.displayName || "Someone");
+  const label = escapeHtml(args.label);
+  return recipients.map((r) => ({
+    email: r.email,
+    displayName: r.displayName,
+    subject: `New ECN: ${args.label}`,
+    headlineHtml:
+      `<strong>${who}</strong> raised a new Engineering Change Notice, <strong>${label}</strong>. ` +
+      `You are on its distribution as ${escapeHtml(roleList(r.roles))}. ` +
+      `This is for your information — please open the ECN to review it. ` +
+      `You'll be emailed again when it is signed off.`,
+    detailHtml,
+  }));
+}

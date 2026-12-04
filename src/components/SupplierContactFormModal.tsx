@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, User, X } from "lucide-react";
-import { SUPPLIER_CONTACT_STATUSES } from "@/types/task";
-import { useCreateSupplierContact } from "@/hooks/useSupplierContacts";
-import { useSuppliers } from "@/hooks/useSuppliers";
-import { supplierLabel } from "@/lib/supplierMapper";
+import { SUPPLIER_CONTACT_CATEGORIES, SUPPLIER_CONTACT_STATUSES } from "@/types/task";
+import {
+  useCreateSupplierContact,
+  useSupplierContactCategoryChoices,
+} from "@/hooks/useSupplierContacts";
+import { useSuppliers, useUpdateSupplierPointOfContact } from "@/hooks/useSuppliers";
+import { supplierDisplayName } from "@/lib/supplierMapper";
 import { ChoiceSelect, SingleSelect } from "./SearchableSelect";
+import { YES, YesNoField } from "./YesNoField";
 import { useOverlayDismiss } from "./useOverlayDismiss";
 
 // =============================================================================
@@ -19,6 +23,10 @@ import { useOverlayDismiss } from "./useOverlayDismiss";
 //
 // Created bare otherwise; notes, comments, watchers and attachments are filled
 // in on the contact's own inline card.
+//
+// "Primary point of contact" (BusinessIT#83) sets the SUPPLIER's Point of
+// Contact to the new contact, once it exists — a second write, so a refusal
+// there costs only the setting (toasted by the hook), never the contact.
 // =============================================================================
 
 export function SupplierContactFormModal({
@@ -29,12 +37,15 @@ export function SupplierContactFormModal({
   onClose: () => void;
 }) {
   const create = useCreateSupplierContact();
+  const setPointOfContact = useUpdateSupplierPointOfContact();
   const { data: suppliers = [] } = useSuppliers();
+  const [primary, setPrimary] = useState("");
+  const busy = create.isPending || setPointOfContact.isPending;
   const [supplierId, setSupplierId] = useState(
     initialSupplierId ? String(initialSupplierId) : "",
   );
   const supplierOptions = useMemo(
-    () => suppliers.map((s) => ({ value: String(s.id), label: supplierLabel(s) })),
+    () => suppliers.map((s) => ({ value: String(s.id), label: supplierDisplayName(s) })),
     [suppliers],
   );
   const [firstName, setFirstName] = useState("");
@@ -42,6 +53,8 @@ export function SupplierContactFormModal({
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [status, setStatus] = useState("");
+  const [category, setCategory] = useState("");
+  const { data: categoryOptions = SUPPLIER_CONTACT_CATEGORIES } = useSupplierContactCategoryChoices();
   const [error, setError] = useState<string | null>(null);
   const emailRef = useRef<HTMLInputElement>(null);
 
@@ -51,13 +64,13 @@ export function SupplierContactFormModal({
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape" && !create.isPending) onClose();
+      if (e.key === "Escape" && !busy) onClose();
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [create.isPending, onClose]);
+  }, [busy, onClose]);
 
-  const overlayDismiss = useOverlayDismiss(onClose, create.isPending);
+  const overlayDismiss = useOverlayDismiss(onClose, busy);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -73,22 +86,34 @@ export function SupplierContactFormModal({
       return;
     }
     setError(null);
+    const supplierIdNum = parseInt(supplierId, 10);
+    let created;
     try {
-      await create.mutateAsync({
+      created = await create.mutateAsync({
         name,
         firstName,
         lastName,
-        supplierId: parseInt(supplierId, 10),
+        supplierId: supplierIdNum,
         email,
         phone,
         status: (status || null) as (typeof SUPPLIER_CONTACT_STATUSES)[number] | null,
+        category: category || null,
         contactNotes: "",
         watchers: [],
       });
-      onClose();
     } catch {
       setError("Couldn't add the contact — please retry.");
+      return;
     }
+    if (primary === YES) {
+      try {
+        await setPointOfContact.mutateAsync({ id: supplierIdNum, contactId: created.id });
+      } catch {
+        // The contact is real; the hook has already toasted why the point
+        // of contact didn't change. Closing is right either way.
+      }
+    }
+    onClose();
   }
 
   return (
@@ -111,7 +136,7 @@ export function SupplierContactFormModal({
           <button
             type="button"
             onClick={onClose}
-            disabled={create.isPending}
+            disabled={busy}
             aria-label="Close"
             className="rounded-md p-1 text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg"
           >
@@ -127,24 +152,34 @@ export function SupplierContactFormModal({
               options={supplierOptions}
               allLabel="Pick a supplier…"
               searchPlaceholder="Search suppliers…"
-              disabled={create.isPending}
+              disabled={busy}
               ariaLabel="Supplier"
             />
           </FieldLabel>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <FieldLabel label="First Name">
-              <input value={firstName} onChange={(e) => setFirstName(e.target.value)} className="input" disabled={create.isPending} />
+              <input value={firstName} onChange={(e) => setFirstName(e.target.value)} className="input" disabled={busy} />
             </FieldLabel>
             <FieldLabel label="Last Name">
-              <input value={lastName} onChange={(e) => setLastName(e.target.value)} className="input" disabled={create.isPending} />
+              <input value={lastName} onChange={(e) => setLastName(e.target.value)} className="input" disabled={busy} />
             </FieldLabel>
           </div>
+          <FieldLabel label="Category">
+            <ChoiceSelect
+              value={category}
+              onChange={setCategory}
+              options={categoryOptions}
+              emptyLabel="Not set"
+              disabled={busy}
+              ariaLabel="Category"
+            />
+          </FieldLabel>
           <FieldLabel label="Email">
-            <input ref={emailRef} value={email} onChange={(e) => setEmail(e.target.value)} className="input" disabled={create.isPending} />
+            <input ref={emailRef} value={email} onChange={(e) => setEmail(e.target.value)} className="input" disabled={busy} />
           </FieldLabel>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <FieldLabel label="Phone">
-              <input value={phone} onChange={(e) => setPhone(e.target.value)} className="input" disabled={create.isPending} />
+              <input value={phone} onChange={(e) => setPhone(e.target.value)} className="input" disabled={busy} />
             </FieldLabel>
             <FieldLabel label="Status">
               <ChoiceSelect
@@ -152,9 +187,25 @@ export function SupplierContactFormModal({
                 onChange={setStatus}
                 options={SUPPLIER_CONTACT_STATUSES}
                 emptyLabel="Not set"
-                disabled={create.isPending}
+                disabled={busy}
               />
             </FieldLabel>
+          </div>
+          {/* A div, not a <label>: the pills carry their own labels. */}
+          <div>
+            <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-fg-muted">
+              Primary point of contact
+            </span>
+            <YesNoField
+              label="Primary point of contact"
+              name="supplier-contact-primary"
+              value={primary}
+              onChange={setPrimary}
+              disabled={busy}
+            />
+            <p className="mt-1 text-[11px] text-fg-muted">
+              Yes makes this the supplier's Point of Contact in the side panel, replacing any set now.
+            </p>
           </div>
 
           {error && <p className="text-sm text-cooper-red">{error}</p>}
@@ -163,17 +214,17 @@ export function SupplierContactFormModal({
             <button
               type="button"
               onClick={onClose}
-              disabled={create.isPending}
+              disabled={busy}
               className="rounded-md border border-border bg-surface px-4 py-1.5 text-sm font-medium text-fg transition-colors hover:bg-surface-2 disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={create.isPending}
+              disabled={busy}
               className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-1.5 text-sm font-medium text-white shadow-xs transition-colors hover:bg-accent/90 disabled:opacity-60"
             >
-              {create.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               Add
             </button>
           </div>

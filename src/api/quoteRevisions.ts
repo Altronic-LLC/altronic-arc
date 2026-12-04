@@ -2,6 +2,7 @@ import type { Comment } from "@/types/task";
 import type { Quote, QuoteAssembly } from "@/types/quote";
 import { serializeComments } from "@/lib/communicationParser";
 import { formatQuoteNumber, nextRevFor, parseQuoteNumber } from "@/lib/quoteNumber";
+import { quoteLinePartNumber } from "@/lib/quotePricing";
 import { copyAttachments } from "./attachments";
 import { createQuoteWithNumbering, getQuote } from "./quotes";
 import { createQuoteAssembly, listQuoteAssemblies } from "./quoteAssemblies";
@@ -59,7 +60,7 @@ function errText(err: unknown): string {
 }
 
 function assemblyLabel(a: QuoteAssembly): string {
-  return a.altronicPartNumber || `line ${a.lineNo}`;
+  return quoteLinePartNumber(a) || `line ${a.lineNo}`;
 }
 
 export async function createQuoteRevision(quoteId: number): Promise<{ quote: Quote; warnings: string[] }> {
@@ -79,7 +80,8 @@ export async function createQuoteRevision(quoteId: number): Promise<{ quote: Quo
     },
     {
       customerId: source.customerId,
-      status: "Draft",
+      // A new rev hasn't been sent; it starts with no status (Draft is gone).
+      status: "",
       validityDays: source.validityDays,
       contactName: source.contactName,
       contactEmail: source.contactEmail,
@@ -87,8 +89,13 @@ export async function createQuoteRevision(quoteId: number): Promise<{ quote: Quo
       budgetaryText: source.budgetaryText,
       quoteNotes: source.quoteNotes,
       customerReference: source.customerReference,
+      customerDataRev: source.customerDataRev,
+      leadTime: source.leadTime,
+      assignedTo: source.assignedTo,
       customerType: source.customerType,
       projectContext: source.projectContext,
+      // Every rev shares the quote's one project folder.
+      projectFolder: source.projectFolder,
       alternates: source.alternates,
       engineeringTaskId: source.engineeringTaskId,
       operationsTaskId: source.operationsTaskId,
@@ -112,6 +119,11 @@ export async function createQuoteRevision(quoteId: number): Promise<{ quote: Quo
     warnings.push(`Couldn't read the lines to copy to ${newRev}: ${errText(err)}`);
   }
   for (const a of sourceAssemblies) {
+    if (a.lineTableCorrupt) {
+      warnings.push(
+        `Line ${a.lineNo}'s notes table on ${source.quoteNumber} couldn't be read, so it starts empty on ${newRev}.`,
+      );
+    }
     try {
       await createQuoteAssembly({
         quoteId: created.id,
@@ -128,7 +140,13 @@ export async function createQuoteRevision(quoteId: number): Promise<{ quote: Quo
         targetGM: a.targetGM,
         manualPrice: a.manualPrice,
         targetPrice: a.targetPrice,
+        targetPriceEur: a.targetPriceEur,
+        eurUsdRate: a.eurUsdRate,
         estimatedEau: a.estimatedEau,
+        moq: a.moq,
+        lineNotes: a.lineNotes,
+        // A table ARC couldn't read starts empty on the new rev (warned below).
+        lineTable: a.lineTable,
         customerPrice: a.customerPrice,
       });
     } catch (err) {

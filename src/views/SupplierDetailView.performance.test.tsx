@@ -51,7 +51,7 @@ describe("SupplierDetailView — performance from SAP", () => {
     expect(screen.getByText("Quality: 96%")).toBeInTheDocument();
     expect(screen.getByText("Logistical: 88%")).toBeInTheDocument();
     expect(screen.getByText("All deliveries: 702")).toBeInTheDocument();
-    expect(screen.getByTitle("SAP classification A")).toBeInTheDocument();
+    expect(screen.getByTitle(/^SAP class A:/)).toBeInTheDocument();
     expect(screen.getByText("From SAP · 2026")).toBeInTheDocument();
     // The SharePoint figures (97 / 616) are not shown when SAP has its own.
     expect(screen.queryByText("Supplier: 97%")).not.toBeInTheDocument();
@@ -63,7 +63,7 @@ describe("SupplierDetailView — performance from SAP", () => {
     expect(screen.getByText("Supplier: 93%")).toBeInTheDocument();
     expect(screen.getByText("All deliveries: 165")).toBeInTheDocument();
     expect(screen.getByText(/SAP has no figures for this supplier/)).toBeInTheDocument();
-    expect(screen.queryByTitle(/SAP classification/)).not.toBeInTheDocument();
+    expect(screen.queryByTitle(/^SAP class/)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /edit scores/i }));
     expect(screen.getByRole("dialog", { name: /edit performance/i })).toBeInTheDocument();
   });

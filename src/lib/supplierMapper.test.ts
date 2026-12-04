@@ -4,6 +4,7 @@ import {
   compareSuppliers,
   parseSupplierLogo,
   supplierDetailsPatch,
+  supplierDisplayName,
   supplierLabel,
   toSupplier,
 } from "./supplierMapper";
@@ -26,6 +27,15 @@ describe("toSupplier", () => {
     const supplier = toSupplier(item({ CoreCompetency: ["Capacitors", "Assembly"], Status: "Active" }));
     expect(supplier.coreCompetencies).toEqual(["Capacitors", "Assembly"]);
     expect(supplier.status).toBe("Active");
+  });
+
+  it("keeps a Core Competency the built-in list doesn't have — a choice added in SharePoint", () => {
+    // Clamping here hid the value, and the next edit (a whole-array write)
+    // erased it.
+    const supplier = toSupplier(
+      item({ CoreCompetency: ["Packaging", "Some New Choice", " ", "Packaging"] }),
+    );
+    expect(supplier.coreCompetencies).toEqual(["Packaging", "Some New Choice"]);
   });
 
   it("drops a Status value outside the known choices", () => {
@@ -140,6 +150,7 @@ describe("supplierDetailsPatch", () => {
     website: "",
     supplierScore: "",
     coreCompetencies: [],
+    category: null,
     status: null,
     primarySupplyFocus: "",
     panelsOnly: false,
@@ -184,10 +195,24 @@ describe("supplierLabel / compareSuppliers", () => {
     expect(supplierLabel(blank)).toBe("Supplier #1");
   });
 
-  it("sorts alphabetically by label", () => {
-    const a = { ...currentFixture(), id: 1, title: "Zeta" };
-    const b = { ...currentFixture(), id: 2, title: "Arrow" };
+  it("sorts alphabetically by COMPANY NAME, not by the BP number Title starts with", () => {
+    const a = { ...currentFixture(), id: 1, title: "100100-Zeta Tool", companyName: "Zeta Tool", businessPartnerNumber: "100100" };
+    const b = { ...currentFixture(), id: 2, title: "900900-arrow Parts", companyName: "arrow Parts", businessPartnerNumber: "900900" };
     expect([a, b].sort(compareSuppliers)).toEqual([b, a]);
+  });
+});
+
+describe("supplierDisplayName", () => {
+  it("puts the company name first, then the BP number", () => {
+    const s = { ...currentFixture(), title: "500101-Lakeview Castings", companyName: "Lakeview Castings", businessPartnerNumber: "500101" };
+    expect(supplierDisplayName(s)).toBe("Lakeview Castings – 500101");
+  });
+
+  it("falls back to whatever the supplier has", () => {
+    const base = currentFixture();
+    expect(supplierDisplayName({ ...base, businessPartnerNumber: "", companyName: "Lakeview" })).toBe("Lakeview");
+    expect(supplierDisplayName({ ...base, companyName: "", title: "500101-Lakeview" })).toBe("500101-Lakeview");
+    expect(supplierDisplayName({ ...base, id: 9, companyName: "", title: "", businessPartnerNumber: "" })).toBe("Supplier #9");
   });
 });
 
@@ -276,6 +301,7 @@ function currentFixture(): Supplier {
     website: "",
     supplierScore: "",
     coreCompetencies: [],
+    category: null,
     status: null,
     primarySupplyFocus: "",
     panelsOnly: false,

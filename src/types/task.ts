@@ -1478,7 +1478,7 @@ export interface CsaListingInput {
 //
 //   Altronic Part List       every prefix EXCEPT the HCO components
 //   Altronic Component List  601/611 Through Hole, 701/711/712 Surface Mount,
-//                            722 SIL — with ratings, temps, footprint
+//                            722 Controlled Parts (stored "SIL") — with ratings, temps, footprint
 //
 // `Title` is the Altronic Part # on both, and its first three digits are the
 // "parts list" people think in (the old list name). Choice columns are NOT
@@ -1509,7 +1509,8 @@ export const COMPONENT_SIGN_OFF_STATUSES = [
  */
 export const PART_DELETED_STATUS = "Deleted";
 
-export const COMPONENT_CATEGORIES = ["Surface Mount", "Through Hole", "SIL"] as const;
+/** What ARC CALLS each category. 722's is stored "SIL" (lib/altronicPartMapper.ts `categoryColumnValue`). */
+export const COMPONENT_CATEGORIES = ["Surface Mount", "Through Hole", "Controlled Parts"] as const;
 export type ComponentCategory = (typeof COMPONENT_CATEGORIES)[number];
 
 export const PART_PROTOTYPE_OR_PRODUCTION = ["Prototype", "Production"] as const;
@@ -2670,69 +2671,182 @@ export type SupplierStatus = (typeof SUPPLIER_STATUSES)[number];
  */
 export const SUPPLIER_PRIMARY_SUPPLY_FOCUSES = ["Choice"] as const;
 
-/** `CoreCompetency` — a MULTI choice (Graph returns an array). ~59 real options. */
-export const SUPPLIER_CORE_COMPETENCIES = [
-  "Assembly",
+/**
+ * `Category` — a SINGLE choice, one per supplier (Supply Chain, Teresa
+ * Yurcich-Shannon, 2026-12-03). Added to the Suppliers List by
+ * scripts/set-supplier-categories.ps1. Mostly SAP material-group wording,
+ * and deliberately mixed in level (Maintenance beside Turning Parts).
+ *
+ * Only the FALLBACK: screens offer the column's LIVE choices
+ * (`listSupplierCategoryChoices`), and a supplier keeps whatever its row holds.
+ */
+export const SUPPLIER_CATEGORIES = [
+  "Actuators",
+  "Adhesives",
+  "Aluminum / other grades",
+  "Aluminum / Profile",
+  "Asset Tool",
+  "Auxiliary Material",
   "Cable & Wire",
   "Capacitors",
   "Casting / Aluminum",
-  "Casting / Steel Chemical Connectors",
   "Chemical",
-  "Choke",
-  "Circuit Protection - Fuse",
   "Conduit",
   "Connectors",
-  "Control system",
   "Diodes",
-  "Displays",
-  "Engineering Services",
-  "Ferrite",
-  "Forging Part",
+  "Display - LCD, HMI, Touchscreen, etc.",
+  "Electric Motor",
+  "Electro magnets",
+  "Electronic",
+  "Filter",
   "Forming Part",
-  "Hardware",
+  "Gray Market",
   "Hose / Fitting",
-  "Hydraulic Unit",
-  "IC",
-  "Inductor",
+  "Ignition coil",
+  "Information Technology",
   "Injection Molding",
+  "Injection Molding / Machining",
+  "Integrated Circuits (IC)",
   "Isolator",
-  "Labels",
-  "Logistics / Handling",
-  "Lubricants / Chemicals",
-  "Machined Parts",
-  "Magnetics - Transformers",
-  "Mecatronic",
-  "Miscellaneous auxiliary materials",
+  "Keypads",
+  "Machinery & Equipment",
+  "Machining",
+  "Machining Element / Bearing",
+  "Machining Element / JL Nut",
+  "Magnetics - Transformers, Ferrite, Choke, Inductor, etc",
+  "Maintenance",
+  "Marketing Material",
   "Miscellaneous Components",
+  "Miscellaneous grades",
   "Miscellaneous Hardware",
   "Monitoring / Sensors",
   "Moulding Die",
-  "Nut",
   "Office Material",
-  "Output Switches",
-  "PCB/PCBA",
+  "Outsourced Process",
+  "Packaging",
   "Perishable Tool",
-  "PM Material (Mat group to be to revised)",
+  "Plant & Office Equipment",
+  "Printed CB - PCB Assy",
+  "Product",
+  "Raw Material",
+  "Raw Material / Non-Ferrous",
+  "Repair- and Spare parts",
+  "Resistor",
+  "Rubber Products",
+  "Seal and sealing element / Gasket",
+  "Service",
+  "Sinter Part",
+  "Spark Plugs",
+  "Stamping Part",
+  "Support Labor",
+  "Switches",
+  "Terminal",
+  "Test Fixtures",
+  "Transducers",
+  "Transistors",
+  "Turning Parts",
+  "Type Plate / Label",
+  "Valve/Valve spare part (non HOERBIGER)",
+] as const;
+/**
+ * `CoreCompetency` — shown as **Sub-Category** since 2026-12-03. A MULTI
+ * choice (Graph returns an array); the internal name is unchanged so
+ * SharePoint views and reports keep working. A Sub-Category is NOT a child of
+ * the Category — the same one sits under many — so it is never narrowed by
+ * the Category picked. Teresa's reviewed list (2026-12-03).
+ *
+ * Only the FALLBACK: screens offer the column's LIVE choices
+ * (`listSupplierCoreCompetencyChoices`), and a supplier keeps whatever its row
+ * holds — this list once clamped the read, so a choice added in SharePoint
+ * vanished from ARC and the next edit (a whole-array write) erased it.
+ */
+export const SUPPLIER_CORE_COMPETENCIES = [
+  "Aluminum / other grades",
+  "Aluminum / Profile",
+  "Bar",
+  "Batteries",
+  "Bobbins",
+  "Cable & Wire",
+  "Capacitors",
+  "Casting / Aluminum",
+  "Ceramics",
+  "Chemical",
+  "Cleaners",
+  "Coating",
+  "Connecting",
+  "Connectors",
+  "Consulting general",
+  "Control system",
+  "Conveyor belt",
+  "Crystals",
+  "Display - LCD, HMI, Touchscreen, etc.",
+  "Electro magnets",
+  "Engineering",
+  "Extinguishing Unit",
+  "Eye Detectors",
+  "Forming Part",
+  "GTI Mixers",
+  "Hardware",
+  "Ignition coil",
+  "Injection Molding",
+  "Integrated Circuits (IC)",
+  "Isolator",
+  "IT Consulting",
+  "Keypads",
+  "LEDs",
+  "Logistics / Handling",
+  "Machined Parts",
+  "Machinery & Equipment",
+  "Machining Element / Bearing",
+  "Machining Element / JL Nut",
+  "Magnetics - Transformers, Ferrite, Choke, Inductor, etc",
+  "Maintenance service",
+  "Marketing Material",
+  "Mecatronic",
+  "Milling Parts",
+  "Miscellaneous auxiliary materials",
+  "Miscellaneous Components",
+  "Miscellaneous Hardware",
+  "Modems",
+  "Monitoring / Sensors",
+  "Motors",
+  "Moulding Die",
+  "Office Equipment",
+  "Office Material",
+  "Operating Equipment",
+  "Packaging",
+  "Paint",
+  "Pallets",
+  "Perishable Tool",
+  "Powder",
+  "Printed CB - PCB Assy",
+  "Production incl. fitter assignments",
   "Profile",
   "Regulators",
   "Repair- and Spare parts",
   "Resistor",
-  "Seals and Gaskets",
-  "Sockets",
-  "Software",
+  "Seal and sealing element / Gasket",
+  "Software and Software maintenance",
   "Spark Plugs",
   "Spring",
   "Stamping Part",
-  "Standardized part",
-  "Supplier Tools",
+  "Supplier Tools (miscellaneous)",
   "Switches",
   "System Unit",
+  "Technician",
+  "Teflon Tape",
   "Terminal",
+  "Thermocouples",
+  "Threaded Pin",
   "Tools and tool parts according drawing",
   "Transducers",
   "Transistors",
+  "Turning Parts",
+  "Type Plate / Label",
+  "Work safety and accident prevention articles",
 ] as const;
-export type SupplierCoreCompetency = (typeof SUPPLIER_CORE_COMPETENCIES)[number];
+/** Any string: whatever the live column offers, or a row already holds. */
+export type SupplierCoreCompetency = string;
 
 /**
  * "Suppliers List" — the SRM tool's anchor record.
@@ -2764,7 +2878,10 @@ export interface Supplier {
   website: string;
   /** `SupplierScore` — a TEXT column despite the name; values seen are small integers as strings. */
   supplierScore: string;
+  /** `CoreCompetency`, shown as Sub-Category — several per supplier. */
   coreCompetencies: SupplierCoreCompetency[];
+  /** `Category` — one per supplier; null when unset, or before the column exists. */
+  category: string | null;
   status: SupplierStatus | null;
   /**
    * `PrimarySupplyFocus` — a choice column that is NOT CONFIGURED in
@@ -2807,6 +2924,8 @@ export interface SupplierInput {
   status: SupplierStatus | null;
   primarySupplyFocus: string;
   panelsOnly: boolean;
+  /** Left out of the create when blank, or while the Category column doesn't exist. */
+  category?: string | null;
   assignedBuyer: Person | null;
   watchers: Person[];
 }
@@ -2831,6 +2950,12 @@ export interface SupplierContact {
   email: string;
   phone: string;
   status: SupplierContactStatus | null;
+  /**
+   * `ContactCategory` — a single choice (Quality / Accounting / Customer
+   * Service to begin with; BusinessIT#80). Held as the stored string, so a
+   * category added in SharePoint shows with no deploy.
+   */
+  category: string | null;
   contactNotes: string;
   comments: Comment[];
   watchers: Person[];
@@ -2847,9 +2972,48 @@ export interface SupplierContactInput {
   email: string;
   phone: string;
   status: SupplierContactStatus | null;
+  category?: string | null;
   contactNotes: string;
   watchers: Person[];
 }
+
+/**
+ * The Supplier Contact List's `ContactCategory` choices (Katie Fleming via
+ * BusinessIT#80, 2026-11-24). Only the FALLBACK — screens offer the column's
+ * live choices (`listSupplierContactCategoryChoices`).
+ */
+/**
+ * A supplier's document slots (Teresa Yurcich-Shannon, 2026-12-01) — one
+ * folder each inside the supplier's folder in the Supplier Documents library
+ * (lib/supplierDocuments.ts). A slot is found by its FOLDER NAME, so renaming
+ * one here leaves the old folders as "other folders" on every supplier.
+ * Miscellaneous is where files put straight into a supplier's folder show.
+ */
+export const SUPPLIER_DOCUMENT_LABELS = [
+  "NDA",
+  "W-9",
+  "Liability Certification",
+  "Quality Certifications",
+  "Miscellaneous",
+] as const;
+
+// The last nine are Teresa Yurcich-Shannon's (2026-12-01). The FALLBACK
+// only: ARC reads the column's live choices, so this list and the script's
+// must change together with the SharePoint column.
+export const SUPPLIER_CONTACT_CATEGORIES = [
+  "Quality",
+  "Accounting",
+  "Customer Service",
+  "Sales",
+  "Operations",
+  "Shipping",
+  "Project Manager",
+  "Quoting",
+  "Purchasing",
+  "General Manager",
+  "Administration",
+  "General Inbox",
+] as const;
 
 /**
  * "Supplier Issue Tracker" — `Status` and `Severity` are UNCONFIGURED
