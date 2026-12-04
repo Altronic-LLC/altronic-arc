@@ -21,6 +21,8 @@ export interface BuildRequestOpRow {
   ORDER_NO?: string | null;
   ORDER_STATE?: string | null;
   ORDER_PRIORITY?: string | null;
+  /** SAP order type (12-03). Build requests are often NOT ZP01; every type is listed here. */
+  ORDER_TYPE?: string | null;
   MATERIAL_DISPLAY?: string | null;
   MATERIAL_DESC?: string | null;
   UOM?: string | null;
@@ -58,6 +60,7 @@ export const BUILD_REQUEST_OP_FIELDS = [
   "ORDER_NO",
   "ORDER_STATE",
   "ORDER_PRIORITY",
+  "ORDER_TYPE",
   "MATERIAL_DISPLAY",
   "MATERIAL_DESC",
   "UOM",
@@ -106,6 +109,8 @@ export interface BuildRequestOp {
   createdBy: string;
   releasedDate: string | null;
   completedDate: string | null;
+  /** SAP's order type (ZP01, ZPD1 …), or null when blank. */
+  orderType: string | null;
   /** `yyyy-mm-dd` — the basic finish (GLTRP) when there is one, else the scheduled finish. */
   dueDate: string | null;
   prodSupervisor: string;
@@ -145,6 +150,7 @@ export function toBuildRequestOp(row: BuildRequestOpRow): BuildRequestOp {
     // The order dates are plain dates Fabric stamps T00:00:00Z.
     createdDate: fabricDateOnly(row.ORDER_CREATED_DATE),
     createdBy: text(row.ORDER_CREATED_BY),
+    orderType: text(row.ORDER_TYPE) || null,
     releasedDate: fabricDateOnly(row.ORDER_RELEASED_DATE),
     completedDate: fabricDateOnly(row.ORDER_COMPLETED_DATE),
     dueDate: fabricDateOnly(row.ORDER_BASIC_FINISH) ?? fabricDateOnly(row.ORDER_DUE_DATE),
@@ -265,6 +271,8 @@ export interface BuildRequestOrder {
   createdBy: string;
   releasedDate: string | null;
   completedDate: string | null;
+  /** SAP's order type — shown on the parent row (contract §4a, 12-03). */
+  orderType: string | null;
   prodSupervisor: string;
   missingParts: boolean;
   stale: boolean;
@@ -338,6 +346,7 @@ export function buildRequestTree(
       dueDate: first.dueDate,
       createdDate: first.createdDate,
       createdBy: first.createdBy,
+      orderType: first.orderType,
       releasedDate: first.releasedDate,
       completedDate: first.completedDate,
       prodSupervisor: first.prodSupervisor,

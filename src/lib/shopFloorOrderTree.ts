@@ -98,6 +98,10 @@ export interface OrderTreeOrder {
   hot: boolean;
   priorityM: boolean;
   buildRequest: boolean;
+  /** SAP's order type, order level (ZP01, ZPR2, ZPD1 …). */
+  orderType: string | null;
+  /** Whether the kiosks show this order type (see ShopFloorOp.kioskOrderType). */
+  kioskOrderType: boolean;
   /** Every step known, sorted by operation as text. */
   steps: OrderTreeStep[];
   /** Done / all, real work steps only. */
@@ -224,6 +228,8 @@ export function buildOrderTree(input: OrderTreeInput): OrderTreeOrder[] {
       hot: here.some((o) => o.hot),
       priorityM: here.some((o) => o.priorityM),
       buildRequest: here.some((o) => o.buildRequest),
+      orderType: first.orderType,
+      kioskOrderType: first.kioskOrderType,
       steps,
       doneCount: work.filter((s) => s.done).length,
       totalCount: work.length,

@@ -958,7 +958,7 @@ src/
 │   ├── coatingCheck.ts           Conformal coating rules (pure) — averages, thickness ÷ coated sides, judged in the SPEC'S unit (mm or in), limits inclusive, labels
 │   ├── coatingMapper.ts          Graph item ⇄ Coating Spec / Coating Check; averages, both thicknesses, OutOfSpec and Title derived on write
 │   ├── coatingAlerts.ts          The out-of-spec conformal coating email (pure)
-│   ├── shopFloor.ts              THE shop floor board rules (pure) — status first-match, late days + bands, next up (never an M order), board order, counts per work center, order priority + the kiosk's M filter (kioskOps)
+│   ├── shopFloor.ts              THE shop floor board rules (pure) — status first-match, late days + bands, next up (never an M order or another order type), board order, counts per work center, order priority + order type and the kiosk filter (kioskOps)
 │   ├── shopFloorOrderTree.ts     The Orders view (pure) — orders with a step here → their whole route: open steps from the schedule, done steps from confirmations
 │   ├── shopFloorBuildRequests.ts The build-request page (pure) — build_request_ops rows → order → steps, sections, labels, live status from the schedule by the kiosk's rule
 │   ├── plantTime.ts              Plant time (America/New_York) — Fabric's plant-local times with a stray Z → real instants, plant days, formatting
@@ -10352,6 +10352,44 @@ Tim's handoff `ARC_HANDOFF_2026-12-02_priority.md` and APP_CONTRACT rev
   `px-2`, Area and Started in SAP show from `xl`, At risk and Missing parts
   from `lg`, Behind and Waiting from `2xl`; Next up at every width, its HOT
   and timing chips on one line under the date. Checked by eye at 768–1700.
+
+#### Order type — the kiosks show ZP01 only (12-03)
+
+APP_CONTRACT rev 2026-12-03 §4 rule 5 (Dave): Fabric added `ORDER_TYPE` (SAP
+`AUFK.AUART`, order level) to `schedules`, `confirmations` and
+`build_request_ops`. Checked live 2026-12-03: ZP01 (production) 7,260 ops,
+ZPR2 (repair) 2,690, ZPD1 204; on the boards ZP01 6,434, ZPD1 162, ZPR2 2;
+queued ZP01 2,857, ZPD1 57; 17 non-ZP01 ops partly confirmed. **ZPD1 is
+prototype** (Tim, 2026-12-03). Branch shopfloor-job-filters.
+
+- **The kiosk list is config, not code**: `SHOP_FLOOR_KIOSK_ORDER_TYPES` in
+  `api/config.ts` (`VITE_SHOP_FLOOR_KIOSK_ORDER_TYPES`, comma-separated, blank
+  = ZP01; in `deploy.yml` and `.env.example`). lib/ can't read config, so the
+  API maps rows with `shopFloorOpMapper(list)`, which sets
+  `ShopFloorOp.kioskOrderType`; every rule then reads that flag, like
+  `priorityM`. `toShopFloorOp(row, id)` keeps its two-argument shape and the
+  default list, so `rows.map(toShopFloorOp)` stays safe (map's third argument
+  is the array — TypeScript caught it the first time).
+- **Filter on `ORDER_TYPE`, never `CONTROL_KEY`** — control key ZP01 is the
+  first step, a different field with the same letters.
+- **A blank type counts as shown**: missing data must not empty a kiosk.
+- **`hiddenOnKiosk`** = (M or not a kiosk type) and no claim and not partly
+  confirmed — started work never vanishes. **`nextUp` skips another type on
+  every screen**, the M rule's reasoning: supervisor and kiosk agree.
+- **Counts gain `otherOrderType`** (not M — an op is counted once). The
+  supervisor tile "M (hidden on kiosk)" became **Hidden on kiosk** (M +
+  other types), so the row stays at ten tiles.
+- **`OrderTypeChip`** ("ZPR2 · Repair · not on kiosk", else the raw code) sits
+  beside the priority chips wherever `OrderPriorityChips` shows, and on a hot
+  order in the Orders view. `orderTypeLabel` names ZP01 (Production), ZPD1
+  (Prototype) and ZPR2 (Repair); any other code shows raw.
+- **The build-request page shows every order's type** on the parent row and
+  filters nothing (contract §4a). Confirmations carry the type too; nothing
+  uses it yet ("decide per tile with Ops").
+- **Not touched**: `queueWaits` (at risk). A queued ZPD1 op still takes its
+  place in the work center's queue — it is worked, just not from a kiosk.
+- Demo: the build-request prototype order 1009100601 is ZPD1, every repair
+  ZPR2, the rest ZP01.
 
 **The build-request page** (`ShopFloorBuildRequestsView`,
 `/operations/shop-floor/build-requests`, `lib/shopFloorBuildRequests.ts`).

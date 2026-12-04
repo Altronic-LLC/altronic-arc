@@ -31,6 +31,15 @@ export const CHANGELOG: ChangelogEntry[] = [
     ],
   },
   {
+    version: "0.246.0",
+    date: "2026-12-03",
+    changes: [
+      "Shop Floor: the work center kiosks show production orders (SAP order type ZP01) only. A prototype, a repair or any other order type stays off the kiosk unless somebody has already started it, and it is never Next up",
+      "Supervisor screens still show every order type, with a chip naming the type when the kiosks don't show it; the M (hidden on kiosk) tile is now Hidden on kiosk and counts both",
+      "The Build requests page shows each order's SAP order type",
+    ],
+  },
+  {
     version: "0.245.0",
     date: "2026-12-03",
     changes: [
