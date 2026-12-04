@@ -156,6 +156,8 @@ describe("jobsNeedingAttention", () => {
     orderPriority: null,
     hot: false,
     priorityM: false,
+    orderType: "ZP01",
+    kioskOrderType: true,
     buildRequest: false,
     ...over,
   });

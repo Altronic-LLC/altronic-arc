@@ -77,6 +77,7 @@ interface ImportMetaEnv {
   readonly VITE_SP_SFB_SETTINGS_LIST_ID: string;
   readonly VITE_SP_SFB_AREAS_LIST_ID: string;
   readonly VITE_SHOP_FLOOR_LIVE: string;
+  readonly VITE_SHOP_FLOOR_KIOSK_ORDER_TYPES: string;
   readonly VITE_SP_OPERATIONS_ALERT_RECIPIENTS_LIST_ID: string;
   /** GET-1 (GE Transportation Log Sheet) on the PMO site. No default. */
   readonly VITE_SP_QC_GET1_LIST_ID: string;

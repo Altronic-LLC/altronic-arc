@@ -83,6 +83,8 @@ interface Seed {
   repair?: boolean;
   /** SAP's order priority code: "1" hot, "M" missing parts (planners), "B" build request, or "3" / "0". */
   prio?: string;
+  /** SAP's order type (default ZP01, or ZPR2 for a repair). The kiosks show ZP01 only. */
+  orderType?: string;
 }
 
 const SEEDS: Seed[] = [
@@ -130,8 +132,8 @@ const SEEDS: Seed[] = [
   // A BUILD REQUEST (priority B, the Manufacturing Engineer's): op 0010 is done
   // (so not in the schedule), 0020 queued at WAVE SOLDER, 0030 waits on it at
   // TEST & INSPECTION. Its whole routing is in buildMockBuildRequestOps.
-  { wc: "90100002", order: "1009100601", op: "0020", text: "WAVE SOLDER", material: "9100-0601-00", desc: "PROTOTYPE, IGNITION CONTROLLER", qty: 5, startIn: 40, seq: 3, prio: "B", minPerPc: 6 },
-  { wc: "90300001", order: "1009100601", op: "0030", text: "TEST & INSPECT", material: "9100-0601-00", desc: "PROTOTYPE, IGNITION CONTROLLER", qty: 5, startIn: 44, waitingOn: "0020", prio: "B", minPerPc: 15 },
+  { wc: "90100002", order: "1009100601", op: "0020", text: "WAVE SOLDER", material: "9100-0601-00", desc: "PROTOTYPE, IGNITION CONTROLLER", qty: 5, startIn: 40, seq: 3, prio: "B", minPerPc: 6, orderType: "ZPD1" },
+  { wc: "90300001", order: "1009100601", op: "0030", text: "TEST & INSPECT", material: "9100-0601-00", desc: "PROTOTYPE, IGNITION CONTROLLER", qty: 5, startIn: 44, waitingOn: "0020", prio: "B", minPerPc: 15, orderType: "ZPD1" },
 
   // COIL WINDING — nothing open (shows only with "Show all work centers").
 ];
@@ -228,6 +230,7 @@ export function buildMockShopFloorSchedule(now: Date = new Date()): ShopFloorSch
       IS_HOT: s.prio === "1" ? 1 : 0,
       IS_PRIORITY_M: s.prio === "M" ? 1 : 0,
       IS_BUILD_REQUEST: s.prio === "B" ? 1 : 0,
+      ORDER_TYPE: s.orderType ?? (s.repair ? "ZPR2" : "ZP01"),
     };
   });
 }
@@ -346,6 +349,8 @@ export function buildMockBuildRequestOps(now: Date = new Date()): BuildRequestOp
       ORDER_NO: orderNo,
       ORDER_STATE: state,
       ORDER_PRIORITY: "B",
+      // Build requests are often prototype orders, not ZP01 (contract §3d).
+      ORDER_TYPE: "ZP01",
       MATERIAL_DISPLAY: material,
       MATERIAL_DESC: desc,
       UOM: "ST",
@@ -379,7 +384,7 @@ export function buildMockBuildRequestOps(now: Date = new Date()): BuildRequestOp
       "9100-0601-00",
       "PROTOTYPE, IGNITION CONTROLLER",
       5,
-      { ORDER_CREATED_DATE: day(-20), ORDER_RELEASED_DATE: day(-12), ORDER_DUE_DATE: day(6) },
+      { ORDER_CREATED_DATE: day(-20), ORDER_RELEASED_DATE: day(-12), ORDER_DUE_DATE: day(6), ORDER_TYPE: "ZPD1" },
       [
         ["0010", "PLACE COMPONENTS", "90100001", "DONE", { LAST_CONFIRMED_AT: at(-30), SCHED_START: at(-50) }],
         // Backflushed by a later milestone: SAP status only, no quantities.

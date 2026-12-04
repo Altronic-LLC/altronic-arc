@@ -19,6 +19,7 @@ import {
   type ShopFloorCounts,
   type ShopFloorOp,
   type ShopFloorStatus,
+  orderTypeLabel,
 } from "@/lib/shopFloor";
 import { startedInSapLabel } from "@/lib/shopFloorSapActivity";
 
@@ -105,9 +106,39 @@ export function HotChip() {
 /**
  * The order's priority as chips, for supervisor screens: HOT, "M · parts"
  * (planners' missing-parts flag — hidden on the kiosks), "Build request", or
- * the raw code for one nobody has explained yet (0, 3). Nothing when blank.
+ * the raw code for one nobody has explained yet (0, 3) — then, when the order
+ * type isn't one the kiosks show, its type (contract §4 rule 5). Nothing when
+ * there's nothing to say.
  */
 export function OrderPriorityChips({ op }: { op: ShopFloorOp }) {
+  const type = <OrderTypeChip op={op} />;
+  const priority = <PriorityChip op={op} />;
+  return (
+    <>
+      {priority}
+      {type}
+    </>
+  );
+}
+
+/**
+ * The order type, when the kiosks don't show it (a repair, ZPD1 …): a small
+ * chip saying so. Nothing for a kiosk order type (ZP01), the usual case.
+ */
+export function OrderTypeChip({ op }: { op: Pick<ShopFloorOp, "orderType" | "kioskOrderType"> }) {
+  if (op.kioskOrderType || !op.orderType) return null;
+  return (
+    <span
+      title={`SAP order type ${op.orderType} — the work center kiosks show production orders (ZP01) only`}
+      className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-dashed border-cooper-gray bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-fg"
+    >
+      {orderTypeLabel(op.orderType)}
+      <span className="text-fg-muted">· not on kiosk</span>
+    </span>
+  );
+}
+
+function PriorityChip({ op }: { op: ShopFloorOp }) {
   if (op.hot) return <HotChip />;
   if (op.priorityM) {
     return (
@@ -233,7 +264,14 @@ export function ShopFloorCountTiles({ counts }: { counts: ShopFloorCounts }) {
       sub: counts.hotStuck > 0 ? `${counts.hotStuck.toLocaleString()} stuck: parts or waiting` : "order priority 1",
       dot: "bg-violet-600",
     },
-    { label: "M (hidden on kiosk)", value: counts.priorityM, sub: "planners: waiting on parts", dot: "border border-dashed border-cooper-gray" },
+    {
+      // M orders (planners: waiting on parts) and order types the kiosks
+      // don't show (contract §4 rules 4 and 5), counted once each.
+      label: "Hidden on kiosk",
+      value: counts.priorityM + counts.otherOrderType,
+      sub: `M · parts ${counts.priorityM.toLocaleString()} · other order types ${counts.otherOrderType.toLocaleString()}`,
+      dot: "border border-dashed border-cooper-gray",
+    },
   ];
   return (
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-5 2xl:grid-cols-10">

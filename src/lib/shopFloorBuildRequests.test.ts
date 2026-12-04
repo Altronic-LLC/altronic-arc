@@ -42,6 +42,12 @@ function sched(key: string, over: Record<string, unknown> = {}): ShopFloorOp {
 }
 
 describe("toBuildRequestOp", () => {
+  it("reads the order type, and the tree shows it on the order (12-03)", () => {
+    expect(toBuildRequestOp(row({ ORDER_TYPE: "ZPD1" })).orderType).toBe("ZPD1");
+    expect(toBuildRequestOp(row({ ORDER_TYPE: " " })).orderType).toBeNull();
+    expect(buildRequestTree(ops([{ ORDER_TYPE: "ZPD1" }]), new Map())[0].orderType).toBe("ZPD1");
+  });
+
   it("reads dates as plant days, times as plant time, and prefers the basic finish as due", () => {
     const o = toBuildRequestOp(
       row({
