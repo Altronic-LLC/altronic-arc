@@ -1,6 +1,7 @@
 import { GraphError, graphFetch, graphFetchAll } from "./graph";
 import { USE_MOCK } from "./config";
 import { mockDelay } from "./mockLatency";
+import { fetchSharePointThumbnail } from "./sharepoint";
 import {
   MAX_UPLOAD_BYTES,
   formatBytes,
@@ -115,6 +116,15 @@ export type MockAdd = (
 export interface DriveLibraryConfig {
   /** The Graph site id — read lazily so a test can change it. */
   siteId: () => string;
+  /**
+   * A library OTHER than the site's default one: its drive's Graph path,
+   * `/drives/{driveId}`, read on every call. The caller must have looked the
+   * drive up first (Supplier Documents does, from the library's list id).
+   * Deliberately NOT `/sites/{id}/drives/…`: lib/listAccess.ts reads that as
+   * the SITE's library refused, which would lock Supply Chain Files for
+   * somebody this library merely leaves out.
+   */
+  driveBase?: () => string;
   /** Folder (as path segments) inside the drive that acts as the root. Omit for the drive root. */
   rootPath?: string[];
   /** The root crumb's label. */
@@ -130,7 +140,7 @@ export interface DriveLibraryConfig {
 }
 
 export function createDriveLibrary(cfg: DriveLibraryConfig) {
-  const DRIVE = () => `/sites/${cfg.siteId()}/drive`;
+  const DRIVE = () => cfg.driveBase?.() ?? `/sites/${cfg.siteId()}/drive`;
   const rootPath = cfg.rootPath ?? [];
 
   /** The Graph reference to a folder; no id = the library root. */
@@ -301,6 +311,32 @@ export function createDriveLibrary(cfg: DriveLibraryConfig) {
     return res.blob();
   }
 
+  /**
+   * A picture of an image file, for a gallery tile (`"medium"`, ~176px) or its
+   * preview (`"large"`, ~800px).
+   *
+   * Tries SharePoint's own thumbnail first — small, and a JPEG even for an
+   * iPhone's HEIC — then falls back to the WHOLE file through `download`, the
+   * link the Download button already uses. Once the thumbnail service has
+   * refused this session, later calls skip straight to the fallback rather
+   * than asking it again for every tile.
+   */
+  async function photo(itemId: string, name: string, size: PhotoSize): Promise<Blob> {
+    if (USE_MOCK) return mockDelay(mockPhoto(name, size));
+    if (!thumbnailsRefused) {
+      try {
+        const res = await graphFetch<{ value?: Array<Record<string, { url?: string } | undefined>> }>(
+          `${DRIVE()}/items/${itemId}/thumbnails?$select=${size}`,
+        );
+        const url = res?.value?.[0]?.[size]?.url;
+        if (url) return await fetchSharePointThumbnail(url);
+      } catch {
+        thumbnailsRefused = true;
+      }
+    }
+    return download(itemId);
+  }
+
   // ---------------------------------------------------------------------------
   // Writing
   // ---------------------------------------------------------------------------
@@ -446,6 +482,41 @@ export function createDriveLibrary(cfg: DriveLibraryConfig) {
     }
   }
 
+  /**
+   * Move a file or folder into another folder of the same library. A clash is
+   * refused, never renamed or replaced — the person chooses what to do.
+   */
+  async function move(itemId: string, targetFolderId: string): Promise<DriveEntry> {
+    if (USE_MOCK) {
+      const from = mockParent.get(itemId);
+      const entry = from ? mockFind(itemId) : undefined;
+      if (!from || !entry) throw new Error("That item isn't in the library any more.");
+      if (from === targetFolderId) return mockDelay({ ...entry });
+      const siblings = mockChildren(targetFolderId);
+      if (siblings.some((e) => e.name.toLowerCase() === entry.name.toLowerCase())) {
+        throw new Error(`A file or folder called "${entry.name}" is already there.`);
+      }
+      mockTree.set(from, mockChildren(from).filter((e) => e.id !== itemId));
+      const moved = { ...entry, webUrl: mockWebUrl(targetFolderId, entry.name), lastModified: new Date() };
+      mockTree.set(targetFolderId, [...siblings, moved]);
+      mockParent.set(itemId, targetFolderId);
+      return mockDelay(moved);
+    }
+    try {
+      const updated = await graphFetch<GraphDriveChild>(`${DRIVE()}/items/${itemId}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          parentReference: { id: targetFolderId },
+          "@microsoft.graph.conflictBehavior": "fail",
+        }),
+      });
+      return mapEntry(updated, false);
+    } catch (err) {
+      if (isNameConflict(err)) throw new Error("A file with that name is already in that folder.");
+      throw err;
+    }
+  }
+
   /** Delete a file or folder — to the recycle bin; a 404 resolves (already gone). */
   async function remove(itemId: string): Promise<void> {
     if (USE_MOCK) {
@@ -466,7 +537,42 @@ export function createDriveLibrary(cfg: DriveLibraryConfig) {
     }
   }
 
-  return { list, getPath, download, createFolder, upload, rename, remove, resetMock: seedMock };
+  return { list, getPath, download, photo, createFolder, upload, rename, move, remove, resetMock: seedMock };
 }
 
 export type DriveLibrary = ReturnType<typeof createDriveLibrary>;
+
+export type PhotoSize = "medium" | "large";
+
+const IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "tif", "tiff"]);
+
+/** Is this file a picture the gallery can show? By extension. */
+export function isImageFile(name: string): boolean {
+  const dot = name.lastIndexOf(".");
+  return dot > 0 && IMAGE_EXTENSIONS.has(name.slice(dot + 1).toLowerCase());
+}
+
+/** Set once SharePoint's thumbnail service refuses; shared by every library. */
+let thumbnailsRefused = false;
+
+/** TESTS ONLY: forget that the thumbnail service refused. */
+export function __resetThumbnailRoute(): void {
+  thumbnailsRefused = false;
+}
+
+/** The demo's pictures — invented, drawn from the name so each looks different. */
+function mockPhoto(name: string, size: PhotoSize): Blob {
+  let hash = 0;
+  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  const hue = hash % 360;
+  const px = size === "large" ? 800 : 176;
+  const h = Math.round(px * 0.75);
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${h}" viewBox="0 0 400 300">` +
+    `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">` +
+    `<stop offset="0" stop-color="hsl(${hue},45%,62%)"/><stop offset="1" stop-color="hsl(${(hue + 40) % 360},50%,32%)"/>` +
+    `</linearGradient></defs><rect width="400" height="300" fill="url(#g)"/>` +
+    `<path d="M0 230 L110 140 L190 210 L270 120 L400 240 L400 300 L0 300 Z" fill="rgba(0,0,0,0.25)"/>` +
+    `<circle cx="320" cy="70" r="28" fill="rgba(255,255,255,0.55)"/>` + `</svg>`;
+  return new Blob([svg], { type: "image/svg+xml" });
+}

@@ -23,6 +23,7 @@ vi.mock("@/api/quotes", async (orig) => {
     createQuote: vi.fn(a.createQuote),
     updateQuoteFields: vi.fn(a.updateQuoteFields),
     setQuoteWatchers: vi.fn(a.setQuoteWatchers),
+    setQuoteAssignedTo: vi.fn(a.setQuoteAssignedTo),
     addQuoteComment: vi.fn(a.addQuoteComment),
     editQuoteComment: vi.fn(a.editQuoteComment),
   };
@@ -31,7 +32,10 @@ vi.mock("@/api/quoteRevisions", async (orig) => {
   const a = await orig<typeof import("@/api/quoteRevisions")>();
   return { ...a, createQuoteRevision: vi.fn(a.createQuoteRevision) };
 });
-const email = vi.hoisted(() => ({ notifyMentions: vi.fn(async (_input: unknown) => ({ sent: [] as string[], failed: [] })) }));
+const email = vi.hoisted(() => ({
+  notifyMentions: vi.fn(async (_input: unknown) => ({ sent: [] as string[], failed: [] })),
+  fireAssigneeChangeAlert: vi.fn((_input: unknown) => undefined),
+}));
 vi.mock("@/api/email", () => email);
 vi.mock("@/api/operationsTasks", () => ({ resolvePmoSiteUserLookupId: vi.fn(async () => 501) }));
 const pushToast = vi.hoisted(() => vi.fn());
@@ -47,6 +51,7 @@ import {
   useEditQuoteComment,
   useQuote,
   useQuoteRevisions,
+  useSetQuoteAssignedTo,
   useSetQuoteWatchers,
   useUpdateQuoteFields,
 } from "./useQuotes";
@@ -176,6 +181,46 @@ describe("useUpdateQuoteFields", () => {
     const { result } = renderHook(() => useUpdateQuoteFields(), { wrapper });
     const updated = await act(() => result.current.mutateAsync({ id: 1, patch: { status: "Won" } }));
     expect(updated.status).toBe("Won");
+  });
+});
+
+describe("useSetQuoteAssignedTo", () => {
+  const keith = { displayName: "Keith Brooks", email: "keith.brooks@altronic-llc.com" };
+
+  it("refuses a viewer BEFORE any write", async () => {
+    const { wrapper } = await primed(VIEWER);
+    const { result } = renderHook(() => useSetQuoteAssignedTo(), { wrapper });
+    await act(() => expect(result.current.mutateAsync({ id: 1, person: keith })).rejects.toThrow());
+    expect(api.setQuoteAssignedTo).not.toHaveBeenCalled();
+  });
+
+  it("assigning emails that person — only them, no broadcast — and says who it replaced", async () => {
+    const { wrapper } = await primed(QUOTER);
+    const { result } = renderHook(() => useSetQuoteAssignedTo(), { wrapper });
+    await act(() => result.current.mutateAsync({ id: 1, person: keith }));
+    expect(email.fireAssigneeChangeAlert).toHaveBeenCalledTimes(1);
+    const args = email.fireAssigneeChangeAlert.mock.calls[0][0] as {
+      target: { kind: string; id: number };
+      prev: { email?: string }[];
+      next: { email?: string }[];
+      watchers: unknown[];
+    };
+    expect(args.target).toMatchObject({ kind: "quote", id: 1 });
+    // Quote 1 was assigned to Katie in the mock.
+    expect(args.prev.map((p) => p.email)).toEqual(["katie.fleming@altronic-llc.com"]);
+    expect(args.next.map((p) => p.email)).toEqual([keith.email]);
+    expect(args.watchers).toEqual([]);
+  });
+
+  it("a quoter assigns; the person becomes a watcher; clearing keeps them watching", async () => {
+    const { wrapper } = await primed(QUOTER);
+    const { result } = renderHook(() => useSetQuoteAssignedTo(), { wrapper });
+    const assigned = await act(() => result.current.mutateAsync({ id: 1, person: keith }));
+    expect(assigned.assignedTo?.displayName).toBe("Keith Brooks");
+    expect(assigned.watchers.map((w) => w.email)).toContain(keith.email);
+    const cleared = await act(() => result.current.mutateAsync({ id: 1, person: null }));
+    expect(cleared.assignedTo).toBeNull();
+    expect(cleared.watchers.map((w) => w.email)).toContain(keith.email);
   });
 });
 

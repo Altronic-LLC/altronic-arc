@@ -3,6 +3,7 @@ import type { ComponentDescriptionOption } from "@/types/task";
 import {
   cleanOptionName,
   composeDescription,
+  controlCategoryChoices,
   EMPTY_PICKS,
   nextSortOrder,
   optionNameProblem,
@@ -43,6 +44,15 @@ describe("composeDescription", () => {
     );
   });
 
+  it("puts COO-CNTL in front for the control category COO-CNTL", () => {
+    expect(composeDescription({ silCategory: "COO-CNTL", name: "Capacitor", type: "Ceramic" })).toBe(
+      "COO-CNTL - CAPACITOR - CERAMIC",
+    );
+    expect(ratingLabelsFor("COO-CNTL - CAPACITOR - CERAMIC").component).toBe("Capacitor ceramic");
+    // Parts saved the week it was called CONTROLLED still read their type.
+    expect(ratingLabelsFor("CONTROLLED - CAPACITOR - CERAMIC").component).toBe("Capacitor ceramic");
+  });
+
   it("is the description alone when it has no types", () => {
     expect(composeDescription({ silCategory: "", name: "Relay", type: "" })).toBe("RELAY");
   });
@@ -67,9 +77,10 @@ describe("picksProblem", () => {
     expect(picksProblem({ silCategory: "", name: "Relay", type: "" }, OPTIONS, false)).toBeNull();
   });
 
-  it("wants a SIL category on the 722 list — unless the list offers none", () => {
+  it("wants a control category on the 722 list — unless the list offers none", () => {
     const picks = { silCategory: "", name: "Relay", type: "" };
-    expect(picksProblem(picks, OPTIONS, true)).toBe("Pick the SIL category.");
+    expect(picksProblem(picks, OPTIONS, true)).toBe("Pick the control category.");
+    expect(picksProblem({ ...picks, silCategory: "COO-CNTL" }, OPTIONS, true)).toBeNull();
     expect(picksProblem(picks, OPTIONS.filter((o) => o.kind === "Description"), true)).toBeNull();
     expect(picksProblem(picks, OPTIONS, false)).toBeNull();
   });
@@ -92,6 +103,24 @@ describe("reconcilePicks", () => {
     });
     expect(reconcilePicks({ silCategory: "", name: "Fuse", type: "Ceramic" }, OPTIONS)).toEqual(EMPTY_PICKS);
   });
+
+  it("keeps COO-CNTL, which is never on the list", () => {
+    expect(reconcilePicks({ silCategory: "coo-cntl", name: "Relay", type: "" }, OPTIONS).silCategory).toBe("COO-CNTL");
+  });
+});
+
+describe("controlCategoryChoices", () => {
+  it("is the list's control categories, then COO-CNTL", () => {
+    expect(controlCategoryChoices(OPTIONS)).toEqual(["SIL CAT 1", "SIL CAT 2", "COO-CNTL"]);
+  });
+
+  it("offers nothing — not even COO-CNTL — when the list has none", () => {
+    expect(controlCategoryChoices(OPTIONS.filter((o) => o.kind === "Description"))).toEqual([]);
+  });
+
+  it("never offers COO-CNTL twice, if somebody added one to the list", () => {
+    expect(controlCategoryChoices([...OPTIONS, opt(9, "SIL Category", "coo-cntl")])).toEqual(["SIL CAT 1", "SIL CAT 2", "COO-CNTL"]);
+  });
 });
 
 describe("the option rules", () => {
@@ -111,6 +140,8 @@ describe("the option rules", () => {
     expect(optionNameProblem("capacitor", "Description", OPTIONS)).toBe('"Capacitor" is already on the list.');
     expect(optionNameProblem("SIL CAT 1 -", "SIL Category", OPTIONS)).toBe('"SIL CAT 1" is already on the list.');
     expect(optionNameProblem("Capacitor", "SIL Category", OPTIONS)).toBeNull();
+    // COO-CNTL is built in, so it can't also be a stored control category.
+    expect(optionNameProblem("coo-cntl", "SIL Category", OPTIONS)).toMatch(/always offered/);
     // Renaming a row to its own name isn't a clash.
     expect(optionNameProblem("Capacitor", "Description", OPTIONS, 1)).toBeNull();
   });

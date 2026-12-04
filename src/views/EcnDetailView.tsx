@@ -35,8 +35,10 @@ import { FieldEditModal, type EditableFieldSpec } from "@/components/FieldEditMo
 import { CommentComposer } from "@/components/CommentComposer";
 import { CommentThread } from "@/components/CommentThread";
 import { DetailTopBar } from "@/components/DetailTopBar";
+import { tabLabel } from "@/lib/openItems";
 import { LoadingTasks } from "@/components/LoadingTasks";
 import { EcnFlagChip, EcnOnHoldChip } from "@/components/ecnAtoms";
+import { commentAudience } from "@/lib/people";
 
 // =============================================================================
 // One ECN.
@@ -206,7 +208,11 @@ ${ecn.title || "No title"}
 
   return (
     <div className="mx-auto flex max-w-[1200px] flex-col gap-4 px-4 py-4 sm:px-6 sm:py-6">
-      <DetailTopBar category="ECNs" listTo="/engineering/ecns" />
+      <DetailTopBar
+          category="ECNs"
+          listTo="/engineering/ecns"
+          keepOpenLabel={tabLabel(ecn.logNo ? `ECN ${ecn.logNo}` : `ECN #${ecn.id}`, ecn.title)}
+        />
 
       <div className="flex flex-wrap items-start gap-3">
         <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-cooper-red/10 text-cooper-red">
@@ -273,14 +279,14 @@ ${ecn.title || "No title"}
                 ? `Posting here emails ${submitter}, who submitted this ECN, and anyone you @-mention. ECNs have no watchers.`
                 : "Posting here emails anyone you @-mention. ECNs have no watchers."}
             </p>
-            <CommentComposer
+            <CommentComposer notifies={commentAudience(ecn.submittedBy)}
               draftKey={`ecn:${ecnId}`}
               uploadFile={uploadCommentFile}
               onSubmit={handleAddComment}
               mentionablePeople={mentionCandidates}
             />
             <div className="mt-5">
-              <CommentThread
+              <CommentThread notifies={commentAudience(ecn.submittedBy)}
                 uploadFile={uploadCommentFile}
                 comments={ecn.comments}
                 currentUserEmail={currentUser.email}

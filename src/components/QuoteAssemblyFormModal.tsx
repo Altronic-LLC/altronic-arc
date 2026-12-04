@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Boxes, Loader2, Plus, Trash2, X } from "lucide-react";
 import {
+  DEFAULT_EUR_USD_RATE,
   DEFAULT_QUOTE_OVERHEAD_PCT,
   MAX_QUOTE_PRICE_BREAKS,
   type QuoteAssembly,
+  type QuoteLineTable,
   type QuotePriceBreak,
 } from "@/types/quote";
-import type { QuoteAssemblyPatch } from "@/lib/quoteMapper";
-import { priceBreakProblems, priceQuoteAssembly } from "@/lib/quotePricing";
+import { normalizeLineTable, type QuoteAssemblyPatch } from "@/lib/quoteMapper";
+import { eurToUsd, priceBreakProblems, priceQuoteAssembly, quoteLinePartNumber } from "@/lib/quotePricing";
 import { formatMoney, formatPct } from "@/lib/quoteMoney";
 import {
   SAP_PART_NUMBER_PLACEHOLDER,
@@ -16,7 +18,9 @@ import {
 } from "@/lib/sapPartNumber";
 import { useCreateQuoteAssembly, useUpdateQuoteAssembly } from "@/hooks/useQuoteAssemblies";
 import { AutoGrowTextarea } from "./AutoGrowTextarea";
-import { Field } from "./QuoteFormModal";
+import { ChoicePills } from "./ChoicePills";
+import { Field, PRINTED_NOTE } from "./QuoteFormModal";
+import { QuoteLineTableEditor } from "./QuoteLineTableEditor";
 import { useOverlayDismiss } from "./useOverlayDismiss";
 
 // =============================================================================
@@ -38,12 +42,18 @@ import { useOverlayDismiss } from "./useOverlayDismiss";
 //
 // The customer's TARGET PRICE and ESTIMATED EAU (Ray, 2026-10-30) are
 // internal — never printed — and feed the worksheet's Target & volume
-// summary. Both optional; EAU is a whole number of units a year. Every
+// summary. Both optional; EAU is a whole number of units a year.
+//
+// The target is given in USD OR EUR (Ray, 2026-11-24): one amount box and a
+// USD / EUR choice. In EUR the rate shows — DEFAULT_EUR_USD_RATE (the 2026
+// average) unless changed — with the dollars it comes to (€ × rate, to the
+// cent). The line stores the euros, the rate and the dollars, so everything
+// else keeps reading the dollar target. Every
 // cost / margin figure shows only when `canSeeCost` — though only editors open
 // this form, and every editor can see cost. The SAP # formats as ####-####-##.
 // =============================================================================
 
-interface BreakRow {
+export interface BreakRow {
   qty: string;
   discountPct: string;
   note: string;
@@ -78,6 +88,22 @@ export function rowsToBreaks(rows: BreakRow[]): QuotePriceBreak[] {
       discountPct: parseNum(r.discountPct) ?? 0,
       note: r.note.trim(),
     }));
+}
+
+/**
+ * The quantity a NEW break row starts with (Ray, 2026-12-03: "qty breaks
+ * should default from the order qty on, but can be adjusted"). The first break
+ * starts at the line's quoted quantity; each further one adds another quoted
+ * quantity on top of the highest break so far (quoted 100 → 100, 200, 300).
+ * At least 2 — a break of 1 is the base tier. Just a starting value: the box
+ * stays editable.
+ */
+export function defaultBreakQty(rows: BreakRow[], quotedQty: string): string {
+  const qty = Number(quotedQty);
+  const step = Number.isInteger(qty) && qty >= 1 ? qty : 1;
+  const used = rows.map((r) => Number(r.qty)).filter((n) => Number.isInteger(n) && n >= 1);
+  const next = used.length === 0 ? step : Math.max(...used) + step;
+  return String(Math.max(2, next));
 }
 
 const numStr = (n: number | null | undefined) => (n === null || n === undefined ? "" : String(n));
@@ -119,8 +145,25 @@ export function QuoteAssemblyFormModal({
   );
   const [targetGM, setTargetGM] = useState(numStr(assembly?.targetGM));
   const [manualPrice, setManualPrice] = useState(numStr(assembly?.manualPrice));
-  const [targetPrice, setTargetPrice] = useState(numStr(assembly?.targetPrice));
+  // A line with a euro target opens in EUR showing the euros; otherwise USD.
+  const [targetCurrency, setTargetCurrency] = useState<"USD" | "EUR">(
+    assembly?.targetPriceEur != null ? "EUR" : "USD",
+  );
+  const [targetAmount, setTargetAmount] = useState(
+    numStr(assembly?.targetPriceEur != null ? assembly.targetPriceEur : assembly?.targetPrice),
+  );
+  // A line with a euro target keeps the rate it was converted at; otherwise
+  // the current default.
+  const [eurRate, setEurRate] = useState(
+    assembly?.targetPriceEur != null && assembly.eurUsdRate != null
+      ? String(assembly.eurUsdRate)
+      : String(DEFAULT_EUR_USD_RATE),
+  );
   const [eau, setEau] = useState(numStr(assembly?.estimatedEau));
+  const [moq, setMoq] = useState(assembly?.moq ?? "");
+  const [lineNotes, setLineNotes] = useState(assembly?.lineNotes ?? "");
+  const [lineTable, setLineTable] = useState<QuoteLineTable | null>(assembly?.lineTable ?? null);
+  const tableUnreadable = !!assembly?.lineTableCorrupt;
   const [rows, setRows] = useState<BreakRow[]>(toRows(assembly?.priceBreaks ?? []));
   const [error, setError] = useState<string | null>(null);
   const firstFieldRef = useRef<HTMLInputElement>(null);
@@ -148,7 +191,12 @@ export function QuoteAssemblyFormModal({
   const overheadPct = parseNum(overhead);
   const qty = parseNum(quotedQty);
   const qtyOk = qty !== null && Number.isInteger(qty) && qty >= 1;
-  const target = parseNum(targetPrice);
+  const amount = parseNum(targetAmount);
+  const rate = parseNum(eurRate);
+  const usingEur = targetCurrency === "EUR" && amount !== null;
+  const eur = usingEur ? amount : null;
+  // In EUR the dollars ARE the conversion — never typed.
+  const target = targetCurrency === "EUR" ? eurToUsd(amount, rate) : amount;
   const eauNum = parseNum(eau);
 
   const preview = useMemo(() => {
@@ -168,7 +216,13 @@ export function QuoteAssemblyFormModal({
       priceBreaks: breakProblems.length === 0 ? breaks : [],
       manualPrice: manual !== null && Number.isFinite(manual) && manual > 0 ? manual : null,
       targetPrice: null,
+      targetPriceEur: null,
+      eurUsdRate: null,
       estimatedEau: null,
+      moq: "",
+      lineNotes: "",
+      lineTable: null,
+      lineTableCorrupt: false,
       customerPrice: null,
     };
     return priceQuoteAssembly(draft);
@@ -199,7 +253,11 @@ export function QuoteAssemblyFormModal({
     e.preventDefault();
     const line = Number(lineNo);
     if (!Number.isInteger(line) || line < 1) return setError("Line # must be a whole number, 1 or more.");
-    if (!altronicPartNumber.trim()) return setError("Part Number is required.");
+    // The Altronic number is optional (Ray, 2026-11-24); a line still needs
+    // SOME part number to be known by on the quote and the PDF.
+    if (!altronicPartNumber.trim() && !customerPartNumber.trim()) {
+      return setError("Enter the customer's part number or an Altronic part number.");
+    }
     if (!qtyOk) return setError("Quantity quoted must be a whole number, 1 or more.");
     const sapProblem = sapPartNumberProblem(sapPartNumber);
     if (sapProblem) return setError(`${sapProblem}.`);
@@ -224,6 +282,14 @@ export function QuoteAssemblyFormModal({
       }
     }
     if (breakProblems.length > 0) return setError(breakProblems[0]);
+    if (usingEur) {
+      if (!Number.isFinite(eur) || (eur as number) <= 0) {
+        return setError("The customer's target price must be more than 0, or left blank.");
+      }
+      if (rate === null || !Number.isFinite(rate) || rate <= 0) {
+        return setError("The EUR → USD rate must be more than 0.");
+      }
+    }
     if (target !== null && (!Number.isFinite(target) || target <= 0)) {
       return setError("The customer's target price must be more than 0, or left blank.");
     }
@@ -248,7 +314,12 @@ export function QuoteAssemblyFormModal({
       priceBreaks: breaks,
       manualPrice: manual,
       targetPrice: target,
+      targetPriceEur: usingEur ? eur : null,
+      eurUsdRate: usingEur ? rate : null,
       estimatedEau: eauNum,
+      moq: moq.trim(),
+      lineNotes,
+      lineTable: normalizeLineTable(lineTable),
     };
     try {
       if (assembly) {
@@ -267,7 +338,15 @@ export function QuoteAssemblyFormModal({
         if (values.description !== assembly.description) patch.description = values.description;
         if (values.manualPrice !== assembly.manualPrice) patch.manualPrice = values.manualPrice;
         if (values.targetPrice !== assembly.targetPrice) patch.targetPrice = values.targetPrice;
+        if (values.targetPriceEur !== assembly.targetPriceEur) patch.targetPriceEur = values.targetPriceEur;
+        if (values.eurUsdRate !== assembly.eurUsdRate) patch.eurUsdRate = values.eurUsdRate;
         if (values.estimatedEau !== assembly.estimatedEau) patch.estimatedEau = values.estimatedEau;
+        if (values.moq !== assembly.moq) patch.moq = values.moq;
+        if (values.lineNotes !== assembly.lineNotes) patch.lineNotes = values.lineNotes;
+        // An unreadable stored table is never written over.
+        if (!tableUnreadable && JSON.stringify(values.lineTable) !== JSON.stringify(assembly.lineTable)) {
+          patch.lineTable = values.lineTable;
+        }
         if (JSON.stringify(values.priceBreaks) !== JSON.stringify(assembly.priceBreaks)) {
           patch.priceBreaks = values.priceBreaks;
         }
@@ -281,7 +360,7 @@ export function QuoteAssemblyFormModal({
     }
   }
 
-  const title = editing ? `Edit line ${assembly.altronicPartNumber}` : "Add line";
+  const title = editing ? `Edit line ${quoteLinePartNumber(assembly) || assembly.lineNo}` : "Add line";
 
   return (
     <div
@@ -316,7 +395,7 @@ export function QuoteAssemblyFormModal({
             Part numbers, description and the quantity-break prices are printed on the customer's quote.
           </p>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Part Number" required>
+            <Field label="Altronic Part Number" hint="Optional — insourced parts often have none.">
               <input
                 ref={firstFieldRef}
                 value={altronicPartNumber}
@@ -389,23 +468,90 @@ export function QuoteAssemblyFormModal({
                 disabled={busy}
               />
             </Field>
+            <Field label="MOQ / Mult" hint={`Minimum order quantity / order multiple, as you want it printed. ${PRINTED_NOTE}`}>
+              <input
+                value={moq}
+                onChange={(e) => setMoq(e.target.value)}
+                placeholder="e.g. 100 / 25"
+                className="input"
+                disabled={busy}
+              />
+            </Field>
+            <Field label="Line notes" className="sm:col-span-2" hint={`${PRINTED_NOTE} Shown under the description.`}>
+              <AutoGrowTextarea
+                style={{ minHeight: "3rem" }}
+                value={lineNotes}
+                onChange={(e) => setLineNotes(e.target.value)}
+                rows={2}
+                placeholder="e.g. Includes mounting bracket."
+                className="input resize-y"
+                disabled={busy}
+              />
+            </Field>
+            <div className="sm:col-span-2">
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-fg-muted">
+                Notes table
+              </span>
+              {tableUnreadable ? (
+                <p role="alert" className="text-xs text-cooper-red">
+                  This line's notes table couldn't be read, so ARC won't change it. Check the LineNotesTable column on
+                  the Quote Assemblies list in SharePoint.
+                </p>
+              ) : (
+                <QuoteLineTableEditor table={lineTable} onChange={setLineTable} disabled={busy} />
+              )}
+              <span className="mt-1 block text-[11px] font-semibold text-fg-muted">
+                Optional — to itemize something like an NRE charge. {PRINTED_NOTE}
+              </span>
+            </div>
             <fieldset className="sm:col-span-2" data-testid="line-target-inputs">
               <legend className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-fg-muted">
                 Customer target and volume — internal, not printed
               </legend>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Field label="Customer target price ($)" hint="What the customer wants to pay for one.">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <ChoicePills
+                  label="Target currency"
+                  name="target-currency"
+                  options={["USD", "EUR"]}
+                  value={targetCurrency}
+                  onChange={(v) => setTargetCurrency(v === "EUR" ? "EUR" : "USD")}
+                  disabled={busy}
+                />
+                <Field
+                  label={`Customer target price (${targetCurrency === "EUR" ? "€" : "$"})`}
+                  hint={
+                    targetCurrency === "EUR"
+                      ? target !== null
+                        ? `= ${formatMoney(target)} at the rate.`
+                        : "What the customer wants to pay for one, in euros."
+                      : "What the customer wants to pay for one."
+                  }
+                >
                   <input
                     type="number"
                     min={0}
                     step="any"
                     inputMode="decimal"
-                    value={targetPrice}
-                    onChange={(e) => setTargetPrice(e.target.value)}
+                    value={targetAmount}
+                    onChange={(e) => setTargetAmount(e.target.value)}
                     className="input"
                     disabled={busy}
                   />
                 </Field>
+                {targetCurrency === "EUR" && (
+                  <Field label="EUR → USD rate" hint={`Default ${DEFAULT_EUR_USD_RATE} (2026 average).`}>
+                    <input
+                      type="number"
+                      min={0}
+                      step="any"
+                      inputMode="decimal"
+                      value={eurRate}
+                      onChange={(e) => setEurRate(e.target.value)}
+                      className="input"
+                      disabled={busy}
+                    />
+                  </Field>
+                )}
                 <Field label="Estimated EAU" hint="Estimated annual usage — units a year.">
                   <input
                     type="number"
@@ -517,6 +663,9 @@ export function QuoteAssemblyFormModal({
               Quantity breaks (up to {MAX_QUOTE_PRICE_BREAKS})
             </legend>
             {rows.length === 0 && <p className="text-sm text-fg-muted">No breaks — one price at any quantity.</p>}
+            <p className="mb-2 text-[11px] text-fg-muted">
+              A new break starts at the quantity quoted, then steps up by it (e.g. 100, 200, 300). Change any of them.
+            </p>
             <div className="flex flex-col gap-2">
               {rows.map((row, i) => (
                 <div key={i} className="grid grid-cols-[1fr_1fr_2fr_auto] items-end gap-2">
@@ -572,7 +721,9 @@ export function QuoteAssemblyFormModal({
             {rows.length < MAX_QUOTE_PRICE_BREAKS && (
               <button
                 type="button"
-                onClick={() => setRows((prev) => [...prev, { qty: "", discountPct: "", note: "" }])}
+                onClick={() =>
+                  setRows((prev) => [...prev, { qty: defaultBreakQty(prev, quotedQty), discountPct: "", note: "" }])
+                }
                 className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline"
                 disabled={busy}
               >

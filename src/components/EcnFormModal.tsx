@@ -241,7 +241,7 @@ export function EcnFormModal({ onClose, onCreated }: EcnFormModalProps) {
                 Distribution
               </h3>
               <p className="mb-2 text-[11px] text-fg-muted">
-                Everyone in the ticked roles is emailed the ECN the first time its Sign-off status is filled in.
+                Everyone in the ticked roles is told about the new ECN when you raise it, and emailed it again the first time its Sign-off status is filled in.
               </p>
               <EcnDistributionChecklist
                 ticked={distribution}

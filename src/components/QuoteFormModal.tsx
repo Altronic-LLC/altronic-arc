@@ -4,18 +4,17 @@ import { FileText, Loader2, X } from "lucide-react";
 import {
   DEFAULT_BUDGETARY_TEXT,
   DEFAULT_QUOTE_VALIDITY_DAYS,
-  QUOTE_CUSTOMER_TYPES,
   type Quote,
   type QuoteCustomerType,
 } from "@/types/quote";
 import type { QuotePatch } from "@/lib/quoteMapper";
 import { manageCustomersGate } from "@/lib/quoteRoles";
-import { useCreateQuote, useUpdateQuoteFields } from "@/hooks/useQuotes";
+import { useCreateQuote, useQuoteCustomerTypeChoices, useUpdateQuoteFields } from "@/hooks/useQuotes";
 import { useQuoteCustomers } from "@/hooks/useQuoteCustomers";
 import { useMyQuoteAccess } from "@/hooks/useQuoteRoles";
 import { useFormDraft } from "@/hooks/useFormDraft";
-import { SingleSelect } from "./SearchableSelect";
-import { ChoicePills } from "./ChoicePills";
+import { ChoiceSelect, SingleSelect } from "./SearchableSelect";
+import { ChoicePills, MAX_PILL_OPTIONS } from "./ChoicePills";
 import { AutoGrowTextarea } from "./AutoGrowTextarea";
 import { DraftRestoredNotice } from "./DraftRestoredNotice";
 import { useOverlayDismiss } from "./useOverlayDismiss";
@@ -34,7 +33,8 @@ import { useOverlayDismiss } from "./useOverlayDismiss";
 // The customer's NOTES (Quote Customers' Note column) are shown under the
 // picker as soon as a customer is chosen — the terms and habits worth knowing
 // before quoting them. They are internal and never printed. The Customer
-// reference / description IS printed. Customer type (Cooper / Arcline /
+// reference / description, the customer data revision and the lead time ARE
+// printed (the last two from BusinessIT#82). Customer type (Cooper / Arcline /
 // External, Ray 2026-10-30) is internal — three pills, with Not set.
 //
 // Budgetary: every new-product quote is budgetary unless unticked, so it
@@ -55,6 +55,8 @@ interface QuoteFormModalProps {
 
 type DraftFields = {
   customerReference: string;
+  customerDataRev: string;
+  leadTime: string;
   contactName: string;
   contactEmail: string;
   validityDays: string;
@@ -72,10 +74,14 @@ export function QuoteFormModal({ quote, onClose, onSaved }: QuoteFormModalProps)
   const access = useMyQuoteAccess();
   const canAddCustomers = manageCustomersGate(access).allowed;
   const { data: customers = [] } = useQuoteCustomers();
+  // Exactly the column's choices in SharePoint, at all times.
+  const { data: customerTypes = [] } = useQuoteCustomerTypeChoices();
 
   const draft = useFormDraft<DraftFields>(editing ? null : "newQuote");
   const [text, setText] = useState<DraftFields>(() => ({
     customerReference: quote?.customerReference ?? "",
+    customerDataRev: quote?.customerDataRev ?? "",
+    leadTime: quote?.leadTime ?? "",
     contactName: quote?.contactName ?? "",
     contactEmail: quote?.contactEmail ?? "",
     validityDays: String(quote?.validityDays ?? DEFAULT_QUOTE_VALIDITY_DAYS),
@@ -102,6 +108,12 @@ export function QuoteFormModal({ quote, onClose, onSaved }: QuoteFormModalProps)
         .filter((c) => c.active)
         .sort((a, b) => a.name.localeCompare(b.name))
         .map((c) => ({ value: String(c.id), label: `${c.name} (${c.code})` })),
+    [customers],
+  );
+  // Retired customers aren't offered — but say who they are, so a customer
+  // retired by mistake doesn't just look missing (Insignia, 2026-11-24).
+  const retiredCustomers = useMemo(
+    () => customers.filter((c) => !c.active).sort((a, b) => a.name.localeCompare(b.name)),
     [customers],
   );
   const currentCustomer = quote
@@ -152,6 +164,8 @@ export function QuoteFormModal({ quote, onClose, onSaved }: QuoteFormModalProps)
           Pick<
             QuotePatch,
             | "customerReference"
+            | "customerDataRev"
+            | "leadTime"
             | "customerType"
             | "contactName"
             | "contactEmail"
@@ -162,6 +176,8 @@ export function QuoteFormModal({ quote, onClose, onSaved }: QuoteFormModalProps)
           >
         > = {
           customerReference: text.customerReference.trim(),
+          customerDataRev: text.customerDataRev.trim(),
+          leadTime: text.leadTime.trim(),
           customerType,
           contactName: text.contactName.trim(),
           contactEmail: email,
@@ -185,6 +201,8 @@ export function QuoteFormModal({ quote, onClose, onSaved }: QuoteFormModalProps)
         customerId: customer.id,
         customerCode: customer.code,
         customerReference: text.customerReference.trim(),
+        customerDataRev: text.customerDataRev.trim(),
+        leadTime: text.leadTime.trim(),
         customerType,
         contactName: text.contactName.trim(),
         contactEmail: email,
@@ -245,6 +263,8 @@ export function QuoteFormModal({ quote, onClose, onSaved }: QuoteFormModalProps)
                   draft.clear();
                   setText({
                     customerReference: "",
+                    customerDataRev: "",
+                    leadTime: "",
                     contactName: "",
                     contactEmail: "",
                     validityDays: String(DEFAULT_QUOTE_VALIDITY_DAYS),
@@ -282,6 +302,19 @@ export function QuoteFormModal({ quote, onClose, onSaved }: QuoteFormModalProps)
                       </Link>
                     )}
                   </p>
+                  {retiredCustomers.length > 0 && (
+                    <p className="mt-1 text-[11px] text-fg-muted">
+                      Retired, so not listed:{" "}
+                      {retiredCustomers.length <= 5
+                        ? retiredCustomers.map((c) => `${c.name} (${c.code})`).join(", ")
+                        : `${retiredCustomers.length} customers`}
+                      . A quote manager can make one Active again on the{" "}
+                      <Link to="/sales/quotes/customers" className="text-accent underline-offset-2 hover:underline">
+                        customer list
+                      </Link>
+                      .
+                    </p>
+                  )}
                 </>
               )}
               {currentCustomer?.note.trim() && <CustomerNotes note={currentCustomer.note} />}
@@ -297,16 +330,47 @@ export function QuoteFormModal({ quote, onClose, onSaved }: QuoteFormModalProps)
               />
             </Field>
 
-            <Field label="Customer type" plain className="sm:col-span-2" hint="Internal — not printed.">
-              <ChoicePills
-                label="Customer type"
-                name="quote-customer-type"
-                options={QUOTE_CUSTOMER_TYPES}
-                value={customerType ?? ""}
-                onChange={(v) => setCustomerType((v || null) as QuoteCustomerType | null)}
-                allowUnset
+            <Field label="Customer data revision" hint={PRINTED_NOTE}>
+              <input
+                value={text.customerDataRev}
+                onChange={(e) => setField("customerDataRev", e.target.value)}
+                placeholder="e.g. Drawing 4471-A Rev C"
+                className="input"
                 disabled={busy}
               />
+            </Field>
+
+            <Field label="Lead time" hint={PRINTED_NOTE}>
+              <input
+                value={text.leadTime}
+                onChange={(e) => setField("leadTime", e.target.value)}
+                placeholder="e.g. 6–8 weeks ARO"
+                className="input"
+                disabled={busy}
+              />
+            </Field>
+
+            <Field label="Customer type" plain className="sm:col-span-2" hint="Internal — not printed.">
+              {customerTypes.length <= MAX_PILL_OPTIONS ? (
+                <ChoicePills
+                  label="Customer type"
+                  name="quote-customer-type"
+                  options={customerTypes}
+                  value={customerType ?? ""}
+                  onChange={(v) => setCustomerType(v || null)}
+                  allowUnset
+                  disabled={busy}
+                />
+              ) : (
+                <ChoiceSelect
+                  value={customerType ?? ""}
+                  onChange={(v) => setCustomerType(v || null)}
+                  options={customerTypes}
+                  emptyLabel="Not set"
+                  ariaLabel="Customer type"
+                  disabled={busy}
+                />
+              )}
             </Field>
 
             <Field label="Contact name">
@@ -372,7 +436,7 @@ export function QuoteFormModal({ quote, onClose, onSaved }: QuoteFormModalProps)
                 value={text.quoteNotes}
                 onChange={(e) => setField("quoteNotes", e.target.value)}
                 rows={3}
-                placeholder="e.g. Prices FOB Girard, OH. Lead time 6–8 weeks ARO."
+                placeholder="e.g. Prices FOB Girard, OH."
                 className="input resize-y"
                 disabled={busy}
               />

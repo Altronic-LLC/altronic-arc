@@ -209,6 +209,34 @@ describe("PricingRequestFormModal — either part number will do", () => {
     expect(await within(dialog).findByText(/Found in SAP: 791950-08/)).toBeInTheDocument();
   });
 
+  it("saves with a customer name and no sold-to number", async () => {
+    const onSaved = vi.fn();
+    renderWithProviders(<PricingRequestFormModal onClose={vi.fn()} onSaved={onSaved} />);
+    const dialog = screen.getByRole("dialog", { name: "New pricing request" });
+    await userEvent.type(within(dialog).getByLabelText("Altronic part #"), "NO-SOLDTO-1");
+    await userEvent.type(within(dialog).getByLabelText(/^Description/), "Prospect part");
+    await userEvent.type(within(dialog).getByLabelText("Customer name"), "Brand New Prospect");
+    await userEvent.click(within(dialog).getByRole("button", { name: /submit/i }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalled(), { timeout: 10_000 });
+    const saved = pricingMockDb.requests.find((r) => r.id === onSaved.mock.calls[0][0]);
+    expect(saved?.customerName).toBe("Brand New Prospect");
+    expect(saved?.customerSoldTo).toBe("");
+  });
+
+  it("saves a GENERIC request with no customer at all", async () => {
+    const onSaved = vi.fn();
+    renderWithProviders(<PricingRequestFormModal onClose={vi.fn()} onSaved={onSaved} />);
+    const dialog = screen.getByRole("dialog", { name: "New pricing request" });
+    await userEvent.type(within(dialog).getByLabelText("Altronic part #"), "NO-CUSTOMER-1");
+    await userEvent.type(within(dialog).getByLabelText(/^Description/), "Generic list price");
+    await userEvent.click(within(dialog).getByRole("button", { name: /submit/i }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalled(), { timeout: 10_000 });
+    const saved = pricingMockDb.requests.find((r) => r.id === onSaved.mock.calls[0][0]);
+    expect(saved).toMatchObject({ customerName: "", customerSoldTo: "", customerGroup: "" });
+  });
+
   it("never replaces an Altronic # that was typed", async () => {
     const dialog = renderForm();
     await userEvent.type(within(dialog).getByLabelText("Altronic part #"), "MY-OWN-1");

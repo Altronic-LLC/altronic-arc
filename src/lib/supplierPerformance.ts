@@ -152,3 +152,17 @@ export function supplierPerformanceFor(
     periodYear: null,
   };
 }
+
+/**
+ * What SAP's A / B / C supplier class means — the key under Performance
+ * (Teresa Yurcich-Shannon, 2026-12-01). Read off SAP's own figures, not a
+ * document: on 2026-12-01 every one of the 331 rows in
+ * `tbl_arc_supplier_performance` agreed with it — A 85–100%, B 70–84%,
+ * C 30–63% on SUPPLIER_PCT, whatever the quality and logistical figures.
+ * If SAP's rule changes, change it here.
+ */
+export const SUPPLIER_CLASS_KEY: ReadonlyArray<{ classification: string; meaning: string }> = [
+  { classification: "A", meaning: "Supplier score 85% or higher" },
+  { classification: "B", meaning: "Supplier score 70% to 84%" },
+  { classification: "C", meaning: "Supplier score below 70%" },
+];

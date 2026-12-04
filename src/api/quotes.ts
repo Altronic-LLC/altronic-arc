@@ -1,12 +1,21 @@
-import { graphFetch, graphFetchAll } from "./graph";
+import { GraphError, graphFetch, graphFetchAll } from "./graph";
 import { SITES, SP_PMO_SITE_URL, SP_QUOTES_LIST_ID, USE_MOCK } from "./config";
-import { resolvePeopleLookupIds } from "./siteUsers";
+import { listSiteUserDirectory, resolvePeopleLookupIds, resolvePersonLookupId } from "./siteUsers";
+import { readColumnChoices } from "./columnChoices";
 import { mockDelay } from "./mockLatency";
 import type { GraphListItem, Person } from "@/types/task";
-import type { Quote, QuoteCustomerType, QuoteStatus } from "@/types/quote";
 import {
+  QUOTE_CUSTOMER_TYPES,
+  QUOTE_STATUSES,
+  type Quote,
+  type QuoteCustomerType,
+  type QuoteStatus,
+} from "@/types/quote";
+import {
+  QUOTE_ISSUE82_COLUMNS,
   QUOTE_ITEM_LEVEL_SELECT,
   QUOTE_SELECT,
+  attachQuotePeople,
   applyQuotePatch,
   buildQuoteCreateFields,
   buildQuoteUpdateFields,
@@ -111,14 +120,118 @@ export function requireSomeResolved(people: Person[], resolved: Person[], column
 // Reads
 // -----------------------------------------------------------------------------
 
+/**
+ * The Status column's LIVE choices, in SharePoint's order — so a status added
+ * or removed there shows up with no deploy. `QUOTE_STATUSES` when the column
+ * can't be read (and in the demo).
+ */
+export async function listQuoteStatusChoices(): Promise<string[]> {
+  if (USE_MOCK) return mockDelay([...QUOTE_STATUSES]);
+  return readColumnChoices(SITES.pmo, SP_QUOTES_LIST_ID, "Status", QUOTE_STATUSES);
+}
+
+/**
+ * The Customer Type column's LIVE choices, in SharePoint's order (Ray,
+ * 2026-12-03: pickers match SharePoint at all times). `QUOTE_CUSTOMER_TYPES`
+ * when the column can't be read (and in the demo).
+ */
+export async function listQuoteCustomerTypeChoices(): Promise<string[]> {
+  if (USE_MOCK) return mockDelay([...QUOTE_CUSTOMER_TYPES]);
+  return readColumnChoices(SITES.pmo, SP_QUOTES_LIST_ID, "CustomerType", QUOTE_CUSTOMER_TYPES);
+}
+
+// Columns added after the list was live — `ProjectFolder` (Ray, 2026-11-24),
+// then LeadTime / CustomerDataRev / AssignedTo (BusinessIT#82, 2026-12-03).
+// Selecting a column a list hasn't got 400s the WHOLE read — every quote would
+// vanish — so a read STEPS DOWN through these tiers on a 400 only, and
+// remembers the tier that worked for the session (the Plant Map symbol
+// arrangement). A write naming a column the list was found without is
+// refused, naming the script.
+const SELECT_TIERS: readonly (readonly string[])[] = [
+  ["ProjectFolder", ...QUOTE_ISSUE82_COLUMNS],
+  ["ProjectFolder"],
+  [],
+];
+/** The tier the list answered to; null until the first read. */
+let selectTier: number | null = null;
+
+/** Test hook — forget what was learned about the optional columns. */
+export function __resetQuoteFolderColumn(): void {
+  selectTier = null;
+}
+
+/** Can a quote's project folder be stored? False only once a read proved the column missing. */
+export function quoteFolderColumnAvailable(): boolean {
+  return selectTier === null || selectTier <= 1;
+}
+
+/** Can lead time, customer data rev and Assigned be stored? False once a read proved them missing. */
+export function quoteIssue82ColumnsAvailable(): boolean {
+  return selectTier === null || selectTier === 0;
+}
+
+const fieldsSelect = (tier: number) => [QUOTE_SELECT, ...SELECT_TIERS[tier]].join(",");
+
+async function readWithColumnFallback<T>(read: (select: string) => Promise<T>): Promise<T> {
+  if (selectTier !== null) return read(fieldsSelect(selectTier));
+  for (let tier = 0; ; tier++) {
+    try {
+      const result = await read(fieldsSelect(tier));
+      selectTier = tier;
+      return result;
+    } catch (err) {
+      // Only a 400 can mean a missing column; a throttle or a refusal must
+      // never read as "the columns aren't there".
+      const missing = err instanceof GraphError && err.status === 400;
+      if (!missing || tier === SELECT_TIERS.length - 1) throw err;
+    }
+  }
+}
+
+const ISSUE82_WRITE_COLUMNS = ["LeadTime", "CustomerDataRev", "StatusNote", "AssignedToLookupId"];
+
+function refuseMissingColumns(fields: Record<string, unknown>): void {
+  if (!quoteFolderColumnAvailable() && "ProjectFolder" in fields) {
+    throw new Error(
+      "The project folder can't be linked yet: the Quotes list has no ProjectFolder column. " +
+        "Run scripts/create-quote-lists.ps1 to add it.",
+    );
+  }
+  if (!quoteIssue82ColumnsAvailable() && ISSUE82_WRITE_COLUMNS.some((c) => c in fields)) {
+    throw new Error(
+      "Lead time, customer data revision, the status note and Assigned can't be saved yet: the Quotes list hasn't " +
+        "got those columns. Run scripts/create-quote-lists.ps1 to add them.",
+    );
+  }
+}
+
+/** Leave out of a create whatever the list was found without — it would refuse the whole POST. */
+function dropMissingColumns(fields: Record<string, unknown>): void {
+  if (!quoteFolderColumnAvailable()) delete fields.ProjectFolder;
+  if (!quoteIssue82ColumnsAvailable()) for (const c of ISSUE82_WRITE_COLUMNS) delete fields[c];
+}
+
+/** The PMO directory, best-effort: a refused read degrades a person to "User #n", never loses the list. */
+function pmoDirectory(): Promise<Map<number, Person>> {
+  return listSiteUserDirectory(SITES.pmo).catch(() => new Map<number, Person>());
+}
+
 /** Every quote revision, newest first. `[]` when the list isn't configured. */
 export async function listQuotes(): Promise<Quote[]> {
   if (USE_MOCK) return mockDelay([...quoteMockDb.quotes].sort(compareQuotes).map(quoteMockClone.quote));
   if (!SP_QUOTES_LIST_ID) return [];
-  const items = await graphFetchAll<GraphListItem>(
-    `${listPath(SP_QUOTES_LIST_ID)}?$select=${QUOTE_ITEM_LEVEL_SELECT}&$expand=fields($select=${QUOTE_SELECT})&$top=999`,
-  );
-  return items.map(toQuote).sort(compareQuotes);
+  const listId = SP_QUOTES_LIST_ID;
+  const [items, siteUsers] = await Promise.all([
+    readWithColumnFallback((select) =>
+      graphFetchAll<GraphListItem>(
+        `${listPath(listId)}?$select=${QUOTE_ITEM_LEVEL_SELECT}&$expand=fields($select=${select})&$top=999`,
+      ),
+    ),
+    pmoDirectory(),
+  ]);
+  const quotes = items.map(toQuote);
+  attachQuotePeople(quotes, siteUsers);
+  return quotes.sort(compareQuotes);
 }
 
 /**
@@ -132,13 +245,19 @@ export async function getQuote(id: number): Promise<Quote | null> {
     return mockDelay(found ? quoteMockClone.quote(found) : null);
   }
   if (!SP_QUOTES_LIST_ID) return null;
-  const item = await graphFetch<GraphListItem>(
-    `${listPath(SP_QUOTES_LIST_ID)}/${id}?$select=${QUOTE_ITEM_LEVEL_SELECT}&$expand=fields($select=${QUOTE_SELECT})`,
+  const listId = SP_QUOTES_LIST_ID;
+  const item = await readWithColumnFallback((select) =>
+    graphFetch<GraphListItem>(
+      `${listPath(listId)}/${id}?$select=${QUOTE_ITEM_LEVEL_SELECT}&$expand=fields($select=${select})`,
+    ),
   ).catch((err: unknown) => {
     if (isNotFound(err)) return null;
     throw err;
   });
-  return item ? toQuote(item) : null;
+  if (!item) return null;
+  const quote = toQuote(item);
+  if (quote.assignedTo && !quote.assignedTo.displayName) attachQuotePeople([quote], await pmoDirectory());
+  return quote;
 }
 
 /** Every Title on the list — the numbering input. A FRESH read, never the cache. */
@@ -165,6 +284,8 @@ export interface QuoteCreateInput {
   budgetaryText: string;
   quoteNotes: string;
   customerReference?: string;
+  customerDataRev?: string;
+  leadTime?: string;
   customerType?: QuoteCustomerType | null;
   /** The caller adds the creator; resolved against PMO here. */
   watchers: Person[];
@@ -193,6 +314,7 @@ async function postQuote(numbering: QuoteNumbering, body: QuoteRowBody): Promise
       ...numbering,
       customerId: body.customerId,
       status: body.status,
+      statusNote: "",
       validityDays: body.validityDays,
       contactName: body.contactName.trim(),
       contactEmail: body.contactEmail.trim(),
@@ -200,8 +322,12 @@ async function postQuote(numbering: QuoteNumbering, body: QuoteRowBody): Promise
       budgetaryText: body.budgetaryText,
       quoteNotes: body.quoteNotes,
       customerReference: (body.customerReference ?? "").trim(),
+      customerDataRev: (body.customerDataRev ?? "").trim(),
+      leadTime: (body.leadTime ?? "").trim(),
+      assignedTo: body.assignedTo ? { ...body.assignedTo } : null,
       customerType: body.customerType ?? null,
       projectContext: body.projectContext ?? "",
+      projectFolder: (body.projectFolder ?? "").trim(),
       alternates: (body.alternates ?? []).map((r) => ({ designator: r.designator, sources: r.sources.map((x) => ({ ...x })), reason: r.reason })),
       alternatesCorrupt: false,
       comments: parseCommunication(body.communication ?? ""),
@@ -220,8 +346,14 @@ async function postQuote(numbering: QuoteNumbering, body: QuoteRowBody): Promise
   }
 
   const listId = requireListId("create a quote");
-  const watchers = await resolveQuotePeople(body.watchers);
-  const fields = buildQuoteCreateFields({ ...body, ...numbering, watchers });
+  const [watchers, assignedTo] = await Promise.all([
+    resolveQuotePeople(body.watchers),
+    body.assignedTo ? resolvePersonLookupId(SITES.pmo, SP_PMO_SITE_URL, body.assignedTo) : null,
+  ]);
+  const fields = buildQuoteCreateFields({ ...body, ...numbering, watchers, assignedTo });
+  // A new rev carries these forward — unless the list is known to lack the
+  // column, when sending it would refuse the whole create.
+  dropMissingColumns(fields);
   const created = await graphFetch<GraphListItem>(listPath(listId), {
     method: "POST",
     body: JSON.stringify({ fields }),
@@ -260,7 +392,7 @@ export async function createQuote(input: QuoteCreateInput): Promise<Quote> {
     },
     {
       customerId: input.customerId,
-      status: input.status ?? "Draft",
+      status: input.status ?? "",
       validityDays: input.validityDays,
       contactName: input.contactName,
       contactEmail: input.contactEmail,
@@ -268,6 +400,8 @@ export async function createQuote(input: QuoteCreateInput): Promise<Quote> {
       budgetaryText: input.budgetaryText,
       quoteNotes: input.quoteNotes,
       customerReference: input.customerReference,
+      customerDataRev: input.customerDataRev,
+      leadTime: input.leadTime,
       customerType: input.customerType ?? null,
       watchers: input.watchers,
     },
@@ -316,8 +450,56 @@ export async function updateQuoteFields(id: number, changes: QuotePatch, previou
   if (USE_MOCK) return mockReplace(id, (q) => applyQuotePatch(q, changes));
   const fields = buildQuoteUpdateFields(changes, previous);
   if (Object.keys(fields).length === 0) return previous;
+  refuseMissingColumns(fields);
   return patchQuoteColumns(id, fields);
 }
+
+/**
+ * Set or clear who the quote is Assigned to (BusinessIT#82). A single person:
+ * a BARE integer, resolved against the PMO site, and REFUSED — never written
+ * as null — when the person can't be resolved. A newly assigned person is
+ * folded into Watchers in the SAME PATCH (the house assign-path rule), from a
+ * fresh read so a watcher added elsewhere isn't clobbered; clearing removes
+ * nobody.
+ */
+export async function setQuoteAssignedTo(id: number, person: Person | null): Promise<Quote> {
+  if (USE_MOCK) {
+    return mockReplace(id, (q) => ({
+      ...q,
+      assignedTo: person ? { ...person } : null,
+      watchers: person ? withWatcher(q.watchers, person) : q.watchers,
+    }));
+  }
+  const fields: Record<string, unknown> = { AssignedToLookupId: null };
+  refuseMissingColumns(fields);
+  if (person) {
+    const resolved = await resolvePersonLookupId(SITES.pmo, SP_PMO_SITE_URL, person);
+    if (!resolved?.lookupId) {
+      throw new Error(
+        `Couldn't assign the quote to ${person.displayName || person.email || "that person"}: ` +
+          "SharePoint has no user record for them on the PMO site, and one couldn't be created.",
+      );
+    }
+    fields.AssignedToLookupId = resolved.lookupId;
+    const current = await getQuote(id);
+    if (!current) throw new Error(`Quote ${id} not found`);
+    const watchers = await resolveQuotePeople(withWatcher(current.watchers, resolved));
+    if (watchers.some((p) => p.lookupId)) Object.assign(fields, multiPersonField("Watchers", watchers));
+  }
+  return patchQuoteColumns(id, fields);
+}
+
+/** Watchers plus one person, once — matched on email, else lookupId. */
+export function withWatcher(watchers: Person[], person: Person): Person[] {
+  const email = person.email?.toLowerCase();
+  const already = watchers.some(
+    (w) =>
+      (email && w.email?.toLowerCase() === email) ||
+      (!email && person.lookupId !== undefined && w.lookupId === person.lookupId),
+  );
+  return already ? watchers : [...watchers, person];
+}
+
 
 /** Replace the Watchers list (resolved against PMO; refused if nobody resolves). */
 export async function setQuoteWatchers(id: number, people: Person[]): Promise<Quote> {
