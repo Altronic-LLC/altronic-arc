@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "@/test/render";
 import { __resetQuoteMockStores, quoteMockDb } from "@/data/quoteMockData";
@@ -90,6 +90,35 @@ describe("QuoteProjectFolderCard", () => {
     expect(crumbs).not.toHaveTextContent("IC Quotes");
     await userEvent.click(within(crumbs).getByRole("button", { name: DEMO_QUOTE_FOLDER }));
     expect(await screen.findByRole("list", { name: `Contents of ${DEMO_QUOTE_FOLDER}` })).toBeInTheDocument();
+  });
+
+  it("files dropped on the card upload into the folder on screen", async () => {
+    renderCard(2);
+    const list = await screen.findByRole("list", { name: `Contents of ${DEMO_QUOTE_FOLDER}` });
+    const file = new File(["x"], "Dropped spec.pdf", { type: "application/pdf" });
+    // Onto a FILE's row — not a folder — so it lands in the folder on screen.
+    fireEvent.drop(within(list).getByText("Customer RFQ 4471.pdf"), {
+      dataTransfer: { files: [file], types: ["Files"] },
+    });
+    expect(await within(list).findByText("Dropped spec.pdf")).toBeInTheDocument();
+  });
+
+  it("files dropped on a subfolder's row upload INTO that subfolder", async () => {
+    renderCard(2);
+    const list = await screen.findByRole("list", { name: `Contents of ${DEMO_QUOTE_FOLDER}` });
+    const file = new File(["x"], "Rev C drawing.pdf", { type: "application/pdf" });
+    const drawings = within(list).getByRole("button", { name: /Drawings/ });
+    fireEvent.dragEnter(drawings, { dataTransfer: { types: ["Files"] } });
+    fireEvent.dragOver(drawings, { dataTransfer: { types: ["Files"] } });
+    expect(screen.getByText(/Drop to upload into Drawings\./)).toBeInTheDocument();
+    fireEvent.drop(drawings, { dataTransfer: { files: [file], types: ["Files"] } });
+    // Not in the folder on screen…
+    await waitFor(() => expect(toast).toHaveBeenCalled());
+    expect(within(list).queryByText("Rev C drawing.pdf")).toBeNull();
+    // …but in Drawings.
+    await userEvent.click(drawings);
+    const inner = await screen.findByRole("list", { name: "Contents of Drawings" });
+    expect(await within(inner).findByText("Rev C drawing.pdf")).toBeInTheDocument();
   });
 
   it("without the edit right, says who can set one up and offers no create", () => {

@@ -13,7 +13,7 @@ import {
 // =============================================================================
 // A new component's Description, picked rather than typed — the old Power
 // App's two dropdowns (Tim, 2026-09-28), with a control category in front on
-// the 722/723 Controlled Parts lists (2026-09-29; "Control category" and its Other
+// the 722/723 Controlled Parts lists (2026-09-29; "Control category" and its COO-CNTL
 // choice, 2026-11-23). Type stays disabled until a Description is picked,
 // and offers only that Description's types. What it saves as is shown under
 // the dropdowns, so nobody is surprised by the capitals.

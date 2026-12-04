@@ -58,6 +58,8 @@ function model(overrides: Partial<QuotePdfModel> = {}): QuotePdfModel {
     contactName: "Jane Buyer",
     contactEmail: "jane.buyer@example.com",
     customerReference: "",
+    customerDataRev: "",
+    leadTime: "",
     preparedBy: { name: "Ray White", email: "ray.white@altronic-llc.com" },
     assemblies: [
       {
@@ -70,6 +72,9 @@ function model(overrides: Partial<QuotePdfModel> = {}): QuotePdfModel {
         quotedQty: 1,
         quotedUnitPrice: 2500,
         lineTotal: 2500,
+        moq: "",
+        lineNotes: "",
+        lineTable: null,
       },
       {
         lineNo: 1,
@@ -85,6 +90,9 @@ function model(overrides: Partial<QuotePdfModel> = {}): QuotePdfModel {
         quotedQty: 12,
         quotedUnitPrice: 1111.1,
         lineTotal: 13333.2,
+        moq: "",
+        lineNotes: "",
+        lineTable: null,
       },
     ],
     quoteTotal: 15833.2,
@@ -295,6 +303,9 @@ describe("the quote PDF", () => {
       quotedQty: 3,
       quotedUnitPrice: 100 + i,
       lineTotal: 1000 + i,
+      moq: "",
+      lineNotes: "",
+      lineTable: null,
     }));
     const doc = await buildQuotePdfDocument(model({ assemblies }), { compress: false, logoBase64: null });
     expect(doc.getNumberOfPages()).toBeGreaterThan(1);
@@ -333,6 +344,9 @@ describe("the quote PDF", () => {
             quotedQty: 1,
             quotedUnitPrice: 10,
             lineTotal: 10,
+            moq: "",
+            lineNotes: "",
+            lineTable: null,
           },
         ],
       }),
@@ -435,6 +449,9 @@ describe("the quote PDF", () => {
       quotedQty: 1,
       quotedUnitPrice: 100 + i,
       lineTotal: 100 + i,
+      moq: "",
+      lineNotes: "",
+      lineTable: null,
     }));
     const { text, pages, raw } = await render(model({ assemblies }));
     expect(pages).toBeGreaterThan(1);

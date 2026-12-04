@@ -3035,6 +3035,354 @@ const SECTIONS: ManualSection[] = [
     ),
   },
   {
+    id: "shop-floor-management",
+    title: "Shop Floor Management",
+    group: "Operations",
+    keywords: [
+      "shop floor",
+      "work center",
+      "workcenter",
+      "schedule",
+      "sap",
+      "queue",
+      "next up",
+      "running",
+      "late",
+      "missing parts",
+      "waiting",
+      "operation",
+      "production order",
+      "old orders",
+      "kiosk",
+      "board",
+      "badge",
+      "start",
+      "finish",
+      "release",
+      "left running",
+      "settings",
+      "pilot",
+      "area",
+      "areas",
+      "supervisor",
+      "hot",
+      "priority",
+      "order priority",
+      "build request",
+      "build requests",
+      "manufacturing engineer",
+    ],
+    searchText:
+      "Shop Floor Management shows every work center's open operations from SAP. Reach it from the Shop Floor Management card on the Dashboard or the Departments menu under Operations. It's in a pilot with ARC admins and area supervisors for now; everyone else sees it as coming soon until it goes live, while the kiosk boards work for everyone. The top tiles add up the whole plant: Running, In queue, Late, At risk, Behind, Started in SAP, Missing parts and Waiting. Running means somebody started the job at a work center board. Late means a queued job's order is past its due date, split into 1 to 3 days and 4 or more days late. At risk means a queued job isn't late yet, but its order has more standard work left — this step and every later step, wherever it's done — than its work center has working time before the order's due date: working days come from SAP's factory calendar, hours from the work center's shifts a day and the plant's shift times. The jobs queued ahead of it at its work center, and the ones running there, count too: they clear as many at a time as the work center runs at once, and a job can't start until one of them is done. A job with no standard time, or no due date, is never marked At risk. Hover the At risk chip to see the work needed and the time left. Behind means the job is past its scheduled start but its order isn't due yet. Started in SAP means SAP shows the work as partly confirmed but nobody is on it at a board; scanning in at the board makes it Running. Missing parts means the order has SAP's missing parts status and can't be started. Waiting means an earlier milestone step on the same order isn't confirmed yet. Operations on old orders, scheduled over 90 days ago and never closed, are left out of the counts. The table lists each work center with its counts and its next-up job, the lowest in SAP's queue order, with a red late chip if it's already late. Work centers with nothing open are hidden until you tick the box. Columns sort and filter from their headers. Pick a work center to see its queue: the next-up job at the top, red when late, then every operation in board order, running first, then the queue in SAP's order, then waiting, missing parts and unscheduled. Tick the box to show old orders. All times are plant time. The top right says when SAP's schedule was last loaded; SAP's copy refreshes every 30 minutes, and the line turns amber if the last load is over an hour old. Reading the schedule needs access to SAP data in Fabric; if your account doesn't have it, the screen says so. Each work center has a full-screen kiosk board for a screen on the floor: press Open kiosk board on the work center's page, and use that address as the kiosk browser's start page (it ends in kiosk?wc= and the work center number). Opened with no work center, it lists them to pick from. The board shows the work center's counts, the next-up job (red when it's late, with how many days), the queue behind it with each job's status, and what's running. Two running jobs always show; when more are running, tap the + more button to see them all and tap one to select it. Tap a job to select it, then scan your badge: the board shows your name. Press Start: the job moves to Running with your name and how long it's been going, on every screen within seconds. If somebody started it a moment before you, the board says who. You can have one job running at a time; starting another closes your first one, which goes back to the queue. To finish, tap your running job, scan your badge and press Finish; only the person who started a job can finish it. A finished job leaves the board until SAP confirms it. A job Started in SAP can be scanned in like any other. The board picks up SAP's new schedule by itself every half hour. The badge and the selection clear after a minute untouched, so the next person never acts under your badge. The work center's name sits on its own line under the number. Jobs left running: each work center has a limit, 16 hours unless an ARC admin set another. A running job open past it turns amber on the board, showing how long it's been open and the limit. Where the work center allows it, the boards then close the job and put it back in the queue, which frees the operator's badge; where it doesn't, for work centers with jobs that run longer, the job stays amber until it's finished or released. ARC admins manage this from Settings & open jobs on the Shop Floor Management page: turn the automatic close on or off and set the limit for every work center or one at a time, and see every open job with how long it's been open, with a Release button that puts it back in the queue. Changes reach the boards within five minutes. The same settings say how many shifts a day each work center runs, 1, 2 or 3, for every work center and for each one that differs; it decides how much working time a work center has for At risk. They also say how many jobs each work center runs at once: 1 for a machine, the number of technicians for a bench area like Digital QC. One job is always one person, so this doesn't make a job faster; it sets how quickly the queue in front of a job clears. Shift times are plant-wide (shift 1, 2 and 3, a start and an end each), set with Change shift times; time two shifts overlap counts once. Std time left on a work center's page is the labor time SAP's routing gives for what's left of a job, and Order work left adds the order's later steps wherever they're done; a job whose routing has no labor time says No std time. Areas: an ARC admin groups work centers into areas and names each area's supervisors, on Settings & open jobs; a work center can be in more than one area. A supervisor's Shop Floor Management page opens on their own area, or on My areas if they look after several. The Showing picker at the top switches to another area, to All work centers, or to the work centers in no area, and the choice is in the page's address, so you can bookmark it. The tiles and the work center list then cover just that selection. With an area picked, Late, at risk and behind lists every late, at-risk or behind job across its work centers, most overdue first; tap one to open its work center. All work centers adds a row of totals for each area (a work center in two areas counts in both) and an Area column. Supervisors also see Open jobs, the jobs running in their areas, and can release one left running there; ARC admins can release any. During the pilot, supervisors open the page by its address. Order priority: planners set a priority on an order in SAP. A HOT order (priority 1) goes to the top of SAP's queue and carries a violet HOT badge everywhere it shows: on the kiosk's Next up and rows (including a hot job that's waiting or missing parts) and on the supervisor screens, which also have a Hot tile, a Hot column and a Hot jobs only box. An M order (planners' missing parts) is hidden on the kiosks, unless somebody is already on it, so it is never Next up and doesn't count in the kiosk's tiles; supervisors still see it, marked M · parts, with an M (hidden on kiosk) tile. A B order is a build request and carries a Build request chip; other codes show as Priority and the code. Build requests: a page listing every build-request order in SAP, each with all its steps, including done steps and orders not yet released, grouped Not released, In work and Completed. Each order shows its state (Release blocked when SAP refused the release), how many steps are done, the step it's at now, and Missing parts or Old where they apply. An open step of a released order shows where it is on the floor now: queued and its place in SAP's queue, running and who, or waiting on an earlier step. Steps SAP closed when a later milestone was confirmed say backflushed. Search, sort, expand and collapse, and show material consumption steps if you need them. Only ARC admins and the supervisors of an area ticked Build requests can open it; an ARC admin ticks Build requests on the area in Settings & open jobs and makes the Manufacturing Engineer its supervisor. Such an area needs no work centers. Open it from Build requests on the Shop Floor Management page, or by its address. Queue and Orders: a work center's page, and Shop Floor Management with an area picked, switch between Queue (one row per step here) and Orders. Orders lists every order with a step open there, in queue order; tap one to open its whole route: the steps already done (from SAP's confirmations, so they show the step number and work center but not the description), the step it's at, what's left and which work center it's waiting on, with the steps there marked Here. Steps SAP closed with no confirmation aren't listed. Your choice is remembered in this browser. All work centers has no Orders view. The kiosk shows each job's operation description under its order and op number in the queue, on its own line above the material on Next up, and first on the running cards.",
+    render: () => (
+      <>
+        <P>
+          <strong>Shop Floor Management</strong> shows every work center's open
+          operations from SAP. Reach it from the <strong>Shop Floor Management</strong>{" "}
+          card on the Dashboard or the Departments menu under{" "}
+          <strong>Operations</strong>. It's in a pilot with ARC admins and area
+          supervisors for now: everyone else sees it as coming soon until it goes
+          live. The kiosk boards work for everyone.
+        </P>
+        <H3>The plant at a glance</H3>
+        <UL>
+          <LI>
+            <strong>Running</strong>: somebody started the job at a work center board.
+          </LI>
+          <LI>
+            <strong>Late</strong> (red): a queued job whose <strong>order</strong> is past
+            its due date, split into 1 to 3 days and 4 or more days.
+          </LI>
+          <LI>
+            <strong>At risk</strong> (red outline): the job isn't late yet, but its
+            order has more standard work left — this step and every later step,
+            wherever it's done — than its work center has working time before the
+            order is due. Working days come from SAP's factory calendar. Hours come from
+            the work center's own shifts a day if an admin has set them, else its shift
+            in SAP with breaks taken off, else the default — with time two shifts
+            overlap counted once. The jobs queued ahead of it at its work center, and
+            the ones running there, count too — cleared as many at a time as the work
+            center runs at once. Hover the chip for the work needed, the work ahead and
+            the time left.
+            A job with no standard time or no due date is never marked At risk.
+          </LI>
+          <LI>
+            <strong>Behind</strong> (amber): the job is past its scheduled start, but
+            its order isn't due yet. A job that is both at risk and behind shows At risk.
+          </LI>
+          <LI>
+            <strong>Started in SAP</strong>: SAP shows the work as partly confirmed, but
+            nobody is on it at a board. Scanning in at the board makes it Running. Once
+            ARC has looked up its last confirmation it reads{" "}
+            <strong>Active in SAP</strong> — confirmed today or on the two working days
+            before (some work centers confirm a day or two late) — and is listed after
+            the queue, or <strong>Idle in SAP</strong>, with how many days since, and is
+            listed last. Hover the status on a work center's page for when it was last
+            confirmed.
+          </LI>
+          <LI>
+            <strong>Missing parts</strong>: the order has SAP's missing parts status
+            and can't be started.
+          </LI>
+          <LI>
+            <strong>Waiting</strong>: an earlier milestone step on the same order
+            isn't confirmed yet.
+          </LI>
+          <LI>
+            Operations on <strong>old orders</strong> (scheduled over 90 days ago and
+            never closed) are left out of the counts.
+          </LI>
+        </UL>
+        <P>
+          The table lists each work center with its counts and its{" "}
+          <strong>next-up</strong> job, the lowest in SAP's queue order, with a red
+          chip if it's already late. Work centers with nothing open are hidden until
+          you tick the box. Columns sort and filter from their headers.
+        </P>
+        <H3>One work center</H3>
+        <P>
+          Pick a work center to see its queue: the next-up job at the top (red when
+          late), then every operation in board order: running, the queue in SAP's
+          order, waiting, missing parts and unscheduled. Tick the box to show old
+          orders.
+        </P>
+        <P>
+          <strong>Std time left</strong> is the labor time SAP's routing gives for
+          what's left of the job (quantity left times minutes per piece, without
+          setup). <strong>Order work left</strong> adds the order's later steps,
+          wherever they're done, since all of them have to be finished by the
+          order's due date; it doesn't count time waiting in other queues. A job
+          whose routing has no labor time says <strong>No std time</strong>: how
+          long it takes is unknown, not nothing. The kiosk's Next up shows the
+          job's own time.
+        </P>
+        <H3>How current it is</H3>
+        <P>
+          All times are plant time. The top right says when SAP's schedule was last
+          loaded. SAP's copy refreshes every 30 minutes, and the line turns amber if
+          the last load is over an hour old. Reading the schedule needs access to SAP
+          data in Fabric; if your account doesn't have it, the screen says so.
+        </P>
+        <H3>The kiosk board</H3>
+        <UL>
+          <LI>
+            Each work center has a full-screen board for a screen on the floor. Press{" "}
+            <strong>Open kiosk board</strong> on the work center's page and use that
+            address as the kiosk browser's start page. Opened with no work center, it
+            lists them to pick from.
+          </LI>
+          <LI>
+            It shows the counts, the <strong>next-up</strong> job (red when its order is
+            late, with how many days), the queue behind it with Late, At risk and Behind marked,
+            the jobs Started in SAP, and what's running. The list below Next up holds
+            every job: <strong>swipe up</strong> to get past very late ones to the jobs
+            behind them. It says how many more are below, <strong>Back to top</strong>{" "}
+            returns to the start, and it goes back to the top by itself after a minute
+            untouched. Two running
+            jobs always show; when more are running, tap <strong>+ more running</strong>{" "}
+            to see them all, and tap one to select it.
+          </LI>
+          <LI>
+            Tap a job, scan your badge (the board shows your name) and press{" "}
+            <strong>Start</strong>. The job moves to Running with your name and how
+            long it's been going, on every screen within seconds. If somebody started it
+            a moment before you, the board says who.
+          </LI>
+          <LI>
+            You can have <strong>one job</strong> running at a time: starting another
+            closes your first one, which goes back to the queue.
+          </LI>
+          <LI>
+            To finish, tap your running job, scan your badge and press{" "}
+            <strong>Finish</strong>. Only the person who started a job can finish it. A
+            finished job leaves the board until SAP confirms it. A job{" "}
+            <strong>Started in SAP</strong> can be scanned in like any other.
+          </LI>
+          <LI>
+            The board picks up SAP's new schedule by itself every half hour; nobody
+            needs to refresh it.
+          </LI>
+          <LI>
+            The badge and the selection clear after a minute untouched, so the next
+            person never acts under your badge.
+          </LI>
+          <LI>
+            <strong>Performance</strong> (bottom right, beside Schedule) shows what SAP's
+            confirmations say the work center turned out: good pieces, first-pass yield
+            (good ÷ good + scrap) and earned hours (good pieces × their standard time),
+            today and since Monday, and earned hours for each of the last working days.
+            Today counts what's confirmed in SAP so far, and work confirmed late shows on
+            the day it's posted. Where the jobs have no standard time in SAP, earned hours
+            say they can't be counted. It also lists the late and at-risk jobs in this
+            work center's queue. Figures are for the work center only, never for a
+            person.
+          </LI>
+          <LI>
+            Efficiency, utilization, job performance, on-time operations and who's
+            clocked in need time on the job from badge scans, which the boards don't
+            record yet; Performance says so rather than guess. After a minute untouched
+            the board goes back to Schedule.
+          </LI>
+        </UL>
+        <H3>Jobs left running</H3>
+        <UL>
+          <LI>
+            Each work center has a limit: 16 hours unless an ARC admin set another. A
+            running job open past it turns <strong>amber</strong> on the board, showing
+            how long it's been open and the limit.
+          </LI>
+          <LI>
+            Where the work center allows it, the boards then close the job and put it
+            back in the queue, which frees the operator's badge. Where it doesn't (for
+            work centers whose jobs run longer), the job stays amber until it's
+            finished or released.
+          </LI>
+          <LI>
+            ARC admins manage this from <strong>Settings &amp; open jobs</strong> on the
+            Shop Floor Management page: turn the automatic close on or off and set the
+            limit for every work center or one at a time, and see every open job with
+            how long it's been open. <strong>Release</strong> puts a job back in the
+            queue and frees the operator's badge. Changes reach the boards within five
+            minutes.
+          </LI>
+          <LI>
+            The same settings say how many <strong>shifts a day</strong> each work
+            center runs: 1, 2 or 3, at the plant's shift times. With SAP's factory
+            calendar it gives the working time left before an order is due, which the
+            boards use to flag jobs at risk. A work center that isn't set here uses its
+            shift in SAP (with its breaks taken off), and the default only where SAP has
+            none; set one here only where SAP's hours are wrong.
+          </LI>
+          <LI>
+            <strong>Shift hours from SAP</strong> on the settings page lists every work
+            center's shift, breaks and people from its capacity in SAP, and which hours
+            At risk uses for it. SAP's number of people is also used as{" "}
+            <strong>jobs at once</strong> where that isn't set here. A shift in SAP giving
+            under an hour's work a day isn't used. SAP's hours are changed in SAP.
+          </LI>
+          <LI>
+            <strong>Shift times</strong> are plant-wide: shift 1, 2 and 3, each a start
+            and an end time. A work center running 2 shifts works shifts 1 and 2, and
+            time two shifts overlap counts once. A shift that ends before it starts
+            runs past midnight. <strong>Change shift times</strong> on the settings
+            page sets them.
+          </LI>
+        </UL>
+        <H3>Areas and supervisors</H3>
+        <UL>
+          <LI>
+            An ARC admin groups work centers into <strong>areas</strong> and names each
+            area's supervisors, under Areas on <strong>Settings &amp; open jobs</strong>.
+            A work center can be in more than one area.
+          </LI>
+          <LI>
+            A supervisor's Shop Floor Management page opens on their own area, or on{" "}
+            <strong>My areas</strong> if they look after several. The{" "}
+            <strong>Showing</strong> picker at the top switches to another area, to{" "}
+            <strong>All work centers</strong>, or to the work centers in no area. The
+            choice is in the page's address, so you can bookmark it. The tiles and the
+            work center list cover just that selection.
+          </LI>
+          <LI>
+            With an area picked, <strong>Late and behind</strong> lists every late or
+            behind job across its work centers, most overdue first. Tap one to open its
+            work center.
+          </LI>
+          <LI>
+            <strong>All work centers</strong> adds a row of totals for each area (a work
+            center in two areas counts in both) and an Area column. Pick an area to
+            narrow to it.
+          </LI>
+          <LI>
+            Supervisors also see <strong>Open jobs</strong>: the jobs running in their
+            areas, and a <strong>Release</strong> button for one left running there. ARC
+            admins can release any job. During the pilot, supervisors open Shop Floor
+            Management by its address.
+          </LI>
+        </UL>
+        <H3>Order priority</H3>
+        <UL>
+          <LI>
+            Planners set a priority on an order in SAP. A <strong>HOT</strong> order
+            (priority 1) goes to the top of SAP's queue and carries a violet HOT badge
+            wherever it shows: the kiosk's Next up and job rows (including a hot job
+            that's waiting or missing parts) and the supervisor screens.
+          </LI>
+          <LI>
+            The supervisor screens add a <strong>Hot</strong> tile, a Hot column per
+            work center and a <strong>Hot jobs only</strong> box, on the plant-wide page
+            and on each work center's page.
+          </LI>
+          <LI>
+            An <strong>M</strong> order (planners' missing parts) is hidden on the
+            kiosks, unless somebody is already on it, so it is never Next up and the
+            kiosk's tiles leave it out. Supervisors still see it, marked{" "}
+            <strong>M · parts</strong>, with an <strong>M (hidden on kiosk)</strong>{" "}
+            tile.
+          </LI>
+          <LI>
+            A <strong>B</strong> order is a build request and carries a{" "}
+            <strong>Build request</strong> chip. Any other code shows as Priority and
+            the code.
+          </LI>
+        </UL>
+        <H3>Queue and Orders</H3>
+        <UL>
+          <LI>
+            A work center's page, and Shop Floor Management with an area picked, switch
+            between <strong>Queue</strong> (one row per step there) and{" "}
+            <strong>Orders</strong>. Your choice is remembered in this browser. All work
+            centers has no Orders view.
+          </LI>
+          <LI>
+            Orders lists every order with a step open there, in queue order. Tap one to
+            open its whole route: the steps already done, the step it's at, what's left,
+            and which work center it's waiting on. The steps there are marked{" "}
+            <strong>Here</strong>.
+          </LI>
+          <LI>
+            Done steps come from SAP's confirmations, so they show the step number and
+            work center but not its description. A step SAP closed with no confirmation
+            isn't listed.
+          </LI>
+          <LI>
+            The kiosk shows each job's operation description under its order and op
+            number in the queue, on its own line above the material on Next up, and first
+            on the running cards.
+          </LI>
+        </UL>
+        <H3>Build requests</H3>
+        <UL>
+          <LI>
+            <strong>Build requests</strong> lists every build-request order in SAP with
+            all its steps, done steps and orders not yet released included, grouped{" "}
+            <strong>Not released</strong>, <strong>In work</strong> and{" "}
+            <strong>Completed</strong>.
+          </LI>
+          <LI>
+            Each order shows its state (<strong>Release blocked</strong> when SAP refused
+            the release), how many steps are done, the step it's at now, and Missing
+            parts or Old where they apply. Tap an order to open or close its steps.
+          </LI>
+          <LI>
+            An open step of a released order shows where it is on the floor now: queued
+            with its place in SAP's queue, running and who's on it, or waiting on an
+            earlier step. A step SAP closed when a later milestone was confirmed says{" "}
+            <strong>backflushed</strong>.
+          </LI>
+          <LI>
+            Only ARC admins and the supervisors of an area ticked{" "}
+            <strong>Build requests</strong> can open it. An ARC admin ticks it on the
+            area in Settings &amp; open jobs and makes the Manufacturing Engineer the
+            area's supervisor; such an area needs no work centers. Open it from{" "}
+            <strong>Build requests</strong> on the Shop Floor Management page, or by its
+            address.
+          </LI>
+        </UL>
+      </>
+    ),
+  },
+  {
     id: "conformal-coating-checks",
     title: "Conformal Coating Checks",
     group: "Operations",
@@ -5961,6 +6309,15 @@ const SECTIONS: ManualSection[] = [
           different, and it stops following.
         </P>
         <P>
+          <strong>Vendor Name</strong> suggests the names on the Suppliers
+          list as you type. Picking one spells the vendor the way the
+          supplier&rsquo;s page looks for it, so the entry shows in that
+          supplier&rsquo;s <strong>MRB</strong> card. You can still type a
+          vendor that isn&rsquo;t on the list. An entry whose vendor matches a
+          supplier links to it beside the Vendor Name on the entry&rsquo;s
+          page.
+        </P>
+        <P>
           <strong>Panel department</strong> is a Yes / No that starts at{" "}
           <strong>No</strong>. Set it to Yes when the entry came from the panel
           department, so the panel team&rsquo;s entries can be sorted and
@@ -6103,6 +6460,9 @@ const SECTIONS: ManualSection[] = [
       "supplier issue tracker",
       "supplier issue tracking",
       "core competency",
+      "category",
+      "sub-category",
+      "supplier category",
       "assigned buyer",
       "point of contact",
       "business partner number",
@@ -6117,7 +6477,7 @@ const SECTIONS: ManualSection[] = [
       "sap onboarding",
     ],
     searchText:
-      "The SRM Tool at /supply-chain/suppliers, under Departments > Supply Chain, backed by three lists on the Altronic_PMO SharePoint site: Suppliers List, Supplier Contact List and Supplier Issue Tracker. Suppliers List is the anchor — open a supplier to see their contacts and open issues; the other two lists have no screens of their own. A Supplier Onboarding link next to New Supplier opens Medius, Cooper's supplier-onboarding tool for SAP, in a new tab — a plain link today, with no automatic sync back into this list yet. A supplier carries a Company Name, Business Partner Number, Address, Website, Status (Active, Phase Out, Archive, Indirect), Core Competency (a multi-choice of ~59 material/part categories), an Assigned Buyer, a Point of Contact, Watchers, Notes, Supplier Score, a Primary Supply Focus, a Panels Only Yes/No flag, four performance figures (Supplier Performance Rate, Quality Performance, Logistical Performance and All Deliveries) you can edit from the Edit scores button on the sidebar, and a Logo image when one is on file — Change and Remove links on the detail page let anyone add, swap or remove a supplier's logo (an image under 5MB) without going to SharePoint. The supplier list searches by company name and BP number and filters by Status and Core Competency; each row shows the supplier's logo when it has one. A supplier's website shows under its name on its page, as a link; with none on file, Add website opens Details. A contact has a Contact Category (Quality, Accounting, Customer Service), shown on its row. Core Competency and Contact Category offer whatever choices the lists have in SharePoint. Contacts and Issues each expand into a card on the supplier's page with their own fields, comments, watchers and attachments — the same expandable-card pattern Build Request parts use. Supplier Contacts have no delete on Suppliers or Issues — a supplier is the anchor other records point at, and an issue is closed by resolving it, not removing it; contacts can be removed. Adding a contact asks which supplier it belongs to — prefilled to the supplier whose page you opened it from, changeable before you save, and required, since a contact with no supplier appears on no screen. Any signed-in user can add, edit, comment on and watch a supplier, a contact or an issue.",
+      "The SRM Tool at /supply-chain/suppliers, under Departments > Supply Chain, backed by three lists on the Altronic_PMO SharePoint site: Suppliers List, Supplier Contact List and Supplier Issue Tracker. Suppliers List is the anchor — open a supplier to see their contacts and open issues; the other two lists have no screens of their own. A Supplier Onboarding link next to New Supplier opens Medius, Cooper's supplier-onboarding tool for SAP, in a new tab — a plain link today, with no automatic sync back into this list yet. A supplier carries a Company Name, Business Partner Number, Address, Website, Status (Active, Phase Out, Archive, Indirect), a Category (one per supplier, what it mainly supplies), Sub-Categories (the other things it supplies — several allowed; the Sub-Category list is the same whatever the Category, since one Sub-Category belongs under many), an Assigned Buyer, a Point of Contact, Watchers, Notes, Supplier Score, a Primary Supply Focus, a Panels Only Yes/No flag, four performance figures (Supplier Performance Rate, Quality Performance, Logistical Performance and All Deliveries) you can edit from the Edit scores button on the sidebar, and a Logo image when one is on file — Change and Remove links on the detail page let anyone add, swap or remove a supplier's logo (an image under 5MB) without going to SharePoint. The supplier list searches by company name and BP number and filters by Status, Category and Sub-Category; each row shows the supplier's logo when it has one. A supplier's website shows under its name on its page, as a link; with none on file, Add website opens Details. Suppliers are named company first, then BP number (Pulp Packaging – 103124), and listed alphabetically by company. The header's Edit button edits the company name, BP number, address and website; the sidebar's Edit edits Primary Supply Focus, Panels Only, Supplier Score and Supplier Identifier. What does Class mean? under the performance figures explains SAP's A / B / C. A Documents card keeps the supplier's NDA, W-9, Liability Certification, Quality Certifications and Miscellaneous files in the Supplier Documents library in SharePoint. A contact has a Contact Category (Quality, Accounting, Customer Service, Sales, Operations, Shipping, Project Manager, Quoting, Purchasing, General Manager, Administration, General Inbox), shown on its row. Turning on Primary point of contact on a contact's card, or answering Yes when adding one, makes it the supplier's Point of Contact; it is marked Primary contact and listed first. Category, Sub-Category and Contact Category offer whatever choices the lists have in SharePoint. Contacts and Issues each expand into a card on the supplier's page with their own fields, comments, watchers and attachments — the same expandable-card pattern Build Request parts use. Supplier Contacts have no delete on Suppliers or Issues — a supplier is the anchor other records point at, and an issue is closed by resolving it, not removing it; contacts can be removed, though removing needs more SharePoint permission than editing, so if you're refused, set the contact's Status to Not Active instead. Adding a contact asks which supplier it belongs to — prefilled to the supplier whose page you opened it from, changeable before you save, and required, since a contact with no supplier appears on no screen. Any signed-in user can add, edit, comment on and watch a supplier, a contact or an issue.",
     render: () => (
       <>
         <P>
@@ -6135,8 +6495,10 @@ const SECTIONS: ManualSection[] = [
         <H3>Suppliers List — the anchor</H3>
         <P>
           The supplier list searches by <strong>company name or BP
-          number</strong> and filters by <strong>Status</strong> and{" "}
-          <strong>Core Competency</strong>. A row shows the supplier's{" "}
+          number</strong> and filters by <strong>Status</strong>,{" "}
+          <strong>Category</strong> and <strong>Sub-Category</strong>. Suppliers are named company
+          first, then BP number — <strong>Pulp Packaging – 103124</strong>{" "}
+          — and listed alphabetically by company. A row shows the supplier's{" "}
           <strong>logo</strong> when one is on file, and the detail page
           shows it again, larger, next to the name — with{" "}
           <strong>Change</strong> and <strong>Remove</strong> links beneath
@@ -6148,16 +6510,27 @@ const SECTIONS: ManualSection[] = [
           <LI>
             The supplier's <strong>website</strong>, under its name — click
             it to open the site in a new tab. With no website on file there
-            is an <strong>Add website</strong> link, which opens Details.
+            is an <strong>Add website</strong> link, which opens the
+            header's Edit.
+          </LI>
+          <LI>
+            The header's <strong>Edit</strong> button — company name, BP
+            number, address and website. The address shows under the name.
           </LI>
           <LI>
             <strong>Notes</strong> — its own Edit button.
           </LI>
           <LI>
-            <strong>Status</strong> and <strong>Core Competency</strong> in
-            the sidebar — save the moment you change them. Core Competency
-            offers whatever choices the list has in SharePoint, so a new one
-            Supply Chain adds there shows up straight away.
+            <strong>Status</strong>, <strong>Category</strong> and{" "}
+            <strong>Sub-Category</strong> in the sidebar — save the moment
+            you change them. A supplier has one <strong>Category</strong>
+            (what it mainly supplies) and any number of{" "}
+            <strong>Sub-Categories</strong> (the other things it supplies).
+            The Sub-Category list is the same whatever the Category, because
+            one Sub-Category belongs under many. Both offer whatever choices
+            the list has in SharePoint, so a new one Supply Chain adds there
+            shows up straight away. Sub-Category is the field that used to be
+            called Core Competency.
           </LI>
           <LI>
             <strong>Assigned Buyer</strong>, <strong>Point of Contact</strong>{" "}
@@ -6166,10 +6539,20 @@ const SECTIONS: ManualSection[] = [
             buyer leaves them watching until they press Unwatch.
           </LI>
           <LI>
-            <strong>Primary Supply Focus</strong> and a{" "}
-            <strong>Panels Only</strong> Yes/No flag — both on the Details
-            card's Edit button. Panels Only can also be set when you first
-            add the supplier.
+            You can also set the Point of Contact from a contact: open its
+            card and turn on <strong>Primary point of contact</strong>, or
+            answer Yes to it when you add the contact. It replaces whoever
+            was the Point of Contact before, and turning it off clears it.
+            The primary contact is marked <strong>Primary contact</strong>{" "}
+            and listed first.
+          </LI>
+          <LI>
+            <strong>Primary Supply Focus</strong>, a{" "}
+            <strong>Panels Only</strong> Yes/No flag,{" "}
+            <strong>Supplier Score</strong> and{" "}
+            <strong>Supplier Identifier</strong> — shown in the sidebar and
+            changed with the sidebar's <strong>Edit</strong> button. Panels
+            Only can also be set when you first add the supplier.
           </LI>
           <LI>
             Four <strong>performance</strong> figures — Supplier Performance
@@ -6177,7 +6560,9 @@ const SECTIONS: ManualSection[] = [
             Deliveries. They come from <strong>SAP</strong>, matched on the
             supplier's BP number, with SAP's <strong>A / B / C</strong>{" "}
             class and the year they cover ("From SAP · 2026"). SAP's figures
-            can't be edited in ARC.
+            can't be edited in ARC. <strong>What does Class mean?</strong>{" "}
+            under them opens the key: A is a supplier score of 85% or
+            higher, B 70% to 84%, C below 70%.
           </LI>
           <LI>
             When SAP has no figures for a supplier, the scores entered in
@@ -6202,8 +6587,10 @@ const SECTIONS: ManualSection[] = [
         <UL>
           <LI>
             <strong>Contacts</strong> — a person at the supplier: name,
-            email, phone, <strong>category</strong> (Quality, Accounting or
-            Customer Service — shown on the contact's row), status and notes.
+            email, phone, <strong>category</strong> (Quality, Accounting,
+            Customer Service, Sales, Operations, Shipping, Project Manager,
+            Quoting, Purchasing, General Manager, Administration or General
+            Inbox — shown on the contact's row), status and notes.
             Adding one asks which{" "}
             <strong>supplier</strong> it belongs to; it comes prefilled to
             the supplier you're looking at, and you can change it before
@@ -6236,6 +6623,87 @@ const SECTIONS: ManualSection[] = [
           task or an EIR: @-mention someone and they're emailed and added as
           a watcher, and every watcher hears about every new comment.
         </P>
+        <H3>Documents</H3>
+        <P>
+          The <strong>Documents</strong> card keeps the supplier's{" "}
+          <strong>NDA</strong>, <strong>W-9</strong>,{" "}
+          <strong>Liability Certification</strong>,{" "}
+          <strong>Quality Certifications</strong> and{" "}
+          <strong>Miscellaneous</strong> files. Press <strong>Add</strong>{" "}
+          beside one, or drop files on it. Click a file to download it; the
+          buttons beside it rename it, move it to another type, or remove it
+          (it goes to the SharePoint recycle bin for 93 days).
+        </P>
+        <P>
+          The files are in the <strong>Supplier Documents</strong> library
+          in SharePoint: a folder for each supplier ("103832 - Arrow
+          Electronics") with a folder for each type inside it. ARC makes the
+          folders the first time a file is added, and{" "}
+          <strong>Open in SharePoint</strong> opens the supplier's folder.
+          SharePoint keeps every version of a file. Who can open the library
+          is set in SharePoint; without access, the card says so.
+        </P>
+        <P>
+          <strong>W-9s</strong> hold tax ids, so they're kept apart: in a
+          locked <strong>W-9</strong> folder at the top of the library that
+          only Supply Chain and Accounting can open, with a folder for each
+          supplier inside it. Everyone else sees the W-9 type marked
+          restricted, with nothing in it to open or add. Moving a file out of
+          W-9 asks first, because it can then be opened by everyone in PMO.
+        </P>
+        <P>
+          <strong>Other attachments</strong>, below it, holds files attached
+          to the supplier before the library existed, and files attached to
+          comments.
+        </P>
+        <H3>Quality notifications from SAP</H3>
+        <P>
+          Below Issues, <strong>Quality notifications</strong> lists the
+          vendor complaints raised against the supplier in SAP, matched on
+          its BP number: overdue ones first, then open ones, newest first,
+          then completed ones. Each shows the notification number, when it
+          was created, a description, the material, the PO, the quantity
+          and when it's due, and the card says how many are open and
+          overdue. The list sorts and filters like any other table.
+        </P>
+        <P>
+          The notifications are read-only in ARC; work them in SAP. SAP's
+          copy is reloaded every night, so a change made today shows
+          tomorrow. Reading them needs access to SAP data in Fabric, the
+          same as the performance figures; without it, the card says so.
+        </P>
+        <H3>MRB entries for the supplier</H3>
+        <P>
+          Below Issues, the <strong>MRB</strong> card lists the MRB entries
+          that name this supplier, in two tables:
+        </P>
+        <UL>
+          <LI>
+            <strong>Caused by the vendor</strong> — entries whose Where
+            Caused is Vendor, newest first. These are the ones about the
+            supplier's quality.
+          </LI>
+          <LI>
+            <strong>Other categories — for reference</strong> — Handling,
+            Operator Error, Documentation, the older unclassified entries and
+            any with no category, on this supplier's parts.
+          </LI>
+        </UL>
+        <P>
+          Each table says how many entries are live, how many still need a
+          disposition and their total cost, and sorts and filters like the
+          MRB register. Older entries from the Excel workbooks are marked
+          Archive. Click a row to open the entry.
+        </P>
+        <Tip>
+          MRB entries aren't linked to the Suppliers list, so ARC finds them
+          by the vendor name: the BP number an older entry starts with
+          ("103832 …"), or the supplier's company name, whatever its
+          capitals and Inc. or LLC. An entry whose vendor is spelt
+          differently won't appear; the card lists the spellings it matched.
+          When you add an MRB entry, pick the vendor from the names the
+          Vendor Name box suggests and it will show on the right supplier.
+        </Tip>
       </>
     ),
   },
@@ -6596,7 +7064,7 @@ const SECTIONS: ManualSection[] = [
       "manager",
     ],
     searchText:
-      "Insourcing Quotes at /sales/quotes, under Departments > Supply Chain (listed there for now). It takes the final cost of each part being quoted and turns it into a selling price, and is where Sales, Engineering, Supply Chain and Operations discuss the quote. Each line carries its final Material cost, Labor cost and Overhead as a percent of material (18% unless you change it); the line's target gross margin prices it from that total cost, with up to three quantity breaks and an optional manual price. A Customer reference / description prints on the quote and shows in the quotes list. A Customer type (Cooper, Arcline or External) is set on the quote and never prints. Each line can carry the customer's target price and estimated EAU, and the target is in USD or EUR (EUR converted at a changeable EUR → USD rate, 1.12 by default); the Target & volume card shows each part on its own — our price against its target, a year's revenue at its EAU, its GM and GM in dollars (quoters and managers) — and a free-text Project context; none of it prints. Statuses come from the SharePoint list (Sent, Won, Lost, Expired and the Waiting on… statuses); a new quote has none. The quotes list shows Annual Revenue. The PDF leads each line with the customer's part number. Each quote has a Project folder in General/IC Quotes — create and name it from the quote or link an existing one, then open and create subfolders and upload files in the quote; every rev shares it. The customer's notes from the customer list show on each of their quotes but never print. Link a quote to an Engineering or Operations task and project in the right-hand panel. An Alternates table — a designator per row, up to three options, each a manufacturer, its part number and lead time, plus the reason for choosing the alternate — typed or pasted from Excel, prints on its own page of the PDF under Alternate 1, 2 and 3. SAP part numbers are entered as ####-####-## (10 digits), formatted as you type. Quote numbers look like IQ-COO-0042-R1: the customer code, a running number and the rev. Three roles on the Quote Roles list: viewer (sees quotes and sell prices, comments, attaches), quoter (sees cost and margin, creates and edits quotes and lines, links tasks, new revs, generates the PDF), manager (also sets Won, Lost or Expired, creates customers and manages roles). No role means no access. Viewers can't see cost or margin on screen, but that is not a security boundary. New revision keeps what was sent; editing updates the current rev in place and asks first if it was Sent. Generate the customer PDF locally; it names you, whoever generates it, as Prepared by. Save PDF to folder writes it to General/IC Quotes on the Altronic_PMO site, and Saved PDFs on the quote lists every one saved for any rev. Budgetary text, quote notes, the customer reference and the Alternates table print on the customer's quote; comments, attachments, customer notes, cost and margin never do.",
+      "Insourcing Quotes at /sales/quotes, under Departments > Supply Chain (listed there for now). It takes the final cost of each part being quoted and turns it into a selling price, and is where Sales, Engineering, Supply Chain and Operations discuss the quote. Each line carries its final Material cost, Labor cost and Overhead as a percent of material (18% unless you change it); the line's target gross margin prices it from that total cost, with up to three quantity breaks and an optional manual price. A Customer reference / description prints on the quote and shows in the quotes list. A Customer type (Cooper, Arcline or External) is set on the quote and never prints. Each line can carry the customer's target price and estimated EAU, and the target is in USD or EUR (EUR converted at a changeable EUR → USD rate, 1.12 by default); the Target & volume card shows each part on its own — our price against its target, a year's revenue at its EAU, its GM and GM in dollars (quoters and managers) — and a free-text Project context; none of it prints. Statuses come from the SharePoint list (Labor/Component quotes in process, Ready to quote, Sent, Won, Lost, Expired and the Waiting on… statuses); a new quote has none. A Status note says where a quote stands and an Assigned person says who is working it (and is emailed when assigned); neither prints. Each line can carry an MOQ / Mult, Line notes and a notes table (to itemize an NRE charge, say), and the quote a Lead time and the Customer data revision; all four print. The quotes list shows Annual Revenue. The PDF leads each line with the customer's part number. Each quote has a Project folder in General/IC Quotes — create and name it from the quote or link an existing one, then open and create subfolders and upload files in the quote; every rev shares it. The customer's notes from the customer list show on each of their quotes but never print. Link a quote to an Engineering or Operations task and project in the right-hand panel. An Alternates table — a designator per row, up to three options, each a manufacturer, its part number and lead time, plus the reason for choosing the alternate — typed or pasted from Excel, prints on its own page of the PDF under Alternate 1, 2 and 3. SAP part numbers are entered as ####-####-## (10 digits), formatted as you type. Quote numbers look like IQ-COO-0042-R1: the customer code, a running number and the rev. Three roles on the Quote Roles list: viewer (sees quotes and sell prices, comments, attaches), quoter (sees cost and margin, creates and edits quotes and lines, links tasks, new revs, generates the PDF), manager (also sets Won, Lost or Expired, creates customers and manages roles). No role means no access. Viewers can't see cost or margin on screen, but that is not a security boundary. New revision keeps what was sent; editing updates the current rev in place and asks first if it was Sent. Generate the customer PDF locally; it names you, whoever generates it, as Prepared by. Save PDF to folder writes it to General/IC Quotes on the Altronic_PMO site, and Saved PDFs on the quote lists every one saved for any rev. Budgetary text, quote notes, the customer reference and the Alternates table print on the customer's quote; comments, attachments, customer notes, cost and margin never do.",
     render: () => (
       <>
         <P>
@@ -6681,10 +7149,16 @@ const SECTIONS: ManualSection[] = [
           RFQ number, or a few words on what is being quoted. It prints on the
           quote under the customer, and shows in the quotes list, where the
           search finds it too. Pick the <strong>Customer type</strong> —
-          Cooper, Arcline or External; it is internal and never prints. The
+          the choices are the ones set on the SharePoint list (Cooper, Arcline
+          and External today); it is internal and never prints. The Status
+          and Customer type choices always match SharePoint's list. The
           quotes list shows it in its own column, and the{" "}
           <strong>Customer type</strong> filter narrows the list to one type
-          (or to quotes with none set). ARC
+          (or to quotes with none set). The{" "}
+          <strong>Customer data revision</strong> — the revision of the
+          customer's drawing or data you priced from — and the quote's{" "}
+          <strong>Lead time</strong> (for example "6–8 weeks ARO") both print
+          on the quote. ARC
           numbers it for you —{" "}
           <code>IQ-COO-0042-R1</code> is customer code COO, quote 42, rev 1.
           The running number is shared by every customer, so two quotes can
@@ -6694,7 +7168,8 @@ const SECTIONS: ManualSection[] = [
         <H3>Status</H3>
         <P>
           The <strong>Status</strong> panel offers the statuses on the
-          SharePoint list: <strong>Sent</strong>, <strong>Won</strong>,{" "}
+          SharePoint list: <strong>Labor/Component quotes in process</strong>,{" "}
+          <strong>Ready to quote</strong>, <strong>Sent</strong>, <strong>Won</strong>,{" "}
           <strong>Lost</strong>, <strong>Expired</strong>,{" "}
           <strong>Waiting on labor</strong>, <strong>Waiting on customer</strong>,{" "}
           <strong>Waiting on material quotes</strong>,{" "}
@@ -6706,6 +7181,21 @@ const SECTIONS: ManualSection[] = [
           someone picks another status. The quotes list has a pill for each
           status, and <strong>No status</strong> while any quote has none.
         </P>
+        <P>
+          Under the status buttons, the{" "}
+          <strong>Status note</strong> says where the quote stands in your own
+          words — "waiting on the harness labor", say. Type it and press Enter
+          or click away to save. It shows under the status in the quotes list,
+          the search finds it, and it never prints.
+        </P>
+        <P>
+          <strong>Assigned</strong>, in the right-hand panel, is who is working
+          the quote. Pick a person and they are emailed that the quote is
+          theirs, and added as a watcher. If you replace someone, they're
+          told they've been unassigned. Clearing it doesn't remove anyone as a
+          watcher. It is internal, and the
+          quotes list has an Assigned column you can sort and filter by.
+        </P>
         <H3>Adding lines</H3>
         <P>
           A quote holds one or more <strong>line items</strong> — the parts the
@@ -6713,7 +7203,16 @@ const SECTIONS: ManualSection[] = [
           customer's part number and, if it has one, the{" "}
           <strong>Altronic Part Number</strong> — it's optional, but a line
           needs one of the two. Then the SAP part number, a description, the
-          quantity quoted, and the part's <strong>final</strong> cost of one. A
+          quantity quoted, and the part's <strong>final</strong> cost of one.
+          A line can also carry an <strong>MOQ / Mult</strong> (minimum order
+          quantity and order multiple, typed as you want it printed — "100 /
+          25", say) and <strong>Line notes</strong>; both print under its
+          description on the customer's quote. Under the notes,{" "}
+          <strong>Add a table</strong> itemizes something like an NRE charge:
+          it starts with Item and Amount columns, which you can rename, and you
+          can add up to four columns and twenty rows — or copy cells in Excel
+          and paste them into any cell. The table prints under the line, and
+          doesn't change the line's price or the quote total. A
           line is shown by the customer's part number first:
         </P>
         <UL>
@@ -6732,7 +7231,9 @@ const SECTIONS: ManualSection[] = [
         </UL>
         <P>
           Then set the line's <strong>target gross margin</strong>, up to three
-          quantity breaks, and an optional manual price. The form shows the
+          quantity breaks, and an optional manual price. A new break starts at
+          the quantity quoted and each further one steps up by it (quoted 100:
+          100, 200, 300) — change any of them. The form shows the
           material, overhead, labor and total cost, and the price they give.
         </P>
         <P>
@@ -6801,7 +7302,9 @@ const SECTIONS: ManualSection[] = [
           Once it's set, the card shows what's in the folder. Click a subfolder
           to open it and the path above to go back; you can't go above the
           quote's own folder. <strong>New subfolder</strong> makes a folder
-          wherever you are, <strong>Upload files</strong> adds files there, and{" "}
+          wherever you are, <strong>Upload files</strong> adds files there —
+          or drag files onto the card to upload them into the folder you're
+          in, or onto a subfolder to upload them straight into it — and{" "}
           <strong>Open in SharePoint</strong> opens the folder you're in — rename
           or delete things there. If the folder is renamed or moved in
           SharePoint, the card says it can't find it and offers to link it
@@ -8089,7 +8592,7 @@ const SECTIONS: ManualSection[] = [
       "sil cat",
     ],
     searchText:
-      "The Parts List holds every Altronic part number, under Engineering. It replaces the Altronic Component List Power App and its 175 separate lists with two: the Altronic Part List (every prefix except the HCO components) and the Altronic Component List (601 and 611 Through Hole, 701 711 and 712 Surface Mount, 722 and 723 Controlled Parts). A part's first three digits are its parts list and its first digit is its Parts Book. From the landing page pick a Parts Book (100 to 900) and then a list, or type into the box: a three-digit number opens that list, a whole part number opens the part, a single digit opens that book, and anything else runs a Global Search. Global Search covers both lists at once. A part's page and a single list load just what they show, in about a second; Global Search, the Parts Book counts and New part need every part number, so they take longer the first time, and New part leaves the number blank until both lists have loaded. Export components downloads the Component List as a CSV. The search panel down the left has one box per field; searches are not case sensitive and match part of the text, so apacit finds capacitor. Use & to search several things in one box, like resistor&1k; spaces around & count as part of the search, but spaces around a dash don't, so capacitor-ceramic finds CAPACITOR - CERAMIC. Use * as a wildcard: 15k* finds values starting with 15k, *50 values ending with 50, *50* values with 50 anywhere. Search everything matches words in any field. Every search is in the web address, so you can send a search as a link. The table sorts by any column and each column header opens a filter. A component's page shows what Rating A, B and C mean for that type of component, from the HCO entry rules. Parts loaded from the old app have no sign-off status because it didn't record approvals. Adding, editing and approving parts is limited to the people on the Parts Roles list, managed by ARC admins at Admin, Parts Roles: The Add role adds Part List parts and HCO components except 722, and suggests corrections to parts they cannot edit; Parts editor also edits existing parts on both lists and adds to 722; Reviewing engineer approves new components at Engineering Review; SAP admin adds new parts to SAP, gives final approval and can edit every field. Click New part on a list to add one; the next free number is filled in. Only the SAP admin can start a new list; anyone else typing a number on a list that does not exist yet gets an Ask the SAP admin button, which emails the request. A new component goes to the reviewing engineers, then the SAP admin; a new Part List part goes to the SAP admin. A workflow diagram shows both approval paths, the sign-off status at each step, and who is emailed. Approve records a comment in the Approval history. The SAP admin answers Added to SAP, Does not need to be added to SAP, or Will be added to SAP but requires more information, from the buttons in the email or on the part's page; every answer approves the part and emails whoever added it which answer was given. Editing an approved part does not send it back for approval, but the SAP admin is emailed what changed. Part numbers can't be changed. A new component's description is picked: a Description, then a Type from that description's list, and on the 722 and 723 Controlled Parts lists a control category first: a SIL category such as SIL CAT 1, saved in capitals like SIL CAT 1 - CAPACITOR - CERAMIC, or Other for a controlled part that is not SIL, saved like CONTROLLED - CAPACITOR - CERAMIC. Editing a component keeps a plain text box. The SAP admin and the reviewing engineers manage the description lists from Descriptions on the Parts List landing page.",
+      "The Parts List holds every Altronic part number, under Engineering. It replaces the Altronic Component List Power App and its 175 separate lists with two: the Altronic Part List (every prefix except the HCO components) and the Altronic Component List (601 and 611 Through Hole, 701 711 and 712 Surface Mount, 722 and 723 Controlled Parts). A part's first three digits are its parts list and its first digit is its Parts Book. From the landing page pick a Parts Book (100 to 900) and then a list, or type into the box: a three-digit number opens that list, a whole part number opens the part, a single digit opens that book, and anything else runs a Global Search. Global Search covers both lists at once. A part's page and a single list load just what they show, in about a second; Global Search, the Parts Book counts and New part need every part number, so they take longer the first time, and New part leaves the number blank until both lists have loaded. Export components downloads the Component List as a CSV. The search panel down the left has one box per field; searches are not case sensitive and match part of the text, so apacit finds capacitor. Use & to search several things in one box, like resistor&1k; spaces around & count as part of the search, but spaces around a dash don't, so capacitor-ceramic finds CAPACITOR - CERAMIC. Use * as a wildcard: 15k* finds values starting with 15k, *50 values ending with 50, *50* values with 50 anywhere. Search everything matches words in any field. Every search is in the web address, so you can send a search as a link. The table sorts by any column and each column header opens a filter. A component's page shows what Rating A, B and C mean for that type of component, from the HCO entry rules. Parts loaded from the old app have no sign-off status because it didn't record approvals. Adding, editing and approving parts is limited to the people on the Parts Roles list, managed by ARC admins at Admin, Parts Roles: The Add role adds Part List parts and HCO components except 722, and suggests corrections to parts they cannot edit; Parts editor also edits existing parts on both lists and adds to 722; Reviewing engineer approves new components at Engineering Review; SAP admin adds new parts to SAP, gives final approval and can edit every field. Click New part on a list to add one; the next free number is filled in. Only the SAP admin can start a new list; anyone else typing a number on a list that does not exist yet gets an Ask the SAP admin button, which emails the request. A new component goes to the reviewing engineers, then the SAP admin; a new Part List part goes to the SAP admin. A workflow diagram shows both approval paths, the sign-off status at each step, and who is emailed. Approve records a comment in the Approval history. The SAP admin answers Added to SAP, Does not need to be added to SAP, or Will be added to SAP but requires more information, from the buttons in the email or on the part's page; every answer approves the part and emails whoever added it which answer was given. Editing an approved part does not send it back for approval, but the SAP admin is emailed what changed. Part numbers can't be changed. A new component's description is picked: a Description, then a Type from that description's list, and on the 722 and 723 Controlled Parts lists a control category first: a SIL category such as SIL CAT 1, saved in capitals like SIL CAT 1 - CAPACITOR - CERAMIC, or COO-CNTL for a controlled part that is not SIL, saved like COO-CNTL - CAPACITOR - CERAMIC. Editing a component keeps a plain text box. The SAP admin and the reviewing engineers manage the description lists from Descriptions on the Parts List landing page.",
     render: () => (
       <>
         <P>
@@ -8368,8 +8871,8 @@ const SECTIONS: ManualSection[] = [
           greyed out until a Description is picked. On the 722 and 723 Controlled
           Parts lists you also pick a <strong>control category</strong>, which
           goes first: a SIL category (SIL CAT 1 or SIL CAT 2), or{" "}
-          <strong>Other</strong> for a controlled part that isn't SIL, which
-          saves as <strong>CONTROLLED - CAPACITOR - CERAMIC</strong>. The form shows what it will save, in capitals: for example{" "}
+          <strong>COO-CNTL</strong> for a controlled part that isn't SIL, which
+          saves as <strong>COO-CNTL - CAPACITOR - CERAMIC</strong>. The form shows what it will save, in capitals: for example{" "}
           <strong>SIL CAT 1 - CAPACITOR - CERAMIC</strong>. Some descriptions,
           like Relay, have no types and save on their own.
         </P>

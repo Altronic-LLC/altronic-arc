@@ -88,8 +88,9 @@ const ALIASES: Record<string, string[]> = {
 export function ratingLabelsFor(description: string): RatingLabels {
   let d = words(description);
   // "OBSOLETE - IC - …", "SIL CAT 1 - CAPACITOR - …" and a controlled part's
-  // "CONTROLLED - CAPACITOR - …" — none of those prefixes is the type.
-  d = d.replace(/^OBSOLETE\s+/, "").replace(/^(SIL CAT \d+|CONTROLLED)\s+/, "");
+  // "COO-CNTL - CAPACITOR - …" (saved as "CONTROLLED - …" until 2026-11-30)
+  // — none of those prefixes is the type.
+  d = d.replace(/^OBSOLETE\s+/, "").replace(/^(SIL CAT \d+|CONTROLLED|COO CNTL)\s+/, "");
   let best: RatingLabels | null = null;
   let bestLen = 0;
   for (const row of COMPONENT_RATING_TABLE) {

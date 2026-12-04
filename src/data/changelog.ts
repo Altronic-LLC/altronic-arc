@@ -20,14 +20,106 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    version: "0.241.0",
-    date: "2026-11-30",
+    version: "0.247.0",
+    date: "2026-12-04",
     changes: [
       "Engineering tasks and EIRs: a Saved filters button keeps the filters you use often under a name, in this browser",
       "Pick a saved filter to apply it; the button shows its name while it is on screen",
       "Star a saved filter to open the task list or EIR list on it whenever you arrive with no filters in the link",
       "A saved filter that includes you means whoever is signed in, and on the task List it keeps the status pill too",
       "The task List remembers its status pill in the link, so a refresh or a shared link keeps it",
+    ],
+  },
+  {
+    version: "0.245.0",
+    date: "2026-12-03",
+    changes: [
+      "Suppliers have a Category (what they mainly supply) and Sub-Categories (the other things they supply). Sub-Category is the field that used to be called Core Competency",
+      "The supplier list has Category and Sub-Category columns and filters; a supplier's side panel sets both, and New supplier can set the Category",
+      "A supplier's page now lists SAP's quality notifications against that supplier, overdue ones first, with how many are open and overdue; SAP reloads them nightly",
+      "A supplier's page now lists the MRB entries for that supplier: those caused by the vendor first, then every other category below for reference, each with how many are live, how many need a disposition and the total cost",
+      "MRB entries are found by the vendor name: the BP number an older entry starts with, or the supplier's company name, and the page says which spellings it matched",
+      "An MRB entry links to the supplier its vendor matches",
+      "When you add or edit an MRB entry, the Vendor Name box suggests the suppliers' names, so new entries show on the right supplier's page",
+      "Suppliers are named company first, then BP number (\"Pulp Packaging – 103124\"), and the list sorts alphabetically by company",
+      "A supplier's header has its own Edit button for the company name, BP number, address and website, and the address shows under the name",
+      "The side panel's Edit now edits the side panel: Primary Supply Focus, Panels Only, Supplier Score and Supplier Identifier, which now show there",
+      "What does Class mean? under a supplier's performance figures explains SAP's A, B and C",
+      "A supplier's page has a Documents card with a place for its NDA, W-9, Liability Certification, Quality Certifications and Miscellaneous files, kept in the Supplier Documents library in SharePoint: add, download, rename, move to another type, or remove",
+      "W-9s are kept in a locked folder only Supply Chain and Accounting can open; everyone else sees the W-9 type as restricted",
+      "The supplier's other attachments, and files attached to comments, are under Other attachments",
+      "Supplier contacts have nine more categories: Sales, Operations, Shipping, Project Manager, Quoting, Purchasing, General Manager, Administration and General Inbox",
+    ],
+  },
+  {
+    version: "0.244.0",
+    date: "2026-12-03",
+    changes: [
+      "Insourcing Quotes: each line can have a note and an MOQ / Mult (minimum order quantity and order multiple, typed as you want it shown), both printed under the line's description on the customer PDF",
+      "A line's notes can include a table — name its columns and add rows, or paste cells from Excel — to itemize something like an NRE charge; it prints under the line on the customer PDF and doesn't change the line's price or the total",
+      "Quote status and customer type offer exactly the choices on the SharePoint list, always; a choice added there shows up in ARC with no update",
+      "Drag files onto a quote's Project folder to upload them into the folder you're in, or onto any subfolder to upload them straight into it",
+      "Adding a quantity break fills in its quantity from the line's quantity quoted (100, then 200, 300…); change it if you want something else",
+      "A quote can carry a lead time and the revision of the customer's data it was priced from, both printed on the customer PDF",
+      "New quote statuses: Labor/Component quotes in process and Ready to quote",
+      "A status note beside a quote's status says where it stands, in words; it shows on the quotes list too and is never printed",
+      "A quote can be Assigned to the person working it, from the quote page; they're emailed that it's theirs and added as a watcher, and the quotes list has an Assigned column you can sort and filter. Internal, never printed",
+    ],
+  },
+  {
+    version: "0.243.0",
+    date: "2026-12-02",
+    changes: [
+      "Shop Floor: SAP's order priority now shows. A HOT order (priority 1) carries a violet HOT badge on the kiosk's Next up and job rows and on the supervisor screens, which also get a Hot tile, a Hot column and a Hot jobs only filter",
+      "Orders planners have marked M (waiting on parts) no longer show on the kiosk boards unless somebody is already on them, so they're never Next up and the kiosk's counts leave them out; supervisors still see them, marked M · parts, with their own tile",
+      "Build request orders carry a Build request chip on the supervisor screens; other priority codes show as Priority and the code",
+      "New Build requests page for the Manufacturing Engineer: every build-request order with all its steps, grouped Not released, In work and Completed, with what's done, the step it's at, and where each open step stands on the floor now",
+      "Shop floor areas can be ticked Build requests: their supervisors, and ARC admins, can open the Build requests page, and such an area needs no work centers",
+      "The Shop Floor Management work center list fits the screen with no sideways scrolling: long names shorten, Next up always shows, and on narrower screens Area, Started in SAP, Behind and Waiting step out (they stay on the tiles and each work center's page)",
+      "A work center's page, and an area on Shop Floor Management, can switch between Queue and Orders: Orders lists every order with a step there, opened out to its whole route — which steps are done (from SAP's confirmations), where it is now, what's left and which work center it waits on — with this work center's steps marked Here. The choice is remembered",
+      "The kiosk shows each job's operation description: under the order and op number in the queue, on its own line above the material on Next up (the card stays the same size), and first on the running cards",
+    ],
+  },
+  {
+    version: "0.242.1",
+    date: "2026-12-01",
+    changes: [
+      "On a work center's kiosk board, the job list below Next up scrolls by touch, with no scroll bar, so jobs behind very late ones can be reached and started; it says how many more are below, offers Back to top, and returns to the top after a minute untouched",
+    ],
+  },
+  {
+    version: "0.242.0",
+    date: "2026-12-01",
+    changes: [
+      "New under Operations: Shop Floor Management — every work center's open operations from SAP, plant-wide and per work center, in plant time, with when SAP's schedule was last loaded (amber if over an hour old)",
+      "Every job shows where it stands: Running, in the queue, Late (its order is past due, red), Behind (past its scheduled start, amber), At risk, Started in SAP, Missing parts, or Waiting on an earlier step",
+      "At risk marks a queued job whose order has more standard work left — plus the jobs ahead of it — than its work center has working time before the order is due, from SAP's factory calendar and each work center's own shift in SAP, breaks taken off; hover the chip for the figures",
+      "Each work center shows its next-up job and opens to its whole queue in SAP's order, with each job's standard time left and its whole order's work left (No std time where SAP has none); columns sort and filter",
+      "A full-screen kiosk board for each work center (Open kiosk board): tap a job, scan your badge and press Start or Finish. Two people can't start one job, starting another closes your first, and a finished job leaves the board until SAP confirms it",
+      "The kiosk updates itself when SAP reloads, shows two running jobs with + more for the rest, and turns a job amber once it's run past its work center's limit — closing it and putting it back in the queue where that's allowed",
+      "Areas: ARC admins group work centers into areas with supervisors. A supervisor's screen opens on their areas, with a Late and behind list across them; All work centers shows each area's totals, and the area is in the link",
+      "Shop floor settings (ARC admins): for each work center the automatic close and its limit, shifts a day and jobs at once where SAP's hours and people are wrong; the plant's shift times; the areas; and every open job, which an admin or the area's supervisor can release",
+      "Shop floor settings lists every work center's shift, breaks and people from SAP, and which hours At risk uses for it",
+      "Started in SAP is split into Active in SAP (confirmed in SAP today or on the two working days before) and Idle in SAP (how many days since); idle jobs go to the end of the board",
+      "A Performance tab on each kiosk board: good pieces, first-pass yield and earned hours confirmed in SAP, today and this week, earned hours by day, and the work center's late and at-risk jobs; efficiency and utilization follow once badge time is recorded",
+      "Shop Floor Management is in a pilot with ARC admins and area supervisors; everyone else sees it as coming soon. The kiosk boards work for everyone",
+    ],
+  },
+  {
+    version: "0.241.0",
+    date: "2026-11-30",
+    changes: [
+      "Suppliers: a contact's card has a Primary point of contact switch that makes it the supplier's Point of Contact in the side panel, replacing whoever it was",
+      "Suppliers: Add contact asks whether the new contact is the primary point of contact",
+      "Suppliers: the primary contact is marked Primary contact and listed first",
+      "Suppliers: when SharePoint won't let you remove a contact, the message now says so in plain words and suggests setting it to Not Active instead",
+    ],
+  },
+  {
+    version: "0.240.1",
+    date: "2026-11-30",
+    changes: [
+      "Parts List: on a new 722 or 723 controlled part, the control category for a part that isn't SIL is now COO-CNTL instead of Other, and it saves the description as COO-CNTL - CAPACITOR - CERAMIC",
     ],
   },
   {
@@ -238,7 +330,6 @@ export const CHANGELOG: ChangelogEntry[] = [
       "Panel Orders: an order's Project Reference is now a link to that project's Panel Project Dashboard",
       "Panel Orders: new Drawing Number field on each order — on the New Panel Order form, the order page and the order list, and searchable. Orders moved from the old Panel Job Dashboard get the drawing number they had there",
       "Panel Orders: orders moved from the old Panel Job Dashboard are linked to their Panel Project Reference where the drawing number names exactly one project",
-
     ],
   },
   {

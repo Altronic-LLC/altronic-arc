@@ -20,6 +20,15 @@ class FakeGraphError extends Error {
 const SITE = "coopermachineryservices.sharepoint.com,915a6183-2b71-4dfd-a8b9-181126dfbe78,3eb6cb9c-6535-4c69-a8d7-e90b2f90a9eb";
 
 describe("parseGraphResourceRef", () => {
+  // Supplier Documents is its own library with its own permissions, reached
+  // as /drives/{id}. A refusal there must NOT read as the site's library
+  // refused, or it would lock Supply Chain Files with it.
+  it("names nothing for a drive addressed by id alone", () => {
+    expect(
+      parseGraphResourceRef("https://graph.microsoft.com/v1.0/drives/b!abc/root/children?$top=999"),
+    ).toBeNull();
+  });
+
   it("pulls the site and list out of an items URL", () => {
     const ref = parseGraphResourceRef(
       `https://graph.microsoft.com/v1.0/sites/${SITE}/lists/abc-123/items?$expand=fields`,

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { AlertTriangle, ExternalLink, Eye, Globe, Pencil, Plus, User, Users } from "lucide-react";
+import { AlertTriangle, ExternalLink, Eye, Globe, MapPin, Pencil, Plus, User, Users } from "lucide-react";
 import { websiteHref, websiteLabel } from "@/lib/supplierColdCalls";
 import {
   collectSupplierPeople,
@@ -9,6 +9,7 @@ import {
   useEditSupplierComment,
   useSetSupplierWatchers,
   useSupplier,
+  useSupplierCategoryChoices,
   useSupplierCoreCompetencyChoices,
   useSuppliers,
   useUpdateSupplierAssignedBuyer,
@@ -23,13 +24,16 @@ import { collectSupplierIssuePeople, useSupplierIssuesFor } from "@/hooks/useSup
 import { useDirectoryPeople } from "@/hooks/useDirectory";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import type { Comment } from "@/types/task";
+import { supplierCategoryAvailable } from "@/api/suppliers";
 import {
+  SUPPLIER_CATEGORIES,
   SUPPLIER_CORE_COMPETENCIES,
   SUPPLIER_PRIMARY_SUPPLY_FOCUSES,
   SUPPLIER_STATUSES,
 } from "@/types/task";
 import { mergePeople, personKey } from "@/lib/people";
 import { supplierContactLabel } from "@/lib/supplierContactMapper";
+import { supplierDisplayName } from "@/lib/supplierMapper";
 import { FieldEditModal, type EditableFieldSpec } from "@/components/FieldEditModal";
 import { PersonMultiField } from "@/components/PersonMultiField";
 import { ChoiceSelect, MultiSelect, SingleSelect } from "@/components/SearchableSelect";
@@ -44,7 +48,10 @@ import { SupplierContactFormModal } from "@/components/SupplierContactFormModal"
 import { SupplierIssueCard } from "@/components/SupplierIssueCard";
 import { SupplierIssueFormModal } from "@/components/SupplierIssueFormModal";
 import { SupplierLogoEditor } from "@/components/SupplierLogoEditor";
-import { SupplierClassChip } from "@/components/SupplierClassChip";
+import { SupplierClassChip, SupplierClassKey } from "@/components/SupplierClassChip";
+import { SupplierMrbCard } from "@/components/SupplierMrbCard";
+import { SupplierQmCard } from "@/components/SupplierQmCard";
+import { SupplierDocumentsCard } from "@/components/SupplierDocumentsCard";
 import { useSupplierPerformanceIndex } from "@/hooks/useSupplierPerformance";
 import { supplierPerformanceFor } from "@/lib/supplierPerformance";
 import { commentAudience } from "@/lib/people";
@@ -71,6 +78,7 @@ export function SupplierDetailView() {
   const { data: supplier, isLoading } = useSupplier(supplierId);
   const { data: suppliers = [] } = useSuppliers();
   const { data: liveCompetencies = SUPPLIER_CORE_COMPETENCIES } = useSupplierCoreCompetencyChoices();
+  const { data: liveCategories = SUPPLIER_CATEGORIES } = useSupplierCategoryChoices();
   const currentUser = useCurrentUser();
   const directory = useDirectoryPeople();
 
@@ -85,8 +93,12 @@ export function SupplierDetailView() {
   const { data: contacts = [] } = useSupplierContactsFor(supplierId);
   const { data: issues = [] } = useSupplierIssuesFor(supplierId);
 
+  // "Header" is the company's identity (name, BP number, address,
+  // website) — its own Edit on the header. "Details" is the side panel's
+  // Edit, and edits what the side panel shows (Teresa Yurcich-Shannon,
+  // 2026-12-01: the side panel's Edit used to open the header fields).
   const [editingCard, setEditingCard] = useState<
-    "Details" | "Notes" | "Performance" | null
+    "Header" | "Details" | "Notes" | "Performance" | null
   >(null);
   const [showAddContact, setShowAddContact] = useState(false);
   const [showAddIssue, setShowAddIssue] = useState(false);
@@ -161,6 +173,12 @@ export function SupplierDetailView() {
   // The contact picker isn't scoped to just this supplier's contacts by the
   // API, but a point of contact should be — offer only this supplier's own.
   const supplierContacts = contacts.filter((c) => c.supplierId === supplier.id);
+  // The primary point of contact leads the Contacts list (BusinessIT#83);
+  // the rest keep their order.
+  const orderedContacts = [...supplierContacts].sort(
+    (a, b) =>
+      Number(b.id === supplier.pointOfContactId) - Number(a.id === supplier.pointOfContactId),
+  );
   const performance = supplierPerformanceFor(supplier, sapPerformance.index);
 
   return (
@@ -168,22 +186,29 @@ export function SupplierDetailView() {
       <DetailTopBar
           category="Suppliers"
           listTo="/supply-chain/suppliers"
-          keepOpenLabel={supplier.title || `Supplier #${supplier.id}`}
+          keepOpenLabel={supplierDisplayName(supplier)}
         />
 
       <div className="flex flex-wrap items-start gap-3">
         <SupplierLogoEditor supplier={supplier} />
         <div className="min-w-0 flex-1">
           <h1 className="font-display text-xl font-semibold text-fg sm:text-2xl">
-            {supplier.title || `Supplier #${supplier.id}`}
+            {supplierDisplayName(supplier)}
           </h1>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg-muted">
             <span>
               {supplier.businessPartnerNumber ? `BP #${supplier.businessPartnerNumber}` : "No BP number"}
             </span>
-            <SupplierWebsite website={supplier.website} onAdd={() => setEditingCard("Details")} />
+            <SupplierWebsite website={supplier.website} onAdd={() => setEditingCard("Header")} />
+            {supplier.address && (
+              <span className="inline-flex min-w-0 items-center gap-1">
+                <MapPin className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{supplier.address}</span>
+              </span>
+            )}
           </div>
         </div>
+        <EditButton label="Supplier" onClick={() => setEditingCard("Header")} />
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
@@ -212,12 +237,23 @@ export function SupplierDetailView() {
               <EmptyRow>No contacts yet.</EmptyRow>
             ) : (
               <div className="flex flex-col gap-2 p-2">
-                {supplierContacts.map((c) => (
+                {orderedContacts.map((c) => (
                   <SupplierContactCard
                     key={c.id}
                     contact={c}
                     mentionCandidates={allPeople}
                     defaultExpanded={focusContactId === c.id}
+                    isPrimary={supplier.pointOfContactId === c.id}
+                    // Writes the SAME lookup as the side panel's picker, so
+                    // the toggle and the picker can never disagree.
+                    onPrimaryChange={(primary) =>
+                      updatePointOfContact.mutate({
+                        id: supplier.id,
+                        contactId: primary ? c.id : null,
+                      })
+                    }
+                    primaryPending={updatePointOfContact.isPending}
+                    currentPrimaryLabel={pointOfContact ? supplierContactLabel(pointOfContact) : null}
                   />
                 ))}
               </div>
@@ -246,7 +282,19 @@ export function SupplierDetailView() {
             )}
           </ListSection>
 
-          <AttachmentsSection parent="supplier" itemId={supplier.id} />
+          {/* SAP's quality notifications against this supplier, by BP
+              number, from Fabric (BusinessIT#84). */}
+          <SupplierQmCard supplier={supplier} />
+
+          {/* MRB entries naming this supplier — Where Caused: Vendor first,
+              the other categories below for reference (BusinessIT#84). */}
+          <SupplierMrbCard supplier={supplier} suppliers={suppliers} />
+
+          {/* NDA, W-9, … in the Supplier Documents library (Teresa
+              Yurcich-Shannon, 2026-12-01). The list-item attachments stay
+              below: files attached before the library, and comment files. */}
+          <SupplierDocumentsCard supplier={supplier} />
+          <AttachmentsSection parent="supplier" itemId={supplier.id} title="Other attachments" />
 
           <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
             <h2 className="mb-1 font-display text-sm font-semibold uppercase tracking-wider text-fg-muted">
@@ -291,10 +339,32 @@ export function SupplierDetailView() {
             />
           </SidebarField>
 
-          <SidebarField label="Core Competency">
+          {/* Category: one per supplier, saved on pick. Until the column
+              exists (scripts/set-supplier-categories.ps1), say so rather than
+              offer a picker whose save would be refused. */}
+          <SidebarField label="Category">
+            {supplierCategoryAvailable() ? (
+              <ChoiceSelect
+                value={supplier.category ?? ""}
+                onChange={(v) =>
+                  updateDetails.mutate({ current: supplier, changed: { category: v || null } })
+                }
+                options={coreCompetencyOptions(liveCategories, supplier.category ? [supplier.category] : [])}
+                emptyLabel="Not set"
+                searchPlaceholder="Search categories…"
+              />
+            ) : (
+              <p className="text-xs text-fg-muted">Not set up in SharePoint yet.</p>
+            )}
+          </SidebarField>
+
+          {/* The CoreCompetency column, shown as Sub-Category. Several per
+              supplier, and NOT narrowed by the Category: the same
+              Sub-Category belongs under many Categories. */}
+          <SidebarField label="Sub-Category">
             <MultiSelect
               allLabel="Not set"
-              searchPlaceholder="Search competencies…"
+              searchPlaceholder="Search sub-categories…"
               options={coreCompetencyOptions(liveCompetencies, supplier.coreCompetencies).map((c) => ({
                 value: c,
                 label: c,
@@ -304,6 +374,22 @@ export function SupplierDetailView() {
                 updateDetails.mutate({ current: supplier, changed: { coreCompetencies: next } })
               }
             />
+          </SidebarField>
+
+          <SidebarField label="Primary Supply Focus">
+            <SidebarValue value={supplier.primarySupplyFocus} />
+          </SidebarField>
+
+          <SidebarField label="Panels Only">
+            <p className="text-sm text-fg">{supplier.panelsOnly ? "Yes" : "No"}</p>
+          </SidebarField>
+
+          <SidebarField label="Supplier Score">
+            <SidebarValue value={supplier.supplierScore} />
+          </SidebarField>
+
+          <SidebarField label="Supplier Identifier">
+            <SidebarValue value={supplier.supplierIdentifier} />
           </SidebarField>
 
           <SidebarField label="Assigned Buyer" icon={<User className="h-3.5 w-3.5" />}>
@@ -365,6 +451,7 @@ export function SupplierDetailView() {
                   <ScoreLine label="Logistical" value={performance.logisticalPct} suffix="%" />
                   <ScoreLine label="All deliveries" value={performance.allDeliveries} />
                 </div>
+                {performance.classification && <SupplierClassKey />}
                 {performance.source === "sap" ? (
                   <p className="mt-1.5 text-[11px] text-fg-muted">
                     From SAP{performance.periodYear !== null ? ` · ${performance.periodYear}` : ""}
@@ -395,15 +482,26 @@ export function SupplierDetailView() {
         </aside>
       </div>
 
-      {editingCard === "Details" && (
+      {editingCard === "Header" && (
         <FieldEditModal
-          title="Edit Details"
-          fields={detailsFields()}
+          title="Edit Supplier"
+          fields={headerFields()}
           values={{
             companyName: supplier.companyName,
             businessPartnerNumber: supplier.businessPartnerNumber,
             address: supplier.address,
             website: supplier.website,
+          }}
+          onClose={() => setEditingCard(null)}
+          onSave={(changed) => updateDetails.mutate({ current: supplier, changed })}
+        />
+      )}
+
+      {editingCard === "Details" && (
+        <FieldEditModal
+          title="Edit Details"
+          fields={detailsFields()}
+          values={{
             supplierScore: supplier.supplierScore,
             supplierIdentifier: supplier.supplierIdentifier,
             primarySupplyFocus: supplier.primarySupplyFocus,
@@ -518,14 +616,23 @@ function SupplierWebsite({ website, onAdd }: { website: string; onAdd: () => voi
   );
 }
 
-function detailsFields(): EditableFieldSpec[] {
+/** The header's Edit — who the supplier is. */
+function headerFields(): EditableFieldSpec[] {
   return [
     { key: "companyName", label: "Company Name", kind: "text" },
     { key: "businessPartnerNumber", label: "Business Partner Number", kind: "text" },
     { key: "address", label: "Address", kind: "text" },
     { key: "website", label: "Website", kind: "text" },
-    { key: "supplierScore", label: "Supplier Score", kind: "text" },
-    { key: "supplierIdentifier", label: "Supplier Identifier", kind: "text" },
+  ];
+}
+
+/**
+ * The side panel's Edit — the side-panel fields that aren't edited on the
+ * spot. Status, Category, Sub-Category, Assigned Buyer, Point of Contact and
+ * Watchers already save as they're picked.
+ */
+function detailsFields(): EditableFieldSpec[] {
+  return [
     {
       key: "primarySupplyFocus",
       label: "Primary Supply Focus",
@@ -540,6 +647,8 @@ function detailsFields(): EditableFieldSpec[] {
       suggestions: [...SUPPLIER_PRIMARY_SUPPLY_FOCUSES],
     },
     { key: "panelsOnly", label: "Panels Only", kind: "boolean" },
+    { key: "supplierScore", label: "Supplier Score", kind: "text" },
+    { key: "supplierIdentifier", label: "Supplier Identifier", kind: "text" },
   ];
 }
 
@@ -650,6 +759,15 @@ function ListSection({
 
 function EmptyRow({ children }: { children: React.ReactNode }) {
   return <div className="px-4 py-6 text-center text-sm text-fg-muted">{children}</div>;
+}
+
+/** A side-panel value, or "Not set" — never an empty gap. */
+function SidebarValue({ value }: { value: string }) {
+  return value.trim() ? (
+    <p className="text-sm text-fg">{value}</p>
+  ) : (
+    <p className="text-sm text-fg-muted">Not set</p>
+  );
 }
 
 function SidebarField({

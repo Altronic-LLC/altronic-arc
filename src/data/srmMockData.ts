@@ -1,5 +1,6 @@
 import type { Supplier, SupplierContact, SupplierIssue } from "@/types/task";
 import type { SapSupplierPerformanceRow } from "@/lib/supplierPerformance";
+import type { SapQmNotificationRow } from "@/lib/supplierQmNotifications";
 import type { SupplierColdCall } from "@/types/supplierColdCall";
 
 // =============================================================================
@@ -22,6 +23,7 @@ export const MOCK_SUPPLIERS: Supplier[] = [
     website: "https://www.arrow.com/",
     supplierScore: "5",
     coreCompetencies: ["Capacitors"],
+    category: "Integrated Circuits (IC)",
     status: "Active",
     primarySupplyFocus: "Electronics",
     panelsOnly: true,
@@ -50,7 +52,8 @@ export const MOCK_SUPPLIERS: Supplier[] = [
     address: "6480 Rockside Woods Blvd., Suite Independence, OH 44131",
     website: "www.tti.com/",
     supplierScore: "20",
-    coreCompetencies: ["Assembly", "Capacitors"],
+    coreCompetencies: ["Connectors", "Terminal", "Capacitors"],
+    category: "Electronic",
     status: "Active",
     primarySupplyFocus: "Fasteners",
     panelsOnly: false,
@@ -78,6 +81,7 @@ export const MOCK_SUPPLIERS: Supplier[] = [
     website: "https://www.avnet.com/americas/",
     supplierScore: "10",
     coreCompetencies: [],
+    category: null,
     status: "Phase Out",
     primarySupplyFocus: "",
     panelsOnly: false,
@@ -242,5 +246,46 @@ export const MOCK_SUPPLIER_COLD_CALLS: SupplierColdCall[] = [
     createdBy: null,
     createdAt: daysAgo(3),
     modifiedAt: daysAgo(3),
+  },
+];
+
+/**
+ * SAP quality notifications for the demo (Altronic-LLC/BusinessIT#84) —
+ * INVENTED, shaped like `tbl_arc_vendor_qm_notifications` (every live row is
+ * an HV vendor complaint). Arrow Electronics (103832) has one overdue, one
+ * open and one completed; TTI (104054) one completed.
+ */
+export const MOCK_SAP_QM_NOTIFICATIONS: SapQmNotificationRow[] = [
+  {
+    NOTIFICATION: "200009101", NOTIF_TYPE_TEXT: "HOE_Vendor Complaint", SHORT_TEXT: "Wrong date code on reel",
+    PRIORITY: "3", CREATED_ON: "2026-03-10T00:00:00Z", CREATED_BY: "QA_DEMO", REQUIRED_END: "2026-04-09T00:00:00Z",
+    COMPLETED_ON: null, STATUS: "Outstanding", IS_OPEN: 1, DAYS_OPEN: 266, IS_OVERDUE: 1,
+    VENDOR: "103832", VENDOR_NAME: "Arrow Electronics", PLANT: "4222", MATERIAL: "1004022100", BATCH: "",
+    PO: "4500900101", PO_ITEM: "10", COMPLAINT_QTY: 500, RETURN_QTY: 500, QTY_UOM: "ST",
+    LOADED_AT: "2026-12-01T05:30:00Z",
+  },
+  {
+    NOTIFICATION: "200009144", NOTIF_TYPE_TEXT: "HOE_Vendor Complaint", SHORT_TEXT: "Capacitor out of tolerance",
+    PRIORITY: "2", CREATED_ON: "2026-11-12T00:00:00Z", CREATED_BY: "QA_DEMO", REQUIRED_END: "2026-12-12T00:00:00Z",
+    COMPLETED_ON: null, STATUS: "In process", IS_OPEN: 1, DAYS_OPEN: 19, IS_OVERDUE: 0,
+    VENDOR: "103832", VENDOR_NAME: "Arrow Electronics", PLANT: "4222", MATERIAL: "1004022100", BATCH: "B0042",
+    PO: "4500900188", PO_ITEM: "20", COMPLAINT_QTY: 40, RETURN_QTY: 0, QTY_UOM: "ST",
+    LOADED_AT: "2026-12-01T05:30:00Z",
+  },
+  {
+    NOTIFICATION: "200008870", NOTIF_TYPE_TEXT: "HOE_Vendor Complaint", SHORT_TEXT: "",
+    PRIORITY: "", CREATED_ON: "2025-06-02T00:00:00Z", CREATED_BY: "QA_DEMO", REQUIRED_END: "2025-07-02T00:00:00Z",
+    COMPLETED_ON: "2025-06-20T00:00:00Z", STATUS: "Completed", IS_OPEN: 0, DAYS_OPEN: 18, IS_OVERDUE: 0,
+    VENDOR: "103832", VENDOR_NAME: "Arrow Electronics", PLANT: "4222", MATERIAL: "1001903300", BATCH: "",
+    PO: "4500880012", PO_ITEM: "10", COMPLAINT_QTY: 12, RETURN_QTY: 12, QTY_UOM: "ST",
+    LOADED_AT: "2026-12-01T05:30:00Z",
+  },
+  {
+    NOTIFICATION: "200008912", NOTIF_TYPE_TEXT: "HOE_Vendor Complaint", SHORT_TEXT: "Damaged packaging",
+    PRIORITY: "3", CREATED_ON: "2025-09-15T00:00:00Z", CREATED_BY: "QA_DEMO", REQUIRED_END: "2025-10-15T00:00:00Z",
+    COMPLETED_ON: "2025-10-01T00:00:00Z", STATUS: "Completed", IS_OPEN: 0, DAYS_OPEN: 16, IS_OVERDUE: 0,
+    VENDOR: "104054", VENDOR_NAME: "TTI, Inc.", PLANT: "4222", MATERIAL: "1002210400", BATCH: "",
+    PO: "4500890050", PO_ITEM: "30", COMPLAINT_QTY: 200, RETURN_QTY: 0, QTY_UOM: "ST",
+    LOADED_AT: "2026-12-01T05:30:00Z",
   },
 ];

@@ -103,6 +103,17 @@ const COST_STRINGS = [
   "35.0%",
 ];
 
+/**
+ * The page's text WITHOUT the Status picker. Status names are workflow labels
+ * everyone sees ("Labor/Component quotes in process", BusinessIT#82), not cost,
+ * so they're left out of the cost-leak scan; everything else is scanned.
+ */
+function textOutsideStatus(): string {
+  const copy = document.body.cloneNode(true) as HTMLElement;
+  copy.querySelectorAll('section[aria-label="Status"]').forEach((el) => el.remove());
+  return copy.textContent ?? "";
+}
+
 /** Wait until a quote's lines have loaded, by one part number on it. */
 async function waitForLine(partNumber: string) {
   await screen.findByRole("heading", { level: 1 }, { timeout: 10_000 });
@@ -116,7 +127,7 @@ describe("QuoteDetailView — cost is hidden from viewers", () => {
     await waitForWorksheet();
     // Sell prices ARE visible to everyone.
     expect(screen.getAllByText("Unit price").length).toBeGreaterThan(0);
-    const text = document.body.textContent ?? "";
+    const text = textOutsideStatus();
     for (const s of COST_STRINGS) expect(text, `viewer saw "${s}"`).not.toContain(s);
     // No editing affordances at all.
     expect(screen.queryByRole("button", { name: /^Edit / })).toBeNull();
@@ -131,7 +142,7 @@ describe("QuoteDetailView — cost is hidden from viewers", () => {
     await waitForLine("WTS-55102-SP");
     const line = screen.getByRole("article", { name: "Line WTS-55102-SP" });
     expect(within(line).getAllByText("$76.80").length).toBeGreaterThan(0);
-    const text = document.body.textContent ?? "";
+    const text = textOutsideStatus();
     for (const s of ["38.40", "42.24", "3.84", "45.0%", "10%", ...COST_STRINGS]) {
       expect(text, `viewer saw "${s}"`).not.toContain(s);
     }
@@ -589,5 +600,46 @@ describe("QuoteDetailView — target & volume summary, project context, customer
     await waitForWorksheet();
     expect(screen.getByText("Customer type")).toBeInTheDocument();
     expect(screen.getByText("Cooper")).toBeInTheDocument();
+  });
+});
+
+describe("QuoteDetailView — BusinessIT#82", () => {
+  it("shows the printed lead time and customer data revision, and a line's MOQ and note", async () => {
+    renderQuote(1);
+    await waitForWorksheet();
+    expect(screen.getByText("6–8 weeks ARO")).toBeInTheDocument();
+    expect(screen.getByText("Drawing 4471-A Rev C")).toBeInTheDocument();
+    const line = screen.getByRole("article", { name: "Line CMS-IGN-0808" });
+    expect(within(line).getByTestId("line-moq")).toHaveTextContent("MOQ / Mult 2 / 1");
+    expect(within(line).getByTestId("line-notes")).toHaveTextContent("Includes mounting bracket and harness.");
+    const table = within(line).getByTestId("line-table");
+    expect(table).toHaveTextContent("Test fixture (NRE)");
+    expect(table).toHaveTextContent("$4,500.00");
+  });
+
+  it("the status note saves on Enter and is internal", async () => {
+    renderQuote(1);
+    await waitForWorksheet();
+    const note = screen.getByLabelText(/Status note/) as HTMLInputElement;
+    expect(note.value).toBe("Mark wants the 50-off price before Friday.");
+    await userEvent.clear(note);
+    await userEvent.type(note, "Waiting on harness labor{Enter}");
+    await waitFor(() => expect(quoteMockDb.quotes.find((q) => q.id === 1)?.statusNote).toBe("Waiting on harness labor"));
+    expect(screen.getByText(/internal, not printed/)).toBeInTheDocument();
+  });
+
+  it("a viewer reads the status note and Assigned but can't change them", async () => {
+    who.email = VIEWER;
+    renderQuote(1);
+    await waitForWorksheet();
+    expect(screen.queryByRole("textbox", { name: /Status note/ })).toBeNull();
+    expect(screen.getByText("Mark wants the 50-off price before Friday.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Assigned" })).toBeDisabled();
+  });
+
+  it("Assigned shows who is working the quote", async () => {
+    renderQuote(1);
+    await waitForWorksheet();
+    expect(screen.getByRole("button", { name: "Assigned" })).toHaveTextContent("Katie Fleming");
   });
 });

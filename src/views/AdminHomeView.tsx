@@ -14,6 +14,7 @@ import {
   Map as MapIcon,
   Ruler,
   Send,
+  Settings,
   Shield,
   ShieldCheck,
   Tags,
@@ -34,7 +35,7 @@ import { cn } from "@/lib/cn";
 // The list is DATA (ADMIN_GROUPS): a new admin screen is one entry here, and
 // AdminHomeView.test.tsx checks every `to` is a real route in App.tsx.
 // Screens that live inside a department (Harness specs, Operations
-// "Who's notified", Fixture Log Roles) are listed too — they're ARC-admin
+// "Who's notified", shop floor settings, Fixture Log Roles) are listed too — they're ARC-admin
 // work, wherever their route is.
 //
 // The route is RequireAdmin'd; every screen behind a button checks again.
@@ -144,6 +145,12 @@ export const ADMIN_GROUPS: AdminGroup[] = [
         description: "Technicians and admins for the CMMS.",
         to: "/admin/maintenance-roles",
         icon: Wrench,
+      },
+      {
+        title: "Shop floor settings",
+        description: "When jobs left running close, shifts a day, shift times and areas.",
+        to: "/operations/shop-floor/settings",
+        icon: Settings,
       },
       {
         title: "Plant Map Roles",

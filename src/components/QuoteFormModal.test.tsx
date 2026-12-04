@@ -33,8 +33,9 @@ describe("QuoteFormModal — create", () => {
     renderWithProviders(<QuoteFormModal onClose={vi.fn()} />);
     const text = screen.getByLabelText(/Budgetary text/) as HTMLTextAreaElement;
     expect(text.value).toBe(DEFAULT_BUDGETARY_TEXT);
-    // Customer reference, budgetary text and quote notes.
-    expect(screen.getAllByText("Printed on the customer's quote.").length).toBe(3);
+    // Customer reference, customer data revision, lead time, budgetary text
+    // and quote notes.
+    expect(screen.getAllByText("Printed on the customer's quote.").length).toBe(5);
   });
 
   it("offers only ACTIVE customers, and says who can add one", async () => {
@@ -137,6 +138,8 @@ describe("QuoteFormModal — customer type", () => {
   it("offers Cooper / Arcline / External as pills, Not set by default, and saves the pick on create", async () => {
     const onSaved = vi.fn();
     renderWithProviders(<QuoteFormModal onClose={vi.fn()} onSaved={onSaved} />);
+    // The choices are SharePoint's live ones, so they arrive with the column read.
+    await screen.findByRole("radio", { name: "Cooper" });
     const group = screen.getByRole("radiogroup", { name: "Customer type" });
     for (const name of ["Cooper", "Arcline", "External"]) {
       expect(within(group).getByRole("radio", { name })).not.toBeChecked();
@@ -153,6 +156,7 @@ describe("QuoteFormModal — customer type", () => {
     const quote = quoteMockDb.quotes.find((q) => q.id === 2)!;
     const onClose = vi.fn();
     renderWithProviders(<QuoteFormModal quote={quote} onClose={onClose} />);
+    await screen.findByRole("radio", { name: "Cooper" });
     const group = screen.getByRole("radiogroup", { name: "Customer type" });
     expect(within(group).getByRole("radio", { name: "Cooper" })).toBeChecked();
     await userEvent.click(within(group).getByRole("radio", { name: "Not set" }));

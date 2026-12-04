@@ -42,7 +42,7 @@ describe("SupplierDetailView — website", () => {
     expect(screen.queryByRole("link", { name: /PERMANENTLY/ })).not.toBeInTheDocument();
   });
 
-  it("offers Add website when there is none, opening the Details editor", async () => {
+  it("offers Add website when there is none, opening the supplier editor", async () => {
     const created = await createSupplier({
       companyName: "Website Test Co",
       businessPartnerNumber: "999001",
@@ -56,6 +56,6 @@ describe("SupplierDetailView — website", () => {
     });
     await renderDetail(created.id);
     await userEvent.click(screen.getByRole("button", { name: /add website/i }));
-    expect(await screen.findByRole("dialog", { name: /edit details/i })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: /edit supplier/i })).toBeInTheDocument();
   });
 });

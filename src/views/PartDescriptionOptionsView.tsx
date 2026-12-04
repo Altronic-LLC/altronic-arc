@@ -62,7 +62,7 @@ export function PartDescriptionOptionsView() {
             What a new component can be described as. New part offers a Description, then a Type from that
             Description's list, and saves the two together in capitals — e.g. <span className="font-mono">CAPACITOR - CERAMIC</span>.
             On the 722 and 723 Controlled Parts lists a control category comes first — one of the list below, or
-            Other for a controlled part that isn't SIL, which saves as <span className="font-mono">CONTROLLED - …</span>.
+            COO-CNTL for a controlled part that isn't SIL, which saves as <span className="font-mono">COO-CNTL - …</span>.
           </p>
         </div>
       </header>

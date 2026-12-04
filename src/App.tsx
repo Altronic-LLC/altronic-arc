@@ -262,6 +262,22 @@ const OperationsAlertRecipientsView = lazy(() =>
   import("@/views/OperationsAlertRecipientsView").then((m) => ({ default: m.OperationsAlertRecipientsView })),
 );
 
+// Shop Floor Management — Operations: SAP's open operations per work center,
+// read from Fabric. The plant-wide overview and one work center's queue.
+const ShopFloorView = lazy(() => import("@/views/ShopFloorView").then((m) => ({ default: m.ShopFloorView })));
+const ShopFloorKioskView = lazy(() =>
+  import("@/views/ShopFloorKioskView").then((m) => ({ default: m.ShopFloorKioskView })),
+);
+const ShopFloorSettingsView = lazy(() =>
+  import("@/views/ShopFloorSettingsView").then((m) => ({ default: m.ShopFloorSettingsView })),
+);
+const ShopFloorBuildRequestsView = lazy(() =>
+  import("@/views/ShopFloorBuildRequestsView").then((m) => ({ default: m.ShopFloorBuildRequestsView })),
+);
+const ShopFloorWorkCenterView = lazy(() =>
+  import("@/views/ShopFloorWorkCenterView").then((m) => ({ default: m.ShopFloorWorkCenterView })),
+);
+
 // Manufacturing Change Notices — Operations (BusinessIT#38), one lazy chunk each.
 const McnsView = lazy(() => import("@/views/McnsView").then((m) => ({ default: m.McnsView })));
 const McnDetailView = lazy(() => import("@/views/McnDetailView").then((m) => ({ default: m.McnDetailView })));
@@ -444,6 +460,11 @@ const PrintPanelQcIssueView = lazy(() =>
 const DevQzPrintTestView = lazy(() =>
   import("@/views/DevQzPrintTestView").then((m) => ({ default: m.DevQzPrintTestView })),
 );
+// Dev-only Shop Floor claim lock test (two people can't start one job) — same
+// `import.meta.env.DEV` guard on its <Route> below.
+const DevShopFloorLockTestView = lazy(() =>
+  import("@/views/DevShopFloorLockTestView").then((m) => ({ default: m.DevShopFloorLockTestView })),
+);
 // Dev-only Outlook conversation-grouping test (BusinessIT#7) — same
 // `import.meta.env.DEV` guard on its <Route> below.
 const DevEmailGroupingTestView = lazy(() =>
@@ -491,7 +512,10 @@ export function App() {
   // The kiosk view is chrome-less for the same reason — a monitor left
   // running unattended for hours shouldn't show ARC's own nav, an update
   // banner, or toasts nobody is there to dismiss.
-  const isKioskRoute = location.pathname === "/reports/kiosk";
+  // Chrome-less boards left running on a screen: the Reports cycle, and the
+  // Shop Floor work center board (its own route, not under /reports).
+  const isKioskRoute =
+    location.pathname === "/reports/kiosk" || location.pathname === "/operations/shop-floor/kiosk";
   const hideChrome = isPrintRoute || isKioskRoute;
 
   // Reset the window scroll on every route change. Without this, going
@@ -1280,6 +1304,46 @@ export function App() {
               }
             />
             <Route
+              path="/operations/shop-floor"
+              element={
+                <Suspense fallback={<LoadingTasks noun="the shop floor schedule" />}>
+                  <ShopFloorView />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/operations/shop-floor/kiosk"
+              element={
+                <Suspense fallback={<LoadingTasks noun="the shop floor board" />}>
+                  <ShopFloorKioskView />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/operations/shop-floor/settings"
+              element={
+                <Suspense fallback={<LoadingTasks noun="the shop floor settings" />}>
+                  <ShopFloorSettingsView />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/operations/shop-floor/build-requests"
+              element={
+                <Suspense fallback={<LoadingTasks noun="the build requests" />}>
+                  <ShopFloorBuildRequestsView />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/operations/shop-floor/:workCenter"
+              element={
+                <Suspense fallback={<LoadingTasks noun="the work center's schedule" />}>
+                  <ShopFloorWorkCenterView />
+                </Suspense>
+              }
+            />
+            <Route
               path="/operations/alert-recipients"
               element={
                 <Suspense fallback={<LoadingTasks noun="who's notified" />}>
@@ -1654,6 +1718,16 @@ export function App() {
                 element={
                   <Suspense fallback={<LoadingTasks noun="the QZ print test page" />}>
                     <DevQzPrintTestView />
+                  </Suspense>
+                }
+              />
+            )}
+            {import.meta.env.DEV && (
+              <Route
+                path="/dev/shop-floor-lock-test"
+                element={
+                  <Suspense fallback={<LoadingTasks noun="the lock test page" />}>
+                    <DevShopFloorLockTestView />
                   </Suspense>
                 }
               />
