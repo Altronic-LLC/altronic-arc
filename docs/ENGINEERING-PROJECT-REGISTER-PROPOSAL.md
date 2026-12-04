@@ -130,7 +130,7 @@ Three screens carry the feature: the register, a project's page, and the form fo
 
 ![Mock-up 2: a project's page (sample data)](engineering-project-register/mockup-2-project-page.png)
 
-The project page also gets a Releases card listing the project's releases with their dates and part numbers. The mock-up was drawn before releases were added and doesn't show it yet.
+Its Releases card lists the project's releases, newest first, with Add release for ARC admins. The first release recorded is what set 0392 to Released, and the register's Last release column shows the newest.
 
 **3. New child project** is the ordinary new project form, opened from the parent's page with the parent filled in and locked. Add project on the register opens the same form with the parent left free to pick or leave blank.
 
