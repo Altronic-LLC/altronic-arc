@@ -91,6 +91,25 @@ describe("listShopFloorSchedule", () => {
     expect(o.stdMinRemaining).toBeNull();
   });
 
+  it("asks for ORDER_TYPE and judges each op against the kiosk order types (ZP01 by default)", async () => {
+    fabricQuery.mockResolvedValueOnce({
+      schedules: {
+        items: [
+          { ...row("prod"), ORDER_TYPE: "ZP01" },
+          { ...row("proto"), ORDER_TYPE: "ZPD1" },
+        ],
+        endCursor: null,
+        hasNextPage: false,
+      },
+    });
+    const ops = await listShopFloorSchedule();
+    expect(fabricQuery.mock.calls[0][0]).toContain("ORDER_TYPE");
+    expect(ops.map((o) => [o.key, o.orderType, o.kioskOrderType])).toEqual([
+      ["prod", "ZP01", true],
+      ["proto", "ZPD1", false],
+    ]);
+  });
+
   it("refuses to hand back a partial table when the cursor never ends", async () => {
     fabricQuery.mockResolvedValue({ schedules: { items: [row("x")], endCursor: "again", hasNextPage: true } });
     await expect(listShopFloorSchedule()).rejects.toThrow(/partial table/);

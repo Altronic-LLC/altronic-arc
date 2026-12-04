@@ -12,6 +12,9 @@ import {
   nextUp,
   kioskOps,
   orderPriorityText,
+  orderTypeLabel,
+  isKioskOrderType,
+  shopFloorOpMapper,
   recentlyFinishedKeys,
   shopFloorStatus,
   summarizeWorkCenters,
@@ -193,6 +196,7 @@ describe("countOps", () => {
       hot: 0,
       hotStuck: 0,
       priorityM: 0,
+      otherOrderType: 0,
     });
   });
 });
@@ -350,5 +354,69 @@ describe("order priority", () => {
       NOW,
     );
     expect([c.hot, c.hotStuck, c.priorityM, c.queued]).toEqual([3, 2, 1, 2]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Order type (contract §4 rule 5, 12-03): the kiosks show ZP01 only, filtered on
+// ORDER_TYPE (never the control key); started work stays; supervisors see all.
+
+describe("order type", () => {
+  it("reads the order type; ZP01 and a blank type are kiosk types, others aren't", () => {
+    expect([op({ ORDER_TYPE: "ZP01" }).orderType, op({ ORDER_TYPE: "ZP01" }).kioskOrderType]).toEqual(["ZP01", true]);
+    expect(op({ ORDER_TYPE: "ZPD1" }).kioskOrderType).toBe(false);
+    expect(op({ ORDER_TYPE: "ZPR2" }).kioskOrderType).toBe(false);
+    // Missing data must not empty a kiosk.
+    expect([op().orderType, op().kioskOrderType]).toEqual([null, true]);
+  });
+
+  it("filters on ORDER_TYPE, never on the control key (which can also read ZP01)", () => {
+    const proto = op({ ORDER_TYPE: "ZPD1", CONTROL_KEY: "ZP01" });
+    expect(proto.kioskOrderType).toBe(false);
+    expect(op({ ORDER_TYPE: "ZP01", CONTROL_KEY: "ZP03" }).kioskOrderType).toBe(true);
+  });
+
+  it("the configured list widens it, case and spaces aside", () => {
+    const row = { ORDER_OP_KEY: "k", ORDER_TYPE: "ZPD1" };
+    expect(shopFloorOpMapper(["ZP01", " zpd1 "])(row, 1).kioskOrderType).toBe(true);
+    expect(shopFloorOpMapper(["ZP01"])(row, 1).kioskOrderType).toBe(false);
+    expect(isKioskOrderType("zp01", ["ZP01"])).toBe(true);
+  });
+
+  it("the kiosk hides another order type nobody is on — kept when claimed or partly confirmed in SAP", () => {
+    const proto = op({ ORDER_TYPE: "ZPD1" });
+    const protoClaimed = op({ ORDER_TYPE: "ZPD1" });
+    const protoPartial = op({ ORDER_TYPE: "ZPD1", IS_PARTIALLY_CONFIRMED: 1, SAP_QUEUE_SEQ: null });
+    const prod = op({ ORDER_TYPE: "ZP01" });
+    const claimed = new Set([protoClaimed.key]);
+    expect(hiddenOnKiosk(proto, claimed)).toBe(true);
+    expect(kioskOps([proto, protoClaimed, protoPartial, prod], claimed)).toEqual([protoClaimed, protoPartial, prod]);
+  });
+
+  it("Next up skips another order type, on every screen", () => {
+    const proto = op({ ORDER_TYPE: "ZPD1", SAP_QUEUE_SEQ: 1 });
+    const prod = op({ ORDER_TYPE: "ZP01", SAP_QUEUE_SEQ: 2 });
+    expect(nextUp([proto, prod])?.key).toBe(prod.key);
+    expect(nextUp([proto])).toBeNull();
+  });
+
+  it("counts other order types apart from M orders, each op once", () => {
+    const c = countOps(
+      [
+        op({ ORDER_TYPE: "ZPD1" }),
+        op({ ORDER_TYPE: "ZPR2" }),
+        op({ ORDER_TYPE: "ZPD1", IS_PRIORITY_M: 1 }),
+        op({ ORDER_TYPE: "ZP01" }),
+      ],
+      NOW,
+    );
+    expect([c.otherOrderType, c.priorityM, c.queued]).toEqual([2, 1, 4]);
+  });
+
+  it("names the types it knows; the rest stay raw", () => {
+    expect(orderTypeLabel("ZPR2")).toBe("ZPR2 · Repair");
+    expect(orderTypeLabel("ZP01")).toBe("ZP01 · Production");
+    expect(orderTypeLabel("ZPD1")).toBe("ZPD1 · Prototype");
+    expect(orderTypeLabel("ZXX9")).toBe("ZXX9");
   });
 });
