@@ -1,4 +1,4 @@
-import { USE_MOCK } from "./config";
+import { SHOP_FLOOR_KIOSK_ORDER_TYPES, USE_MOCK } from "./config";
 import { fabricQuery, FabricAuthError, FabricNotConfiguredError, FabricRequestError } from "./fabric";
 import { mockDelay } from "./mockLatency";
 import {
@@ -19,7 +19,7 @@ import {
   SHOP_FLOOR_STATUS_FIELDS,
   SHOP_FLOOR_WORK_CENTER_FIELDS,
   toShopFloorBoardStatus,
-  toShopFloorOp,
+  shopFloorOpMapper,
   toShopFloorWorkCenter,
   type ShopFloorBoardStatus,
   type ShopFloorBoardStatusRow,
@@ -183,11 +183,14 @@ export async function listShopFloorWorkCenters(): Promise<ShopFloorWorkCenter[]>
   return rows.map(toShopFloorWorkCenter);
 }
 
+/** A schedule row as an op, judged against the configured KIOSK order types (lib/ can't read config). */
+const toOp = shopFloorOpMapper(SHOP_FLOOR_KIOSK_ORDER_TYPES);
+
 /** EVERY open operation, lean columns — the plant-wide overview. */
 export async function listShopFloorSchedule(): Promise<ShopFloorOp[]> {
-  if (!SHOP_FLOOR_LIVE) return mockDelay(buildMockShopFloorSchedule().map(toShopFloorOp));
+  if (!SHOP_FLOOR_LIVE) return mockDelay(buildMockShopFloorSchedule().map(toOp));
   const rows = await readSchedule(SHOP_FLOOR_OVERVIEW_FIELDS);
-  return rows.map(toShopFloorOp);
+  return rows.map(toOp);
 }
 
 /** One work center's open operations, every column the page shows. */
@@ -196,7 +199,7 @@ export async function listShopFloorWorkCenterOps(workCenter: string): Promise<Sh
     return mockDelay(
       buildMockShopFloorSchedule()
         .filter((r) => r.WORK_CENTER === workCenter)
-        .map(toShopFloorOp),
+        .map(toOp),
     );
   }
   const rows = await readSchedule(SHOP_FLOOR_DETAIL_FIELDS, {
@@ -204,7 +207,7 @@ export async function listShopFloorWorkCenterOps(workCenter: string): Promise<Sh
     filterArg: "filter: { WORK_CENTER: { eq: $wc } }",
     variables: { wc: workCenter },
   });
-  return rows.map(toShopFloorOp);
+  return rows.map(toOp);
 }
 
 /** Fabric's `in` filter takes at most 100 values (measured live, 2026-11-05). */
@@ -227,7 +230,7 @@ export async function listShopFloorOrderOps(
     return mockDelay(
       buildMockShopFloorSchedule()
         .filter((r) => wanted.has(r.ORDER_NO ?? ""))
-        .map(toShopFloorOp),
+        .map(toOp),
     );
   }
   const chunks: string[][] = [];
@@ -241,7 +244,7 @@ export async function listShopFloorOrderOps(
       }),
     ),
   );
-  return pages.flat().map(toShopFloorOp);
+  return pages.flat().map(toOp);
 }
 
 interface CalendarRow {

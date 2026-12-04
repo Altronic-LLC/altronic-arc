@@ -230,7 +230,8 @@ describe("ShopFloorWorkCenterView — one work center's queue", () => {
 
     const tile = (label: string) => screen.getByText(label, { selector: "span.uppercase" }).closest("div")!;
     expect(within(tile("Hot")).getByText("1")).toBeInTheDocument();
-    expect(within(tile("M (hidden on kiosk)")).getByText("1")).toBeInTheDocument();
+    // M orders and other order types (the demo's ZPD1 prototype is elsewhere).
+    expect(within(tile("Hidden on kiosk")).getByText("1")).toBeInTheDocument();
 
     await userEvent.click(screen.getByLabelText("Hot jobs only (1)"));
     const orders = within(screen.getByRole("table"))
