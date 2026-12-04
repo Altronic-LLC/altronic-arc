@@ -44,6 +44,7 @@ import { CommentComposer } from "@/components/CommentComposer";
 import { CommentThread } from "@/components/CommentThread";
 import { LinkedDiscussion } from "@/components/LinkedDiscussion";
 import { BuildRequestTaskField } from "@/components/BuildRequestTaskField";
+import { BuildRequestSourceLinks } from "@/components/BuildRequestSourceLinks";
 import { earlierLinkedComments } from "@/lib/buildRequestTaskLink";
 import { taskLabel } from "@/lib/buildRequestFromTask";
 import { AttachmentsSection } from "@/components/AttachmentsSection";
@@ -52,6 +53,7 @@ import { PersonMultiField } from "@/components/PersonMultiField";
 import { MultiSelect, SingleSelect } from "@/components/SearchableSelect";
 import { LoadingTasks } from "@/components/LoadingTasks";
 import { DetailTopBar } from "@/components/DetailTopBar";
+import { tabLabel } from "@/lib/openItems";
 import { useDirectoryPeople } from "@/hooks/useDirectory";
 import { mergePeople } from "@/lib/people";
 import { parseIsoDate, toIsoDate } from "@/lib/dateInput";
@@ -68,6 +70,7 @@ import {
   BUILD_REQUEST_FINAL_ALERTS,
   BUILD_REQUEST_PRODUCTION_ALERTS,
 } from "@/api/config";
+import { commentAudience } from "@/lib/people";
 
 export function BuildRequestDetailView() {
   const { id } = useParams<{ id: string }>();
@@ -235,7 +238,7 @@ export function BuildRequestDetailView() {
 
   return (
     <div className="mx-auto max-w-[1400px] px-4 py-4 sm:px-6 sm:py-6">
-      <DetailTopBar category="Build Requests" listTo="/build-requests" />
+      <DetailTopBar category="Build Requests" listTo="/build-requests" keepOpenLabel={tabLabel(br.brNo || `Build request #${br.id}`, br.title)} />
 
       <div className="flex flex-col gap-4 lg:flex-row">
         {/* Main column */}
@@ -318,10 +321,10 @@ export function BuildRequestDetailView() {
             <h2 className="mb-3 font-display text-sm font-semibold uppercase tracking-wider text-fg-muted">
               Comments on this request
             </h2>
-            <CommentComposer
+            <CommentComposer notifies={commentAudience(br.watchers, br.engineerAssigned)}
               draftKey={`buildRequest:${brId}`} onSubmit={handleAddComment} mentionablePeople={mentionCandidates} uploadFile={uploadCommentFile} />
             <div className="mt-5">
-              <CommentThread
+              <CommentThread notifies={commentAudience(br.watchers, br.engineerAssigned)}
                 uploadFile={uploadCommentFile}
                 comments={br.comments}
                 currentUserEmail={currentUser.email}
@@ -481,6 +484,12 @@ export function BuildRequestDetailView() {
               <SideField label="Task Reference" icon={<Link2 />}>
                 <BuildRequestTaskField br={br} tasks={tasks} tasksLoading={tasksLoading} />
               </SideField>
+
+              {(br.eirReferenceLookupId || br.grayMarketRequestId || br.faitReferenceLookupId) && (
+                <SideField label="Raised from" icon={<Link2 />}>
+                  <BuildRequestSourceLinks br={br} />
+                </SideField>
+              )}
 
               <SideField label="Customer" icon={<Building2 />}>
                 <input

@@ -24,8 +24,13 @@ function quote(over: Partial<Quote> = {}): Quote {
     budgetaryText: "",
     quoteNotes: "  Lead time 6 weeks ARO.  ",
     customerReference: "  RFQ 4471 — retrofit  ",
+    customerDataRev: "",
+    leadTime: "",
+    assignedTo: null,
+    statusNote: "",
     customerType: null,
     projectContext: "",
+    projectFolder: "",
     alternates: [
       {
         designator: "",
@@ -97,7 +102,13 @@ function assembly(over: Partial<QuoteAssembly> = {}): QuoteAssembly {
     targetGM: 37.77,
     manualPrice: null,
     targetPrice: null,
+    targetPriceEur: null,
+    eurUsdRate: null,
     estimatedEau: null,
+    moq: "",
+    lineNotes: "",
+    lineTable: null,
+    lineTableCorrupt: false,
     customerPrice: 999.01,
     ...over,
   };
@@ -164,6 +175,8 @@ describe("buildQuotePdfModel", () => {
       contactName: "Pat Buyer",
       contactEmail: "pat@acme.example",
       customerReference: "RFQ 4471 — retrofit",
+      customerDataRev: "",
+      leadTime: "",
       preparedBy: null,
       assemblies: [
         {
@@ -180,6 +193,9 @@ describe("buildQuotePdfModel", () => {
           quotedQty: 1,
           quotedUnitPrice: price,
           lineTotal: price,
+          moq: "",
+          lineNotes: "",
+          lineTable: null,
         },
       ],
       quoteTotal: price,
@@ -257,7 +273,7 @@ describe("buildQuotePdfModel", () => {
     });
     expect(unpriced.model).toBeNull();
     expect(unpriced.problems).toEqual([
-      "Line 1 (791950-08) has no price yet — enter its material and/or labor cost and a target GM, or set a manual price.",
+      "Line 1 (ACME-77) has no price yet — enter its material and/or labor cost and a target GM, or set a manual price.",
     ]);
 
     const none = buildQuotePdfModel({ ...base, assemblies: [assembly({ quoteId: 2 })] });
@@ -388,6 +404,8 @@ describe("buildQuotePdfModel", () => {
           "contactName",
           "customerName",
           "customerReference",
+          "customerDataRev",
+          "leadTime",
           "customerNumber",
           "expiryDate",
           "issueDate",
@@ -407,6 +425,9 @@ describe("buildQuotePdfModel", () => {
             "description",
             "lineNo",
             "lineTotal",
+            "lineNotes",
+            "lineTable",
+            "moq",
             "quotedQty",
             "quotedUnitPrice",
             "sapPartNumber",

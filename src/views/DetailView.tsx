@@ -62,12 +62,15 @@ import { CommentThread } from "@/components/CommentThread";
 import { LinkedDiscussion } from "@/components/LinkedDiscussion";
 import { earlierLinkedComments } from "@/lib/buildRequestTaskLink";
 import { CommentComposer } from "@/components/CommentComposer";
-import { useUploadTaskFile } from "@/hooks/useTaskFiles";
+import { useResolvedTaskFolder, useUploadTaskFile } from "@/hooks/useTaskFiles";
 import { TaskFormModal } from "@/components/TaskFormModal";
 import { TestSheetFormModal } from "@/components/TestSheetFormModal";
 import { useTestSheets } from "@/hooks/useTestSheets";
 import { LabelChip, StatusBadge, statusColor } from "@/components/atoms";
 import { TaskAttachmentsSection } from "@/components/TaskAttachmentsSection";
+import { LibraryFilePicker } from "@/components/LibraryFilePicker";
+import { useLinkTaskFiles, useTaskLinkedFiles } from "@/hooks/useTaskLinkedFiles";
+import type { PickedLibraryFile } from "@/lib/linkedFiles";
 import { PcbChecklistCard } from "@/components/PcbChecklistCard";
 import { LoadingTasks } from "@/components/LoadingTasks";
 import { DetailTopBar } from "@/components/DetailTopBar";
@@ -78,6 +81,7 @@ import { isCommittableDate, toIsoDate } from "@/lib/dateInput";
 import { DateField } from "@/components/DateField";
 import { toLabelsField } from "@/lib/labels";
 import { PersonMultiField } from "@/components/PersonMultiField";
+import { commentAudience } from "@/lib/people";
 import { MultiSelect } from "@/components/SearchableSelect";
 import { BuildRequestFormModal } from "@/components/BuildRequestFormModal";
 import { buildRequestStatusColor } from "@/components/buildRequestAtoms";
@@ -106,6 +110,30 @@ export function DetailView() {
   const watchTask = useWatchTask();
   const unwatchTask = useUnwatchTask();
   const uploadCommentFile = useUploadTaskFile(task ?? null);
+  // A comment can LINK a file already in the library (BusinessIT#62): the
+  // picker opens at the task's project folder, and once the comment posts the
+  // file joins the task's linked files too.
+  const { resolved: commentFolder } = useResolvedTaskFolder(task ?? null);
+  const linkedForComments = useTaskLinkedFiles(task?.id ?? null);
+  const linkCommentFiles = useLinkTaskFiles(task?.id ?? null);
+  const renderCommentLibraryPicker = (done: (picked: PickedLibraryFile[]) => void) => (
+    <LibraryFilePicker
+      title="Link a file in this comment"
+      confirmVerb="Add"
+      startFolder={commentFolder ? { id: commentFolder.folder.id, name: commentFolder.folder.name } : null}
+      onClose={() => done([])}
+      onPick={done}
+    />
+  );
+  const linkSentFiles = (files: PickedLibraryFile[]) => {
+    // Best-effort: the comment already holds the links. Only when the task's
+    // own list can take them (column there, value readable).
+    const current = linkedForComments.data;
+    if (!current || current.corrupt) return;
+    const have = new Set(current.files.map((f) => f.id));
+    const fresh = files.filter((f) => !have.has(f.id));
+    if (fresh.length > 0) linkCommentFiles.mutate(fresh);
+  };
   const [showEdit, setShowEdit] = useState(false);
   const [showNewTestSheet, setShowNewTestSheet] = useState(false);
   const [showNewChildTask, setShowNewChildTask] = useState(false);
@@ -462,7 +490,7 @@ export function DetailView() {
 
   return (
     <div className="mx-auto max-w-[1400px] px-4 py-4 sm:px-6 sm:py-6">
-      <DetailTopBar category="Engineering Tasks" listTo="/list" />
+      <DetailTopBar category="Engineering Tasks" listTo="/list" keepOpenLabel={task.numberedTitle || task.title} />
 
       <div className="flex flex-col gap-4 lg:flex-row">
         {/* Main column.
@@ -772,7 +800,7 @@ export function DetailView() {
             </h2>
             {/* A failed post is reported by the composer itself, which puts
                 the comment back in the box — see handleAddComment. */}
-            <CommentComposer
+            <CommentComposer notifies={commentAudience(task.watchers, task.assigned)}
               draftKey={`task:${taskId}`}
               onSubmit={handleAddComment}
               mentionablePeople={mentionCandidates}
@@ -784,6 +812,8 @@ export function DetailView() {
                 const uploaded = await uploadCommentFile.mutateAsync(file);
                 return { name: uploaded.name, webUrl: uploaded.webUrl };
               }}
+              renderLibraryPicker={renderCommentLibraryPicker}
+              onLibraryFilesSent={linkSentFiles}
             />
             {newExternalComments.length > 0 && (
               <NewCommentsBanner
@@ -792,7 +822,7 @@ export function DetailView() {
               />
             )}
             <div className="mt-5">
-              <CommentThread
+              <CommentThread notifies={commentAudience(task.watchers, task.assigned)}
                 comments={displayedComments}
                 currentUserEmail={currentUser.email}
                 currentUserName={currentUser.displayName}
@@ -807,6 +837,8 @@ export function DetailView() {
                   const uploaded = await uploadCommentFile.mutateAsync(file);
                   return { name: uploaded.name, webUrl: uploaded.webUrl };
                 }}
+                renderLibraryPicker={renderCommentLibraryPicker}
+                onLibraryFilesSent={linkSentFiles}
               />
             </div>
             {/* Each linked build request's comments from before the link —

@@ -57,7 +57,7 @@ const SECTIONS: ManualSection[] = [
       "calendar",
     ],
     searchText:
-      "Sign in with your altronic-llc.com account. The Dashboard opens after sign-in. A Refresh button in the header pulls the latest data from SharePoint at any time without reloading the page, so anything you have open — a form, a set of filters, a half-typed comment — is kept; its icon spins while data is coming in. Use the top nav to switch between Dashboard, the Departments dropdown, and Admin. The Departments dropdown mirrors the dashboard: Engineering (Engineering Tasks, EIRs, Test Sheets, Project Folders, Build Requests, Drawing File Logs, CSA Listings, Where Am I?, ECNs), Panels, Operations, Coils (Potting Sample Log), Quality Control (Digital QC Defect Log, Ignition QC Defect Log, QC Forms), Supply Chain (Gray Market Requests, FAITs, MRB, Suppliers/SRM Tool), and Customer Service / Sales (Open Orders Report, Visit Reports, Customers/CRM Tool). Every date in ARC is picked from a calendar: the month and year at the top of it are dropdowns, so you can jump straight to a year instead of clicking the arrow a month at a time, which matters most for older dates like a CSA listing's Date Certified. A record's existing year is always offered however old it is.",
+      "Sign in with your altronic-llc.com account. The Dashboard opens after sign-in. A Refresh button in the header pulls the latest data from SharePoint at any time without reloading the page, so anything you have open — a form, a set of filters, a half-typed comment — is kept; its icon spins while data is coming in. Use the top nav to switch between Dashboard, the Departments dropdown, and Admin. The Departments dropdown mirrors the dashboard: Engineering (Engineering Tasks, EIRs, Test Sheets, Project Folders, Build Requests, Drawing File Logs, CSA Listings, Where Am I?, ECNs), Panels, Operations, Coils (Potting Sample Log), Quality Control (Digital QC Defect Log, Ignition QC Defect Log, QC Forms, Quality Fixture Log), Supply Chain (Gray Market Requests, FAITs, MRB, Suppliers/SRM Tool, Cold Call Log), and Customer Service / Sales (Open Orders Report, Visit Reports, Customers/CRM Tool). Every date in ARC is picked from a calendar: the month and year at the top of it are dropdowns, so you can jump straight to a year instead of clicking the arrow a month at a time, which matters most for older dates like a CSA listing's Date Certified. A record's existing year is always offered however old it is.",
     render: () => (
       <>
         <P>
@@ -70,7 +70,7 @@ const SECTIONS: ManualSection[] = [
           Listings, Where Am I?, ECNs), <strong>Panels</strong>,{" "}
           <strong>Operations</strong>, <strong>Coils</strong> (Potting Sample
           Log), <strong>Quality Control</strong> (Digital QC Defect Log,
-          Ignition QC Defect Log, QC Forms), <strong>Supply Chain</strong> (Gray Market Requests,
+          Ignition QC Defect Log, QC Forms, Quality Fixture Log), <strong>Supply Chain</strong> (Gray Market Requests,
           FAITs, MRB, and the Suppliers SRM tool), and{" "}
           <strong>Customer Service / Sales</strong> (Open Orders Report, Visit
           Reports, and the Customers CRM tool). Engineering Tasks use the{" "}
@@ -121,7 +121,7 @@ const SECTIONS: ManualSection[] = [
       "check again",
     ],
     searchText:
-      "ARC reads its data from SharePoint lists, and access to those lists is granted per site by an administrator — it is not something ARC controls. If your account can't read a list, ARC says so rather than showing an empty screen. A notice appears in the footer, between the maintainer's email and the About button, naming the app or apps affected and the SharePoint site to ask about, with a Check again button to press once access has been granted; on a narrow screen it collapses to an alert icon that opens the same message in a popup. On the Dashboard, a card for an app you can't reach shows a padlock and can't be clicked. In the Departments menu, the same app shows a padlock instead of a link. Nothing is hidden — you can still see that the app exists, which is what you ask for access to. A padlock is different from a Soon label, which means the app hasn't been built yet. Ask an admin, or the IT service desk, for access to the named SharePoint site; once granted, press Check again or reload ARC. Reference lists behind a screen count too, so a screen can say it is unavailable when the main list is fine but a lookup list behind it is not.",
+      "ARC reads its data from SharePoint lists, and access to those lists is granted per site by an administrator — it is not something ARC controls. If your account can't read a list, ARC says so rather than showing an empty screen. A notice appears in the footer, between the maintainer's name and the About button, naming the app or apps affected and the SharePoint site to ask about, with a Check again button to press once access has been granted. A message too long for the footer scrolls sideways; hover over it to pause it, or click it to read it in a popup. On a narrow screen it collapses to an alert icon that opens the same message in a popup. On the Dashboard, a card for an app you can't reach shows a padlock and can't be clicked. In the Departments menu, the same app shows a padlock instead of a link. Nothing is hidden — you can still see that the app exists, which is what you ask for access to. A padlock is different from a Soon label, which means the app hasn't been built yet. Ask an admin, or the IT service desk, for access to the named SharePoint site; once granted, press Check again or reload ARC. Reference lists behind a screen count too, so a screen can say it is unavailable when the main list is fine but a lookup list behind it is not.",
     render: () => (
       <>
         <P>
@@ -135,9 +135,11 @@ const SECTIONS: ManualSection[] = [
         <H3>What you'll see</H3>
         <P>
           A notice appears in the <strong>footer</strong>, between the
-          maintainer's email and the About button, naming what's affected and
-          the SharePoint site to ask about. On a narrow screen it shows as an
-          alert icon — tap it for the full message. On the Dashboard, the card
+          maintainer's name and the About button, naming what's affected and
+          the SharePoint site to ask about. A message too long for the footer
+          scrolls sideways — hover over it to pause it, or click it to read it
+          in a popup. On a narrow screen it shows as an alert icon — tap it for
+          the full message. On the Dashboard, the card
           for that app shows a <strong>padlock</strong> and can't be clicked; in
           the <strong>Departments</strong> menu, the same app shows a padlock
           instead of a link. Inside a screen you've already opened, you'll get a
@@ -221,7 +223,7 @@ const SECTIONS: ManualSection[] = [
       "quick link buttons",
     ],
     searchText:
-      "The Dashboard is grouped into department sections — Engineering, Panels, Operations, Coils, Quality Control, Supply Chain, and Customer Service / Sales — each a divider heading with its cards beneath. A department can show a row of admin-managed Quick Links buttons above its cards, linking out to a SharePoint site or another tool outside ARC; the row only appears once an admin has added at least one for that department, at /admin/quick-links. Engineering has live cards: Engineering Tasks, EIRs, Test Sheets and more. Coils has the Potting Sample Log; Quality Control has the Digital QC Defect Log, Ignition QC Defect Log and QC Forms; Supply Chain has Gray Market Requests, Suppliers (the SRM tool), Cost Impact Notices, FAITs and MRB (which counts the live entries still waiting on a disposition); Customer Service / Sales has Open Orders Report, Visit Reports and Customers (the CRM tool). Most live cards show the count of active items (tasks not Complete, EIRs not Closed), a colour-coded status mini-bar, and click through to that type's page; a few — Open Orders Report, Visit Reports, Suppliers, Cost Impact Notices and Customers — are description-only, since there's no count that reads as more useful than the tool itself. A Mine / Company switch flips every count and bar between your own items and the whole company's; Mine is the default. A project picker sits next to it and works the same way — pick a project and every card's count and mini-bar narrows to just that project, in place, combining with Mine/Company rather than navigating anywhere. Clicking a card afterward opens that type's full list pre-filtered to the picked project. The page shows its cards straight away; a card still waiting on its SharePoint list says Loading… and can't be opened until its count arrives, and during a refresh each card keeps its last count, stays clickable and shows Updating.",
+      "The Dashboard is grouped into department sections — Engineering, Panels, Operations, Coils, Quality Control, Supply Chain, and Customer Service / Sales — each a divider heading with its cards beneath. A department can show a row of admin-managed Quick Links buttons above its cards, linking out to a SharePoint site or another tool outside ARC; the row only appears once an admin has added at least one for that department, at /admin/quick-links. Engineering has live cards: Engineering Tasks, EIRs, Test Sheets and more. Coils has the Potting Sample Log; Quality Control has the Digital QC Defect Log, Ignition QC Defect Log, QC Forms and the Quality Fixture Log; Supply Chain has Gray Market Requests, Suppliers (the SRM tool), the Cold Call Log, Cost Impact Notices, FAITs and MRB (which counts the live entries still waiting on a disposition); Customer Service / Sales has Open Orders Report, Visit Reports and Customers (the CRM tool). Most live cards show the count of active items (tasks not Complete, EIRs not Closed), a colour-coded status mini-bar, and click through to that type's page; a few — Open Orders Report, Visit Reports, Suppliers, the Cold Call Log, Cost Impact Notices and Customers — are description-only, since there's no count that reads as more useful than the tool itself. A Mine / Company switch flips every count and bar between your own items and the whole company's; Mine is the default. A project picker sits next to it and works the same way — pick a project and every card's count and mini-bar narrows to just that project, in place, combining with Mine/Company rather than navigating anywhere. Clicking a card afterward opens that type's full list pre-filtered to the picked project. The page shows its cards straight away; a card still waiting on its SharePoint list says Loading… and can't be opened until its count arrives, and during a refresh each card keeps its last count, stays clickable and shows Updating.",
     render: () => (
       <>
         <P>
@@ -291,7 +293,7 @@ const SECTIONS: ManualSection[] = [
           Other departments have their own cards further down the page —{" "}
           <strong>Coils</strong> (Potting Sample Log),{" "}
           <strong>Quality Control</strong> (Digital QC Defect Log, Ignition QC
-          Defect Log, QC Forms), <strong>Supply Chain</strong> (Gray Market Requests,
+          Defect Log, QC Forms, Quality Fixture Log), <strong>Supply Chain</strong> (Gray Market Requests,
           Suppliers, Cost Impact Notices, FAITs, MRB) and{" "}
           <strong>Customer Service / Sales</strong> (Open Orders Report,
           Visit Reports, Customers) all open straight to their lists, and{" "}
@@ -381,6 +383,65 @@ const SECTIONS: ManualSection[] = [
     ),
   },
   {
+    id: "kept-open",
+    title: "Keeping records open (tabs)",
+    keywords: [
+      "keep open",
+      "kept open",
+      "tabs",
+      "tab",
+      "open tabs",
+      "pin",
+      "pinned",
+      "switch between",
+      "working on",
+      "reorder tabs",
+    ],
+    searchText:
+      "Keep open adds a record to a row of tabs under the header, so you can switch between the tasks, EIRs and other records you're working on without opening extra browser tabs. Press Keep open at the top of a record's page; press Kept open to remove it. Click a tab to open that record; the tab for the page you're on is highlighted. Click the × to close a tab; the record itself is unchanged, and closing the tab for the page you're on keeps you on that page. Drag a tab to move it, or press Ctrl+Shift+Left or Right on a focused tab. Up to 10 can be open at once. On a phone the tabs are an Open menu. The tabs are kept in this browser only, survive a refresh, and are shared with other ARC tabs in the same browser, but not with other computers or other people. A tab's name follows the record's title when you visit it.",
+    render: () => (
+      <>
+        <P>
+          Press <strong>Keep open</strong> at the top of a task, EIR, build
+          request or any other record's page to add it to a row of tabs under
+          the header. Use them to switch between the records you're working on
+          without opening extra browser tabs. Press{" "}
+          <strong>Kept open</strong> to take the record back off.
+        </P>
+        <UL>
+          <LI>
+            Click a tab to open that record. The tab for the page you're on is
+            highlighted.
+          </LI>
+          <LI>
+            Click a tab's <strong>×</strong> to close it. This only removes the
+            tab; the record itself doesn't change. Closing the tab for the page
+            you're on keeps you on that page.
+          </LI>
+          <LI>
+            Drag a tab to move it. With the keyboard, move to a tab and press{" "}
+            <strong>Ctrl+Shift+←</strong> or <strong>Ctrl+Shift+→</strong>.
+          </LI>
+          <LI>
+            Up to <strong>10</strong> records can be kept open at once. When you
+            have 10, close one before adding another.
+          </LI>
+        </UL>
+        <P>
+          On a phone there's no room for tabs, so they're an{" "}
+          <strong>Open</strong> menu under the header, in the same order.
+        </P>
+        <P>
+          The tabs are saved in this browser only. They're still there after a
+          refresh and in other ARC tabs in the same browser, but not on another
+          computer, and nobody else sees them. If a record is renamed, its tab
+          shows the new name the next time you open it. Visiting a page doesn't
+          add a tab; only Keep open does.
+        </P>
+      </>
+    ),
+  },
+  {
     id: "list-view",
     title: "Task List view",
     group: "Tasks",
@@ -407,7 +468,7 @@ const SECTIONS: ManualSection[] = [
       "combined task list",
     ],
     searchText:
-      "The List view shows every task with status pills at the top, a filter bar (Project, Assigned, Search, Created By, Watching), and a New Task button. The Watching filter shows only tasks that person watches — your own name is first in the list, so finding what you are tracking but are not assigned to is one pick. Search matches all fields on every list; multiple words are ANDed together, and double quotes match an exact phrase. Click a row to open the task detail. Filters live in the URL so views are shareable. Only the first 150 matches are rendered at once, with a show all link if there are more — filtering, sorting and the count always cover everything. Sort by orders the list by Created, Due date, Title, Status or Department. Switch from Engineering to Engineering + Operations at the top to see both departments' tasks in one list, each marked with its department and opening its own task page. While every task is loading, the List and Kanban show the 200 most recently updated tasks with a note, Kanban cards can't be dragged, and New Task waits so the new task is numbered correctly.",
+      "The List view shows every task with status pills at the top, a filter bar (Project, Category, Assigned, Search, Created By, Watching), and a New Task button. The Category filter shows only tasks filed under the categories you pick — Label Change or Drawing, say — rather than every task that mentions the word. The Watching filter shows only tasks that person watches — your own name is first in the list, so finding what you are tracking but are not assigned to is one pick. Search matches all fields on every list; multiple words are ANDed together, and double quotes match an exact phrase. Click a row to open the task detail. Filters live in the URL so views are shareable. Only the first 150 matches are rendered at once, with a show all link if there are more — filtering, sorting and the count always cover everything. Sort by orders the list by Created, Due date, Title, Status or Department. Switch from Engineering to Engineering + Operations at the top to see both departments' tasks in one list, each marked with its department and opening its own task page. While every task is loading, the List and Kanban show the 200 most recently updated tasks with a note, Kanban cards can't be dragged, and New Task waits so the new task is numbered correctly.",
     render: () => (
       <>
         <P>
@@ -595,7 +656,7 @@ const SECTIONS: ManualSection[] = [
       "to-do list",
     ],
     searchText:
-      "Create tasks with the New Task button. Required: Title and Parent Project. NumberedTitle is auto-generated as T{n}-{projectRef}-{title}. Changing a task's Parent Project renumbers it: the task takes the next number in the new project, for example T3-0017-EMI sweep moved to 0042 becomes T7-0042-EMI sweep, and the Edit form shows the new number before you save. Editing the title keeps the number and changes only the text after it; the number is shown beside the title box and can't be typed over. An EIR whose Task Reference named the old title is updated to the new one, so its Linked Task card still finds the task, and Undo puts the old project and number back. Edit fields inline from the right sidebar of the detail page. Use Mark Complete or change Status to close out. A task with any child tasks not yet Complete can't be marked Complete itself — the Mark Complete button, the Status dropdown, the Edit form, and dragging a card to the Complete column on the Kanban all refuse it and say how many child tasks are still open, so finish or close those out first. The same goes for a task with a linked build request that isn't Complete yet: it can be closed once the build request is Complete, which means every part on it is done. The New Child Task button on a task's detail page opens the New Task form pre-filled and locked to that task's Parent Task and Parent Project, so a sub-task can't accidentally end up under the wrong parent or project; everything else on the form stays editable and submitting opens the new child task. The Description field can hold a custom checklist — click Turn into checklist while editing, or type - [ ] lines yourself, and check items off directly from the detail page. Checking a box instantly records your name and the time next to the item; unchecking asks Are you sure first and records who unchecked it. Indent a checklist line with Tab (or spaces) to make it a sub-task of the item above it; Shift+Tab outdents. One level of nesting; the parent shows a 1/2 count of its sub-tasks done and is never ticked automatically. Tab only indents on a checklist line — elsewhere it moves to the next field. The Description field also has a Rich text button for bold, italic, underline and lists. It warns before switching, because rich text turns off the checklist function — a rich description cannot use the - [ ] syntax. If the description ALREADY has checkboxes the button is disabled and says why, so you cannot lose a checklist you have been ticking; delete the checklist lines first if you really want rich text. Switching back to plain text restores checklists. The Create Build Request button raises a build request from the task: the form opens prefilled with the task's name and project, the Task Reference locked to that task, and the task's whole discussion copied into the new request's comments with each comment's original author and time kept. Afterwards the task page shows a Build Request chip with the request's number and status, and the build request page shows the task it came from. The button stays available so a task can raise a second request if the first was cancelled. Once linked, the task and the build request share one conversation: a comment on either appears on both, and a comment on a part within the build request appears on both marked as coming from that part, with a link that opens the part so a reply lands in the original thread. A copied comment keeps its original author and time. Each side emails its own watchers, so watching both still means one email per comment.",
+      "Create tasks with the New Task button. Required: Title and Parent Project. NumberedTitle is auto-generated as T{n}-{projectRef}-{title}. Changing a task's Parent Project renumbers it: the task takes the next number in the new project, for example T3-0017-EMI sweep moved to 0042 becomes T7-0042-EMI sweep, and the Edit form shows the new number before you save. Editing the title keeps the number and changes only the text after it; the number is shown beside the title box and can't be typed over. An EIR whose Task Reference named the old title is updated to the new one, so its Linked Task card still finds the task, and Undo puts the old project and number back. Edit fields inline from the right sidebar of the detail page. Use Mark Complete or change Status to close out. A task with any child tasks not yet Complete can't be marked Complete itself — the Mark Complete button, the Status dropdown, the Edit form, and dragging a card to the Complete column on the Kanban all refuse it and say how many child tasks are still open, so finish or close those out first. The same goes for a task with a linked build request that isn't Complete yet: it can be closed once the build request is Complete, which means every part on it is done. The New Child Task button on a task's detail page opens the New Task form pre-filled and locked to that task's Parent Task and Parent Project, so a sub-task can't accidentally end up under the wrong parent or project; its Watchers start as the parent's and can be changed before creating; everything else on the form stays editable and submitting opens the new child task. The Description field can hold a custom checklist — click Turn into checklist while editing, or type - [ ] lines yourself, and check items off directly from the detail page. Checking a box instantly records your name and the time next to the item; unchecking asks Are you sure first and records who unchecked it. Indent a checklist line with Tab (or spaces) to make it a sub-task of the item above it; Shift+Tab outdents. One level of nesting; the parent shows a 1/2 count of its sub-tasks done and is never ticked automatically. Tab only indents on a checklist line — elsewhere it moves to the next field. The Description field also has a Rich text button for bold, italic, underline and lists. It warns before switching, because rich text turns off the checklist function — a rich description cannot use the - [ ] syntax. If the description ALREADY has checkboxes the button is disabled and says why, so you cannot lose a checklist you have been ticking; delete the checklist lines first if you really want rich text. Switching back to plain text restores checklists. The Create Build Request button raises a build request from the task: the form opens prefilled with the task's name and project, the Task Reference locked to that task, and the task's whole discussion copied into the new request's comments with each comment's original author and time kept. Afterwards the task page shows a Build Request chip with the request's number and status, and the build request page shows the task it came from. The button stays available so a task can raise a second request if the first was cancelled. Once linked, the task and the build request share one conversation: a comment on either appears on both, and a comment on a part within the build request appears on both marked as coming from that part, with a link that opens the part so a reply lands in the original thread. A copied comment keeps its original author and time. Each side emails its own watchers, so watching both still means one email per comment.",
     render: () => (
       <>
         <H3>Creating a task</H3>
@@ -692,7 +753,10 @@ const SECTIONS: ManualSection[] = [
           read-only, not a picker) so you can't accidentally pick a different
           parent or project by mistake. Everything else on the form — title,
           description, status, assignees, and the rest — is filled in as
-          normal. Submitting takes you straight to the new child task.
+          normal. Watchers start as the parent task's watchers, so whoever
+          follows the parent follows the child too; add or remove anyone before
+          pressing Create, and you're added yourself as with any new task.
+          Submitting takes you straight to the new child task.
         </P>
         <P>
           <strong>Create Build Request</strong>, beside it, raises a build
@@ -1003,7 +1067,7 @@ const SECTIONS: ManualSection[] = [
       "resend notification",
     ],
     searchText:
-      "Type @ in the comment composer to open the mention picker. Arrow keys then Enter or Tab to pick. You can type a first name and surname after the @ — the space no longer closes the picker — and matching works in any order or by email address. admin.first.last accounts are not listed. Comment boxes auto-grow as you type or paste. Mentioned people get an email with the task/EIR name, the comment quote, and a link. Attach files by drag-drop, click Attach, or paste with Ctrl+V. Pasting a screenshot opens a naming prompt before it attaches anywhere — Cancel discards it instead of attaching it — and the named file uploads to the task's SharePoint project folder like any other attachment; a name already taken there is saved as name (2).ext instead of overwriting it. You can edit your own comments inline (a comment is yours if its saved name or email matches you, so older imported comments count too). Check Notify everyone again when editing to re-email every watcher and mention. Ctrl+Enter sends. Every comment has a Reply button: the reply is posted indented directly under that comment instead of at the top of the thread, starts with a line naming who it answers, and emails that person even if they aren't watching. Replies are one level deep, so replying to a reply adds to the same thread. Comments have a Rich text button for bold, italic, underline and bulleted or numbered lists. It asks first, because rich text turns off the @-mention picker for that comment — typing @ no longer opens the name list, so you cannot add a new mention. Current watchers are still notified either way, and anyone you already picked before switching is still mentioned and still emailed. Whatever you have typed carries across, and you can switch back to plain text at any time. On ECNs, Customer Notes and Cost Impact Notices, which have no watchers, the warning says the submitter is still notified instead. A half-written comment is kept if you navigate away — look something up in another task and come back, and the draft is still there; it survives a refresh, a closed tab and a browser restart too. A restored draft says so, with Discard and Keep, is forgotten once you post or after a week, and does not keep attachments. The same applies to the title and description on new task and other create forms; editing an existing record does not use drafts. Drafts are per browser and per device. Pasting a web address into a comment or a description makes it a clickable link automatically — no formatting needed, and it works in plain text as well as rich text. This applies to comments and descriptions already saved, so older ones are clickable too. Only a full http:// or https:// address becomes a link, so part numbers and references like QMP-4.3 are left alone, and a full stop or bracket ending the sentence stays outside the link.",
+      "Type @ in the comment composer to open the mention picker. Arrow keys then Enter or Tab to pick. You can type a first name and surname after the @ — the space no longer closes the picker — and matching works in any order or by email address. admin.first.last accounts are not listed. Comment boxes auto-grow as you type or paste. Mentioned people get an email with the task/EIR name, the comment quote, and a link. If anyone your comment will email is out of office, a line above the comment box says so before you send, with their automatic reply — mentions are checked as you pick them, watchers and assignees once you start writing. Their own automatic replies wouldn't reach you, because ARC's emails come from the shared mailbox. Attach files by drag-drop, click Attach, or paste with Ctrl+V. Pasting a screenshot opens a naming prompt before it attaches anywhere — Cancel discards it instead of attaching it — and the named file uploads to the task's SharePoint project folder like any other attachment; a name already taken there is saved as name (2).ext instead of overwriting it. You can edit your own comments inline (a comment is yours if its saved name or email matches you, so older imported comments count too). Check Notify everyone again when editing to re-email every watcher and mention. Ctrl+Enter sends. Every comment has a Reply button: the reply is posted indented directly under that comment instead of at the top of the thread, starts with a line naming who it answers, and emails that person even if they aren't watching. Replies are one level deep, so replying to a reply adds to the same thread. Comments have a Rich text button for bold, italic, underline and bulleted or numbered lists. It asks first, because rich text turns off the @-mention picker for that comment — typing @ no longer opens the name list, so you cannot add a new mention. Current watchers are still notified either way, and anyone you already picked before switching is still mentioned and still emailed. Whatever you have typed carries across, and you can switch back to plain text at any time. On ECNs, Customer Notes and Cost Impact Notices, which have no watchers, the warning says the submitter is still notified instead. A half-written comment is kept if you navigate away — look something up in another task and come back, and the draft is still there; it survives a refresh, a closed tab and a browser restart too. A restored draft says so, with Discard and Keep, is forgotten once you post or after a week, and does not keep attachments. The same applies to the title and description on new task and other create forms; editing an existing record does not use drafts. Drafts are per browser and per device. Pasting a web address into a comment or a description makes it a clickable link automatically — no formatting needed, and it works in plain text as well as rich text. This applies to comments and descriptions already saved, so older ones are clickable too. Only a full http:// or https:// address becomes a link, so part numbers and references like QMP-4.3 are left alone, and a full stop or bracket ending the sentence stays outside the link.",
     render: () => (
       <>
         <P>
@@ -1097,6 +1161,20 @@ const SECTIONS: ManualSection[] = [
           that lands in your inbox and pins the task to your watched
           list.
         </Tip>
+        <P>
+          <strong>If someone your comment will email is out of office</strong>,
+          a line above the comment box says so before you send — the same
+          check Outlook makes. It shows their automatic reply and, when
+          it&apos;s scheduled, the date they&apos;re back, so you can mention
+          someone else instead. People you @-mention are checked as you pick
+          them; the item&apos;s watchers and assignees once you start writing,
+          and the person you&apos;re replying to on a reply. You&apos;re never
+          shown your own. Their automatic replies wouldn&apos;t reach you
+          otherwise, because ARC&apos;s emails come from the shared mailbox.
+          Each person is looked up at most every 15 minutes, and if ARC
+          can&apos;t check, nothing is shown and your comment goes out as
+          normal.
+        </P>
         <H3>Attachments</H3>
         <P>
           Drag a file onto the composer, click <strong>Attach</strong>, or{" "}
@@ -1270,9 +1348,16 @@ const SECTIONS: ManualSection[] = [
       "duplicate file name",
       "overwrite",
       "rename attachment",
+      "from library",
+      "link a file",
+      "linked files",
+      "unlink",
+      "subfolder",
+      "copy",
+      "duplicate copy",
     ],
     searchText:
-      "Task attachments are stored in two places at once: the task itself in SharePoint (as list-item attachments) and the project folder under General/Project Folders. Files specific to a task show under 'On this task'; shared project files show under 'From <folder name>'. Task-specific attachments take priority and appear first. Deletes are scoped — removing from one place doesn't touch the other. Comment attachments use the project-folder path only, since they end up as hyperlinks inside the comment body. Uploading a file whose name is already used in the project folder doesn't overwrite it — it's saved as name (2).ext instead.",
+      "A file already in the project folder library is LINKED to a task with From library, not uploaded again: pick it in the library window, which opens at the task's project folder and goes into any subfolder or up to Project Folders. Linked files show under 'Linked from the library' with the folder each is in; Unlink takes one off the task and leaves the file in SharePoint. A file not in SharePoint yet can be uploaded into the folder it belongs in from the same window, then linked. Comments have From library too. Task attachments are stored in two places at once: the task itself in SharePoint (as list-item attachments) and the project folder under General/Project Folders. Files specific to a task show under 'On this task'; shared project files show under 'From <folder name>'. Task-specific attachments take priority and appear first. Deletes are scoped — removing from one place doesn't touch the other. Comment attachments use the project-folder path only, since they end up as hyperlinks inside the comment body. Uploading a file whose name is already used in the project folder doesn't overwrite it — it's saved as name (2).ext instead.",
     render: () => (
       <>
         <P>
@@ -1293,15 +1378,45 @@ const SECTIONS: ManualSection[] = [
             one task.
           </li>
         </ul>
+        <H3>A file that's already in the library — From library</H3>
+        <P>
+          If the file is already in SharePoint — saved into a project subfolder
+          such as <code>CAT 3600 Controls 381-MT / CAT 3600 Misc / CAT
+          Actuators</code> — don't drag it onto the card: that uploads a
+          second copy to the top of the project folder. Click{" "}
+          <strong>From library</strong> instead. A window opens at the task's
+          project folder; go into any subfolder (or up to{" "}
+          <strong>Project Folders</strong> for another project's files), tick
+          the files and click <strong>Link</strong>. Nothing is copied: the
+          task points at the file where it is.
+        </P>
+        <P>
+          A file that isn't in SharePoint yet can go where it belongs from the
+          same window: open the right folder, click{" "}
+          <strong>Upload here</strong>, and the file is uploaded into that
+          folder and ticked, ready to link.
+        </P>
+        <P>
+          Linked files are listed under <strong>Linked from the library</strong>,
+          with the folder each one is in and who linked it. A file renamed or
+          moved in SharePoint stays linked and shows its new name and folder;
+          one that was deleted (or moved out of the library) says so.{" "}
+          <strong>Unlink</strong> (the broken-link icon) takes a file off the
+          task and leaves it in SharePoint — it never deletes anything.
+        </P>
         <H3>What you see on the task</H3>
         <P>
-          The Attachments card on a task shows two sub-lists:
+          The Attachments card on a task shows up to three sub-lists:
         </P>
         <ul className="ml-6 list-disc text-sm leading-relaxed text-fg-muted">
           <li>
             <strong>On this task</strong> — task-specific list-item
             attachments. Listed first because they take priority (they were
             attached to this task explicitly, not shared across a project).
+          </li>
+          <li>
+            <strong>Linked from the library</strong> — files linked with From
+            library, each with the folder it sits in.
           </li>
           <li>
             <strong>From &lt;folder name&gt;</strong> — the 5 most-recently
@@ -1346,6 +1461,12 @@ const SECTIONS: ManualSection[] = [
           comment body (`📎 filename.pdf`). No list-item attachment is
           created for comment files, because the hyperlink in the comment
           is already the durable reference.
+        </P>
+        <P>
+          A task comment has <strong>From library</strong> too, beside Attach.
+          Pick a file that's already in SharePoint and the comment links to it
+          where it is — no upload. Once the comment is posted, the file is also
+          added to the task's Linked from the library list.
         </P>
         <H3>Limits</H3>
         <P>
@@ -1487,8 +1608,9 @@ const SECTIONS: ManualSection[] = [
           </LI>
           <LI>
             The two departments use different project lists, so the Project
-            filter is replaced by a <strong>Department</strong> filter here.
-            Assigned, Search, Created By and Watching work across both.
+            filter is replaced by a <strong>Department</strong> filter here,
+            and there is no Category filter, since the two lists' categories
+            differ. Assigned, Search, Created By and Watching work across both.
           </LI>
           <LI>
             <strong>Sort by</strong> orders the list by Created, Due date,
@@ -2907,6 +3029,354 @@ const SECTIONS: ManualSection[] = [
           changing a spec never changes an old result, and a spec that has been
           used can't be deleted: <strong>retire</strong> it instead.
         </P>
+      </>
+    ),
+  },
+  {
+    id: "shop-floor-management",
+    title: "Shop Floor Management",
+    group: "Operations",
+    keywords: [
+      "shop floor",
+      "work center",
+      "workcenter",
+      "schedule",
+      "sap",
+      "queue",
+      "next up",
+      "running",
+      "late",
+      "missing parts",
+      "waiting",
+      "operation",
+      "production order",
+      "old orders",
+      "kiosk",
+      "board",
+      "badge",
+      "start",
+      "finish",
+      "release",
+      "left running",
+      "settings",
+      "pilot",
+      "area",
+      "areas",
+      "supervisor",
+      "hot",
+      "priority",
+      "order priority",
+      "build request",
+      "build requests",
+      "manufacturing engineer",
+    ],
+    searchText:
+      "Shop Floor Management shows every work center's open operations from SAP. Reach it from the Shop Floor Management card on the Dashboard or the Departments menu under Operations. It's in a pilot with ARC admins and area supervisors for now; everyone else sees it as coming soon until it goes live, while the kiosk boards work for everyone. The top tiles add up the whole plant: Running, In queue, Late, At risk, Behind, Started in SAP, Missing parts and Waiting. Running means somebody started the job at a work center board. Late means a queued job's order is past its due date, split into 1 to 3 days and 4 or more days late. At risk means a queued job isn't late yet, but its order has more standard work left — this step and every later step, wherever it's done — than its work center has working time before the order's due date: working days come from SAP's factory calendar, hours from the work center's shifts a day and the plant's shift times. The jobs queued ahead of it at its work center, and the ones running there, count too: they clear as many at a time as the work center runs at once, and a job can't start until one of them is done. A job with no standard time, or no due date, is never marked At risk. Hover the At risk chip to see the work needed and the time left. Behind means the job is past its scheduled start but its order isn't due yet. Started in SAP means SAP shows the work as partly confirmed but nobody is on it at a board; scanning in at the board makes it Running. Missing parts means the order has SAP's missing parts status and can't be started. Waiting means an earlier milestone step on the same order isn't confirmed yet. Operations on old orders, scheduled over 90 days ago and never closed, are left out of the counts. The table lists each work center with its counts and its next-up job, the lowest in SAP's queue order, with a red late chip if it's already late. Work centers with nothing open are hidden until you tick the box. Columns sort and filter from their headers. Pick a work center to see its queue: the next-up job at the top, red when late, then every operation in board order, running first, then the queue in SAP's order, then waiting, missing parts and unscheduled. Tick the box to show old orders. All times are plant time. The top right says when SAP's schedule was last loaded; SAP's copy refreshes every 30 minutes, and the line turns amber if the last load is over an hour old. Reading the schedule needs access to SAP data in Fabric; if your account doesn't have it, the screen says so. Each work center has a full-screen kiosk board for a screen on the floor: press Open kiosk board on the work center's page, and use that address as the kiosk browser's start page (it ends in kiosk?wc= and the work center number). Opened with no work center, it lists them to pick from. The board shows the work center's counts, the next-up job (red when it's late, with how many days), the queue behind it with each job's status, and what's running. Two running jobs always show; when more are running, tap the + more button to see them all and tap one to select it. Tap a job to select it, then scan your badge: the board shows your name. Press Start: the job moves to Running with your name and how long it's been going, on every screen within seconds. If somebody started it a moment before you, the board says who. You can have one job running at a time; starting another closes your first one, which goes back to the queue. To finish, tap your running job, scan your badge and press Finish; only the person who started a job can finish it. A finished job leaves the board until SAP confirms it. A job Started in SAP can be scanned in like any other. The board picks up SAP's new schedule by itself every half hour. The badge and the selection clear after a minute untouched, so the next person never acts under your badge. The work center's name sits on its own line under the number. Jobs left running: each work center has a limit, 16 hours unless an ARC admin set another. A running job open past it turns amber on the board, showing how long it's been open and the limit. Where the work center allows it, the boards then close the job and put it back in the queue, which frees the operator's badge; where it doesn't, for work centers with jobs that run longer, the job stays amber until it's finished or released. ARC admins manage this from Settings & open jobs on the Shop Floor Management page: turn the automatic close on or off and set the limit for every work center or one at a time, and see every open job with how long it's been open, with a Release button that puts it back in the queue. Changes reach the boards within five minutes. The same settings say how many shifts a day each work center runs, 1, 2 or 3, for every work center and for each one that differs; it decides how much working time a work center has for At risk. They also say how many jobs each work center runs at once: 1 for a machine, the number of technicians for a bench area like Digital QC. One job is always one person, so this doesn't make a job faster; it sets how quickly the queue in front of a job clears. Shift times are plant-wide (shift 1, 2 and 3, a start and an end each), set with Change shift times; time two shifts overlap counts once. Std time left on a work center's page is the labor time SAP's routing gives for what's left of a job, and Order work left adds the order's later steps wherever they're done; a job whose routing has no labor time says No std time. Areas: an ARC admin groups work centers into areas and names each area's supervisors, on Settings & open jobs; a work center can be in more than one area. A supervisor's Shop Floor Management page opens on their own area, or on My areas if they look after several. The Showing picker at the top switches to another area, to All work centers, or to the work centers in no area, and the choice is in the page's address, so you can bookmark it. The tiles and the work center list then cover just that selection. With an area picked, Late, at risk and behind lists every late, at-risk or behind job across its work centers, most overdue first; tap one to open its work center. All work centers adds a row of totals for each area (a work center in two areas counts in both) and an Area column. Supervisors also see Open jobs, the jobs running in their areas, and can release one left running there; ARC admins can release any. During the pilot, supervisors open the page by its address. Order priority: planners set a priority on an order in SAP. A HOT order (priority 1) goes to the top of SAP's queue and carries a violet HOT badge everywhere it shows: on the kiosk's Next up and rows (including a hot job that's waiting or missing parts) and on the supervisor screens, which also have a Hot tile, a Hot column and a Hot jobs only box. An M order (planners' missing parts) is hidden on the kiosks, unless somebody is already on it, so it is never Next up and doesn't count in the kiosk's tiles; supervisors still see it, marked M · parts, with an M (hidden on kiosk) tile. A B order is a build request and carries a Build request chip; other codes show as Priority and the code. Build requests: a page listing every build-request order in SAP, each with all its steps, including done steps and orders not yet released, grouped Not released, In work and Completed. Each order shows its state (Release blocked when SAP refused the release), how many steps are done, the step it's at now, and Missing parts or Old where they apply. An open step of a released order shows where it is on the floor now: queued and its place in SAP's queue, running and who, or waiting on an earlier step. Steps SAP closed when a later milestone was confirmed say backflushed. Search, sort, expand and collapse, and show material consumption steps if you need them. Only ARC admins and the supervisors of an area ticked Build requests can open it; an ARC admin ticks Build requests on the area in Settings & open jobs and makes the Manufacturing Engineer its supervisor. Such an area needs no work centers. Open it from Build requests on the Shop Floor Management page, or by its address. Queue and Orders: a work center's page, and Shop Floor Management with an area picked, switch between Queue (one row per step here) and Orders. Orders lists every order with a step open there, in queue order; tap one to open its whole route: the steps already done (from SAP's confirmations, so they show the step number and work center but not the description), the step it's at, what's left and which work center it's waiting on, with the steps there marked Here. Steps SAP closed with no confirmation aren't listed. Your choice is remembered in this browser. All work centers has no Orders view. The kiosk shows each job's operation description under its order and op number in the queue, on its own line above the material on Next up, and first on the running cards.",
+    render: () => (
+      <>
+        <P>
+          <strong>Shop Floor Management</strong> shows every work center's open
+          operations from SAP. Reach it from the <strong>Shop Floor Management</strong>{" "}
+          card on the Dashboard or the Departments menu under{" "}
+          <strong>Operations</strong>. It's in a pilot with ARC admins and area
+          supervisors for now: everyone else sees it as coming soon until it goes
+          live. The kiosk boards work for everyone.
+        </P>
+        <H3>The plant at a glance</H3>
+        <UL>
+          <LI>
+            <strong>Running</strong>: somebody started the job at a work center board.
+          </LI>
+          <LI>
+            <strong>Late</strong> (red): a queued job whose <strong>order</strong> is past
+            its due date, split into 1 to 3 days and 4 or more days.
+          </LI>
+          <LI>
+            <strong>At risk</strong> (red outline): the job isn't late yet, but its
+            order has more standard work left — this step and every later step,
+            wherever it's done — than its work center has working time before the
+            order is due. Working days come from SAP's factory calendar. Hours come from
+            the work center's own shifts a day if an admin has set them, else its shift
+            in SAP with breaks taken off, else the default — with time two shifts
+            overlap counted once. The jobs queued ahead of it at its work center, and
+            the ones running there, count too — cleared as many at a time as the work
+            center runs at once. Hover the chip for the work needed, the work ahead and
+            the time left.
+            A job with no standard time or no due date is never marked At risk.
+          </LI>
+          <LI>
+            <strong>Behind</strong> (amber): the job is past its scheduled start, but
+            its order isn't due yet. A job that is both at risk and behind shows At risk.
+          </LI>
+          <LI>
+            <strong>Started in SAP</strong>: SAP shows the work as partly confirmed, but
+            nobody is on it at a board. Scanning in at the board makes it Running. Once
+            ARC has looked up its last confirmation it reads{" "}
+            <strong>Active in SAP</strong> — confirmed today or on the two working days
+            before (some work centers confirm a day or two late) — and is listed after
+            the queue, or <strong>Idle in SAP</strong>, with how many days since, and is
+            listed last. Hover the status on a work center's page for when it was last
+            confirmed.
+          </LI>
+          <LI>
+            <strong>Missing parts</strong>: the order has SAP's missing parts status
+            and can't be started.
+          </LI>
+          <LI>
+            <strong>Waiting</strong>: an earlier milestone step on the same order
+            isn't confirmed yet.
+          </LI>
+          <LI>
+            Operations on <strong>old orders</strong> (scheduled over 90 days ago and
+            never closed) are left out of the counts.
+          </LI>
+        </UL>
+        <P>
+          The table lists each work center with its counts and its{" "}
+          <strong>next-up</strong> job, the lowest in SAP's queue order, with a red
+          chip if it's already late. Work centers with nothing open are hidden until
+          you tick the box. Columns sort and filter from their headers.
+        </P>
+        <H3>One work center</H3>
+        <P>
+          Pick a work center to see its queue: the next-up job at the top (red when
+          late), then every operation in board order: running, the queue in SAP's
+          order, waiting, missing parts and unscheduled. Tick the box to show old
+          orders.
+        </P>
+        <P>
+          <strong>Std time left</strong> is the labor time SAP's routing gives for
+          what's left of the job (quantity left times minutes per piece, without
+          setup). <strong>Order work left</strong> adds the order's later steps,
+          wherever they're done, since all of them have to be finished by the
+          order's due date; it doesn't count time waiting in other queues. A job
+          whose routing has no labor time says <strong>No std time</strong>: how
+          long it takes is unknown, not nothing. The kiosk's Next up shows the
+          job's own time.
+        </P>
+        <H3>How current it is</H3>
+        <P>
+          All times are plant time. The top right says when SAP's schedule was last
+          loaded. SAP's copy refreshes every 30 minutes, and the line turns amber if
+          the last load is over an hour old. Reading the schedule needs access to SAP
+          data in Fabric; if your account doesn't have it, the screen says so.
+        </P>
+        <H3>The kiosk board</H3>
+        <UL>
+          <LI>
+            Each work center has a full-screen board for a screen on the floor. Press{" "}
+            <strong>Open kiosk board</strong> on the work center's page and use that
+            address as the kiosk browser's start page. Opened with no work center, it
+            lists them to pick from.
+          </LI>
+          <LI>
+            It shows the counts, the <strong>next-up</strong> job (red when its order is
+            late, with how many days), the queue behind it with Late, At risk and Behind marked,
+            the jobs Started in SAP, and what's running. The list below Next up holds
+            every job: <strong>swipe up</strong> to get past very late ones to the jobs
+            behind them. It says how many more are below, <strong>Back to top</strong>{" "}
+            returns to the start, and it goes back to the top by itself after a minute
+            untouched. Two running
+            jobs always show; when more are running, tap <strong>+ more running</strong>{" "}
+            to see them all, and tap one to select it.
+          </LI>
+          <LI>
+            Tap a job, scan your badge (the board shows your name) and press{" "}
+            <strong>Start</strong>. The job moves to Running with your name and how
+            long it's been going, on every screen within seconds. If somebody started it
+            a moment before you, the board says who.
+          </LI>
+          <LI>
+            You can have <strong>one job</strong> running at a time: starting another
+            closes your first one, which goes back to the queue.
+          </LI>
+          <LI>
+            To finish, tap your running job, scan your badge and press{" "}
+            <strong>Finish</strong>. Only the person who started a job can finish it. A
+            finished job leaves the board until SAP confirms it. A job{" "}
+            <strong>Started in SAP</strong> can be scanned in like any other.
+          </LI>
+          <LI>
+            The board picks up SAP's new schedule by itself every half hour; nobody
+            needs to refresh it.
+          </LI>
+          <LI>
+            The badge and the selection clear after a minute untouched, so the next
+            person never acts under your badge.
+          </LI>
+          <LI>
+            <strong>Performance</strong> (bottom right, beside Schedule) shows what SAP's
+            confirmations say the work center turned out: good pieces, first-pass yield
+            (good ÷ good + scrap) and earned hours (good pieces × their standard time),
+            today and since Monday, and earned hours for each of the last working days.
+            Today counts what's confirmed in SAP so far, and work confirmed late shows on
+            the day it's posted. Where the jobs have no standard time in SAP, earned hours
+            say they can't be counted. It also lists the late and at-risk jobs in this
+            work center's queue. Figures are for the work center only, never for a
+            person.
+          </LI>
+          <LI>
+            Efficiency, utilization, job performance, on-time operations and who's
+            clocked in need time on the job from badge scans, which the boards don't
+            record yet; Performance says so rather than guess. After a minute untouched
+            the board goes back to Schedule.
+          </LI>
+        </UL>
+        <H3>Jobs left running</H3>
+        <UL>
+          <LI>
+            Each work center has a limit: 16 hours unless an ARC admin set another. A
+            running job open past it turns <strong>amber</strong> on the board, showing
+            how long it's been open and the limit.
+          </LI>
+          <LI>
+            Where the work center allows it, the boards then close the job and put it
+            back in the queue, which frees the operator's badge. Where it doesn't (for
+            work centers whose jobs run longer), the job stays amber until it's
+            finished or released.
+          </LI>
+          <LI>
+            ARC admins manage this from <strong>Settings &amp; open jobs</strong> on the
+            Shop Floor Management page: turn the automatic close on or off and set the
+            limit for every work center or one at a time, and see every open job with
+            how long it's been open. <strong>Release</strong> puts a job back in the
+            queue and frees the operator's badge. Changes reach the boards within five
+            minutes.
+          </LI>
+          <LI>
+            The same settings say how many <strong>shifts a day</strong> each work
+            center runs: 1, 2 or 3, at the plant's shift times. With SAP's factory
+            calendar it gives the working time left before an order is due, which the
+            boards use to flag jobs at risk. A work center that isn't set here uses its
+            shift in SAP (with its breaks taken off), and the default only where SAP has
+            none; set one here only where SAP's hours are wrong.
+          </LI>
+          <LI>
+            <strong>Shift hours from SAP</strong> on the settings page lists every work
+            center's shift, breaks and people from its capacity in SAP, and which hours
+            At risk uses for it. SAP's number of people is also used as{" "}
+            <strong>jobs at once</strong> where that isn't set here. A shift in SAP giving
+            under an hour's work a day isn't used. SAP's hours are changed in SAP.
+          </LI>
+          <LI>
+            <strong>Shift times</strong> are plant-wide: shift 1, 2 and 3, each a start
+            and an end time. A work center running 2 shifts works shifts 1 and 2, and
+            time two shifts overlap counts once. A shift that ends before it starts
+            runs past midnight. <strong>Change shift times</strong> on the settings
+            page sets them.
+          </LI>
+        </UL>
+        <H3>Areas and supervisors</H3>
+        <UL>
+          <LI>
+            An ARC admin groups work centers into <strong>areas</strong> and names each
+            area's supervisors, under Areas on <strong>Settings &amp; open jobs</strong>.
+            A work center can be in more than one area.
+          </LI>
+          <LI>
+            A supervisor's Shop Floor Management page opens on their own area, or on{" "}
+            <strong>My areas</strong> if they look after several. The{" "}
+            <strong>Showing</strong> picker at the top switches to another area, to{" "}
+            <strong>All work centers</strong>, or to the work centers in no area. The
+            choice is in the page's address, so you can bookmark it. The tiles and the
+            work center list cover just that selection.
+          </LI>
+          <LI>
+            With an area picked, <strong>Late and behind</strong> lists every late or
+            behind job across its work centers, most overdue first. Tap one to open its
+            work center.
+          </LI>
+          <LI>
+            <strong>All work centers</strong> adds a row of totals for each area (a work
+            center in two areas counts in both) and an Area column. Pick an area to
+            narrow to it.
+          </LI>
+          <LI>
+            Supervisors also see <strong>Open jobs</strong>: the jobs running in their
+            areas, and a <strong>Release</strong> button for one left running there. ARC
+            admins can release any job. During the pilot, supervisors open Shop Floor
+            Management by its address.
+          </LI>
+        </UL>
+        <H3>Order priority</H3>
+        <UL>
+          <LI>
+            Planners set a priority on an order in SAP. A <strong>HOT</strong> order
+            (priority 1) goes to the top of SAP's queue and carries a violet HOT badge
+            wherever it shows: the kiosk's Next up and job rows (including a hot job
+            that's waiting or missing parts) and the supervisor screens.
+          </LI>
+          <LI>
+            The supervisor screens add a <strong>Hot</strong> tile, a Hot column per
+            work center and a <strong>Hot jobs only</strong> box, on the plant-wide page
+            and on each work center's page.
+          </LI>
+          <LI>
+            An <strong>M</strong> order (planners' missing parts) is hidden on the
+            kiosks, unless somebody is already on it, so it is never Next up and the
+            kiosk's tiles leave it out. Supervisors still see it, marked{" "}
+            <strong>M · parts</strong>, with an <strong>M (hidden on kiosk)</strong>{" "}
+            tile.
+          </LI>
+          <LI>
+            A <strong>B</strong> order is a build request and carries a{" "}
+            <strong>Build request</strong> chip. Any other code shows as Priority and
+            the code.
+          </LI>
+        </UL>
+        <H3>Queue and Orders</H3>
+        <UL>
+          <LI>
+            A work center's page, and Shop Floor Management with an area picked, switch
+            between <strong>Queue</strong> (one row per step there) and{" "}
+            <strong>Orders</strong>. Your choice is remembered in this browser. All work
+            centers has no Orders view.
+          </LI>
+          <LI>
+            Orders lists every order with a step open there, in queue order. Tap one to
+            open its whole route: the steps already done, the step it's at, what's left,
+            and which work center it's waiting on. The steps there are marked{" "}
+            <strong>Here</strong>.
+          </LI>
+          <LI>
+            Done steps come from SAP's confirmations, so they show the step number and
+            work center but not its description. A step SAP closed with no confirmation
+            isn't listed.
+          </LI>
+          <LI>
+            The kiosk shows each job's operation description under its order and op
+            number in the queue, on its own line above the material on Next up, and first
+            on the running cards.
+          </LI>
+        </UL>
+        <H3>Build requests</H3>
+        <UL>
+          <LI>
+            <strong>Build requests</strong> lists every build-request order in SAP with
+            all its steps, done steps and orders not yet released included, grouped{" "}
+            <strong>Not released</strong>, <strong>In work</strong> and{" "}
+            <strong>Completed</strong>.
+          </LI>
+          <LI>
+            Each order shows its state (<strong>Release blocked</strong> when SAP refused
+            the release), how many steps are done, the step it's at now, and Missing
+            parts or Old where they apply. Tap an order to open or close its steps.
+          </LI>
+          <LI>
+            An open step of a released order shows where it is on the floor now: queued
+            with its place in SAP's queue, running and who's on it, or waiting on an
+            earlier step. A step SAP closed when a later milestone was confirmed says{" "}
+            <strong>backflushed</strong>.
+          </LI>
+          <LI>
+            Only ARC admins and the supervisors of an area ticked{" "}
+            <strong>Build requests</strong> can open it. An ARC admin ticks it on the
+            area in Settings &amp; open jobs and makes the Manufacturing Engineer the
+            area's supervisor; such an area needs no work centers. Open it from{" "}
+            <strong>Build requests</strong> on the Shop Floor Management page, or by its
+            address.
+          </LI>
+        </UL>
       </>
     ),
   },
@@ -4443,6 +4913,59 @@ const SECTIONS: ManualSection[] = [
     ),
   },
   {
+    id: "quality-fixture-log",
+    title: "Quality Fixture Log",
+    group: "Quality Control",
+    keywords: [
+      "quality fixture log",
+      "fixture",
+      "qf",
+      "qflog",
+      "custom equipment",
+      "calibration not required",
+      "tester",
+      "gauge",
+      "retire",
+      "fixture roles",
+    ],
+    searchText:
+      "Quality Fixture Log at /quality/fixtures, under Departments > Quality Control: the custom QC equipment log (calibration not required), one row per fixture, tester or gauge, numbered QF1, QF2 and so on. Everyone signed in can read and search it — search covers the number, description, comment, location and products / part numbers. It opens on Active fixtures; the Retired and All pills show the rest. Click a fixture to open its page, with its location, the products or part numbers it tests, a comment, and its attachments (photos, drawings), which anyone can open. Fixture Log editors add fixtures (the next free number is filled in; type over it to use another — a number already on the log is refused), edit them, add and remove attachments, and retire a fixture taken out of service. A retired fixture stays on the log and its number is never reused; Put back in service undoes it. There is no delete. Who can edit is the Quality Fixture Roles list, under Roles, managed by a Fixture Log admin or an ARC admin.",
+    render: () => (
+      <>
+        <P>
+          <strong>Departments → Quality Control → Quality Fixture Log</strong> (
+          <code>/quality/fixtures</code>) is Quality Control's custom equipment log — the QF fixtures, testers and
+          gauges that need no calibration. Everyone signed in can read and search it.
+        </P>
+        <UL>
+          <LI>
+            The list opens on <strong>Active</strong> fixtures in number order. The <strong>Retired</strong> and{" "}
+            <strong>All</strong> pills show the others. Search covers the number, description, comment, location and
+            products / part numbers; every column sorts, and Location and Status can be filtered.
+          </LI>
+          <LI>
+            Click a fixture to open its page: where it's kept, what it tests, a comment, and its{" "}
+            <strong>attachments</strong> (photos, drawings), which anyone can open.
+          </LI>
+          <LI>
+            A <strong>Fixture Log editor</strong> can <strong>Add fixture</strong> — the next free number is filled in,
+            and you can type over it; a number already on the log, retired ones included, is refused — and can edit a
+            fixture, add or remove its attachments, and <strong>Retire</strong> one taken out of service.
+          </LI>
+          <LI>
+            A retired fixture stays on the log and its number is never used again. <strong>Put back in service</strong>{" "}
+            undoes it. There is no delete.
+          </LI>
+        </UL>
+        <Tip>
+          Who can edit is the <strong>Quality Fixture Roles</strong> list, under <strong>Roles</strong> on the log
+          (also linked from the Admin page). A Fixture Log admin or an ARC admin adds people as an editor or an admin;
+          an admin can also manage the list. Until somebody is on it, nobody can change the log.
+        </Tip>
+      </>
+    ),
+  },
+  {
     id: "coil-defect-log",
     title: "Coil Defect Log (Coils)",
     group: "Coils",
@@ -4791,7 +5314,7 @@ const SECTIONS: ManualSection[] = [
     group: "Customer Service / Sales",
     keywords: ["application photos", "photos", "pictures", "camera", "take photo", "ipad", "phone", "upload", "folder"],
     searchText:
-      "Application Photos at /sales/application-photos, under Departments > Customer Service / Sales: the Sales team's photo storehouse, General/A-Application Photos in the Documents library of the ALTRONICSALESTEAM SharePoint site, with its whole folder tree. Open folders, create subfolders with New folder, upload photos or any file (drag and drop, several at once), download, rename and delete files and folders. On a phone or iPad, Take photo opens the camera and saves the picture straight into the folder you are in, named by the date and time it was taken; Upload files there also lets you pick from the photo library. Open shows a photo in SharePoint. Deleted items go to the site's recycle bin for 93 days. Your SharePoint permissions on the folder decide what you can change.",
+      "Application Photos at /sales/application-photos, under Departments > Customer Service / Sales: the Sales team's photo storehouse, General/A-Application Photos in the Documents library of the ALTRONICSALESTEAM SharePoint site, with its whole folder tree. Open folders, create subfolders with New folder, upload photos or any file (drag and drop, several at once), download, rename and delete files and folders. On a phone or iPad, Take photo opens the camera and saves the picture straight into the folder you are in, named by the date and time it was taken; Upload files there also lets you pick from the photo library. It opens as a photo gallery: folders as tiles, then a picture of every photo. Click a photo to preview it larger before opening it — Previous and Next (or the arrow keys) step through the folder's files, Open shows the full image in SharePoint, and Download, Rename and Delete are on the preview too. Escape closes it. List switches to the table. Deleted items go to the site's recycle bin for 93 days. Your SharePoint permissions on the folder decide what you can change.",
     render: () => (
       <>
         <P>
@@ -4802,7 +5325,18 @@ const SECTIONS: ManualSection[] = [
           every folder and picture in it.
         </P>
         <P>
-          It works like Sales Documentation: click a folder to go into it,{" "}
+          It opens as a <strong>photo gallery</strong>: folders as tiles
+          first, then a picture of every photo in the folder. Click a photo
+          to <strong>preview</strong> it larger before opening it.{" "}
+          <strong>Previous</strong> and <strong>Next</strong> (or the ← →
+          keys) step through the folder&apos;s files, <strong>Open</strong>{" "}
+          shows the full image in SharePoint, and Download, Rename and Delete
+          are on the preview too. Escape closes it. A file that isn&apos;t a
+          picture shows a file icon and still opens. <strong>List</strong>{" "}
+          switches to the table, and the choice stays as you open folders.
+        </P>
+        <P>
+          Otherwise it works like Sales Documentation: click a folder to go into it,{" "}
           <strong>New folder</strong> makes a subfolder,{" "}
           <strong>Upload files</strong> adds photos (or drop them on the list),{" "}
           <strong>Open</strong> shows a photo in SharePoint,{" "}
@@ -5087,7 +5621,7 @@ const SECTIONS: ManualSection[] = [
       "pricing admin",
     ],
     searchText:
-      "Pricing at /sales/pricing, under Departments > Customer Service / Sales, backed by six lists on the ALTRONICSALESTEAM SharePoint site. It is being reviewed before it opens to everyone; until then only the reviewer can open it and everyone else sees Pricing as Coming soon. Access comes from the Pricing Roles list: requester, manager or admin, each including the one before, or New Products only, which opens New Product Pricing and nothing else; with no role you have no access. A requester raises a pricing request with New request: the Altronic part number, the SAP part number if known, a description, notes and the customer picked from SAP. ARC looks the part up in SAP: if it is there the request is Submitted and the pricing managers are emailed; if not it is Awaiting SAP and the pricing admins are emailed to set it up, and an admin presses Added to SAP to move it on. The first time a manager opens a Submitted request it moves to In Review. The manager sees cost, the distributor discount (SAP's for the material price group, else 34%), and comparables for the same MPG and the same six-digit family (a manager can type the MPG when SAP has none), and types a target GM or a list price; a list worked out from a GM is rounded to the whole dollar, and answers Leave as Contact Factory? Yes or No, which is saved with the price for the requester to see. The customer's discount comes from their customer group — on the part, else on its material price group, else 34% — and comes off the list, beside the distributor discount that sets the list. A requester can enter either part number and ARC looks the part up as they type and fills in the other. The customer is found by sold-to number or by name as you type, and the customer group fills in with it. Pricing it sets Priced and emails the requester and watchers; the requester sees the final price only, never cost or margin. A manager can reopen a priced request; earlier prices are kept in the price history. Requests are cancelled, never deleted. Any role can download a customer PDF of a priced request. New Product Pricing prices a product not yet in SAP from its sub-assemblies and standalone parts, each with an Altronic and an SAP part number: choose sub-assemblies or parts to start with, add components from a CSV (Part Number and/or SAP Part Number, Description, Current Cost, Qty), one at a time or several pasted at once, each looked up in SAP as you type to bring in its description and cost, add parts the same way, one or several at once, attach files to each, comment and watch the worksheet, adjust any cost, set overhead, a target GM or list price and up to three quantity breaks. The page is a draft until you Save (the current revision) or Save as new revision (with a note); earlier revisions are read-only. Collapse any sub-assembly, part or own selling price, or all at once, and export the worksheet to Excel. Sell a sub-assembly or part separately to give it its own price and quantity breaks, and keep an SAP comparison of existing parts with their list, cost and base GM as a reference. A Calculator on the Pricing bar gives a quick customer price from COGS (typed, or SAP's current cost and description for an SAP part number, by plant) and a GM or a manual price, with prices at round GMs in 5s from 10 below to 20 above, and copies the results; nothing is saved. Customer Quotes are numbered SQ-YYYY-####-R#, built from worksheets, SAP parts, priced requests and free lines, an SAP part line starting from the customer's group discount, each line showing its SAP part number and an optional customer part number, with the header and lines editable while Draft, with a PDF that never shows cost or margin and New revision for changes after it is sent. Managers and admins only for Customer Quotes; New Product Pricing also for the New Products role. While SAP data isn't connected you type the cost and customer yourself.",
+      "Pricing at /sales/pricing, under Departments > Customer Service / Sales, backed by six lists on the ALTRONICSALESTEAM SharePoint site. Press Tour on the Pricing bar for a guided walk through requesting a price and what happens on the pricing side, with every email. Access comes from the Pricing Roles list: requester, manager or admin, each including the one before, or New Products only, which opens New Product Pricing and nothing else; with no role you have no access. A requester raises a pricing request with New request: the Altronic part number, the SAP part number if known, a description, notes and the customer picked from SAP (optional — leave it blank for a generic request). ARC looks the part up in SAP: if it is there the request is Submitted and the pricing managers are emailed; if not it is Awaiting SAP and the pricing admins are emailed to set it up, and an admin presses Added to SAP to move it on. The first time a manager opens a Submitted request it moves to In Review. The manager sees cost, the distributor discount (SAP's for the material price group, else 34%), and comparables for the same MPG and the same six-digit family (a manager can type the MPG when SAP has none), and types a target GM or a list price; a list worked out from a GM is rounded to the whole dollar, and answers Leave as Contact Factory? Yes or No, which is saved with the price for the requester to see. The customer's discount comes from their customer group — on the part, else on its material price group, else 34% — and comes off the list, beside the distributor discount that sets the list. A requester can enter either part number and ARC looks the part up as they type and fills in the other. The customer is found by sold-to number or by name as you type, and the customer group fills in with it. Pricing it sets Priced and emails the requester and watchers; the requester sees the final price only, never cost or margin. A manager can reopen a priced request; earlier prices are kept in the price history. Requests are cancelled, never deleted. Any role can download a customer PDF of a priced request. New Product Pricing prices a product not yet in SAP from its sub-assemblies and standalone parts, each with an Altronic and an SAP part number: choose sub-assemblies or parts to start with, add components from a CSV (Part Number and/or SAP Part Number, Description, Current Cost, Qty), one at a time or several pasted at once, each looked up in SAP as you type to bring in its description and cost, add parts the same way, one or several at once, attach files to each, comment and watch the worksheet, pull SAP's current cost into any line's base cost, adjust any cost, set overhead, a target GM or list price and up to three quantity breaks. The page is a draft until you Save (the current revision) or Save as new revision (with a note); earlier revisions are read-only. Collapse any sub-assembly, part or own selling price, or all at once, and export the worksheet to Excel. Sell a sub-assembly or part separately to give it its own price and quantity breaks, and keep an SAP comparison of existing parts with their list, cost and base GM as a reference. A Calculator on the Pricing bar gives a quick customer price from COGS (typed, or SAP's current cost and description for an SAP part number, by plant) and a GM or a manual price, with prices at round GMs in 5s from 10 below to 20 above, and copies the results; nothing is saved. Customer Quotes are numbered SQ-YYYY-####-R#, built from worksheets, SAP parts, priced requests and free lines, an SAP part line starting from the customer's group discount, each line showing its SAP part number and an optional customer part number, with the header and lines editable while Draft, with a PDF that never shows cost or margin and New revision for changes after it is sent. Managers and admins only for Customer Quotes; New Product Pricing also for the New Products role. Parts, list prices, customers, discounts and comparables come from SAP; anything SAP doesn't hold is typed.",
     render: () => (
       <>
         <P>
@@ -5100,10 +5634,10 @@ const SECTIONS: ManualSection[] = [
           see only the ones your role can use.
         </P>
         <Tip>
-          Pricing is being reviewed before it opens to everyone. Until
-          then only the reviewer can open it, and everyone else sees{" "}
-          <strong>Pricing Requests — Coming soon</strong> on the Dashboard and
-          in the Departments menu.
+          New to Pricing? Press <strong>Tour</strong> on the Pricing bar: it
+          walks you through requesting a price on demo screens, shows what
+          the pricing managers do with it, and shows every email that goes
+          out along the way.
         </Tip>
         <H3>Who can do what</H3>
         <P>
@@ -5147,7 +5681,8 @@ const SECTIONS: ManualSection[] = [
           notes and the <strong>customer</strong>. Find the customer by typing
           in <strong>Sold-to #</strong> or <strong>Customer name</strong> and
           picking from the list; the other box and the{" "}
-          <strong>Customer group</strong> fill in. ARC checks the part in SAP
+          <strong>Customer group</strong> fill in. The customer is{" "}
+          <strong>optional</strong> — leave it blank for a generic request. ARC checks the part in SAP
           again when you submit:
         </P>
         <UL>
@@ -5277,7 +5812,9 @@ const SECTIONS: ManualSection[] = [
             Each line shows its <strong>base cost</strong> (from the CSV, from
             SAP, or typed) beside an <strong>adjusted cost</strong> you can
             type. The adjusted cost is used when set; clear it to go back.
-            Totals show both.
+            Totals show both. The <strong>↻</strong> button on a component or
+            part pulls SAP's current cost into its base cost and marks it
+            SAP; an adjusted cost still overrides it.
           </LI>
           <LI>
             <strong>Uploading again replaces the CSV lines</strong> but keeps
@@ -5770,6 +6307,15 @@ const SECTIONS: ManualSection[] = [
           different, and it stops following.
         </P>
         <P>
+          <strong>Vendor Name</strong> suggests the names on the Suppliers
+          list as you type. Picking one spells the vendor the way the
+          supplier&rsquo;s page looks for it, so the entry shows in that
+          supplier&rsquo;s <strong>MRB</strong> card. You can still type a
+          vendor that isn&rsquo;t on the list. An entry whose vendor matches a
+          supplier links to it beside the Vendor Name on the entry&rsquo;s
+          page.
+        </P>
+        <P>
           <strong>Panel department</strong> is a Yes / No that starts at{" "}
           <strong>No</strong>. Set it to Yes when the entry came from the panel
           department, so the panel team&rsquo;s entries can be sorted and
@@ -5912,6 +6458,9 @@ const SECTIONS: ManualSection[] = [
       "supplier issue tracker",
       "supplier issue tracking",
       "core competency",
+      "category",
+      "sub-category",
+      "supplier category",
       "assigned buyer",
       "point of contact",
       "business partner number",
@@ -5926,7 +6475,7 @@ const SECTIONS: ManualSection[] = [
       "sap onboarding",
     ],
     searchText:
-      "The SRM Tool at /supply-chain/suppliers, under Departments > Supply Chain, backed by three lists on the Altronic_PMO SharePoint site: Suppliers List, Supplier Contact List and Supplier Issue Tracker. Suppliers List is the anchor — open a supplier to see their contacts and open issues; the other two lists have no screens of their own. A Supplier Onboarding link next to New Supplier opens Medius, Cooper's supplier-onboarding tool for SAP, in a new tab — a plain link today, with no automatic sync back into this list yet. A supplier carries a Company Name, Business Partner Number, Address, Website, Status (Active, Phase Out, Archive, Indirect), Core Competency (a multi-choice of ~59 material/part categories), an Assigned Buyer, a Point of Contact, Watchers, Notes, Supplier Score, a Primary Supply Focus, a Panels Only Yes/No flag, four performance figures (Supplier Performance Rate, Quality Performance, Logistical Performance and All Deliveries) you can edit from the Edit scores button on the sidebar, and a Logo image when one is on file — Change and Remove links on the detail page let anyone add, swap or remove a supplier's logo (an image under 5MB) without going to SharePoint. The supplier list searches by company name and BP number and filters by Status and Core Competency; each row shows the supplier's logo when it has one. Contacts and Issues each expand into a card on the supplier's page with their own fields, comments, watchers and attachments — the same expandable-card pattern Build Request parts use. Supplier Contacts have no delete on Suppliers or Issues — a supplier is the anchor other records point at, and an issue is closed by resolving it, not removing it; contacts can be removed. Adding a contact asks which supplier it belongs to — prefilled to the supplier whose page you opened it from, changeable before you save, and required, since a contact with no supplier appears on no screen. Any signed-in user can add, edit, comment on and watch a supplier, a contact or an issue.",
+      "The SRM Tool at /supply-chain/suppliers, under Departments > Supply Chain, backed by three lists on the Altronic_PMO SharePoint site: Suppliers List, Supplier Contact List and Supplier Issue Tracker. Suppliers List is the anchor — open a supplier to see their contacts and open issues; the other two lists have no screens of their own. A Supplier Onboarding link next to New Supplier opens Medius, Cooper's supplier-onboarding tool for SAP, in a new tab — a plain link today, with no automatic sync back into this list yet. A supplier carries a Company Name, Business Partner Number, Address, Website, Status (Active, Phase Out, Archive, Indirect), a Category (one per supplier, what it mainly supplies), Sub-Categories (the other things it supplies — several allowed; the Sub-Category list is the same whatever the Category, since one Sub-Category belongs under many), an Assigned Buyer, a Point of Contact, Watchers, Notes, Supplier Score, a Primary Supply Focus, a Panels Only Yes/No flag, four performance figures (Supplier Performance Rate, Quality Performance, Logistical Performance and All Deliveries) you can edit from the Edit scores button on the sidebar, and a Logo image when one is on file — Change and Remove links on the detail page let anyone add, swap or remove a supplier's logo (an image under 5MB) without going to SharePoint. The supplier list searches by company name and BP number and filters by Status, Category and Sub-Category; each row shows the supplier's logo when it has one. A supplier's website shows under its name on its page, as a link; with none on file, Add website opens Details. Suppliers are named company first, then BP number (Pulp Packaging – 103124), and listed alphabetically by company. The header's Edit button edits the company name, BP number, address and website; the sidebar's Edit edits Primary Supply Focus, Panels Only, Supplier Score and Supplier Identifier. What does Class mean? under the performance figures explains SAP's A / B / C. A Documents card keeps the supplier's NDA, W-9, Liability Certification, Quality Certifications and Miscellaneous files in the Supplier Documents library in SharePoint. A contact has a Contact Category (Quality, Accounting, Customer Service, Sales, Operations, Shipping, Project Manager, Quoting, Purchasing, General Manager, Administration, General Inbox), shown on its row. Turning on Primary point of contact on a contact's card, or answering Yes when adding one, makes it the supplier's Point of Contact; it is marked Primary contact and listed first. Category, Sub-Category and Contact Category offer whatever choices the lists have in SharePoint. Contacts and Issues each expand into a card on the supplier's page with their own fields, comments, watchers and attachments — the same expandable-card pattern Build Request parts use. Supplier Contacts have no delete on Suppliers or Issues — a supplier is the anchor other records point at, and an issue is closed by resolving it, not removing it; contacts can be removed, though removing needs more SharePoint permission than editing, so if you're refused, set the contact's Status to Not Active instead. Adding a contact asks which supplier it belongs to — prefilled to the supplier whose page you opened it from, changeable before you save, and required, since a contact with no supplier appears on no screen. Any signed-in user can add, edit, comment on and watch a supplier, a contact or an issue.",
     render: () => (
       <>
         <P>
@@ -5944,8 +6493,10 @@ const SECTIONS: ManualSection[] = [
         <H3>Suppliers List — the anchor</H3>
         <P>
           The supplier list searches by <strong>company name or BP
-          number</strong> and filters by <strong>Status</strong> and{" "}
-          <strong>Core Competency</strong>. A row shows the supplier's{" "}
+          number</strong> and filters by <strong>Status</strong>,{" "}
+          <strong>Category</strong> and <strong>Sub-Category</strong>. Suppliers are named company
+          first, then BP number — <strong>Pulp Packaging – 103124</strong>{" "}
+          — and listed alphabetically by company. A row shows the supplier's{" "}
           <strong>logo</strong> when one is on file, and the detail page
           shows it again, larger, next to the name — with{" "}
           <strong>Change</strong> and <strong>Remove</strong> links beneath
@@ -5955,11 +6506,29 @@ const SECTIONS: ManualSection[] = [
         </P>
         <UL>
           <LI>
+            The supplier's <strong>website</strong>, under its name — click
+            it to open the site in a new tab. With no website on file there
+            is an <strong>Add website</strong> link, which opens the
+            header's Edit.
+          </LI>
+          <LI>
+            The header's <strong>Edit</strong> button — company name, BP
+            number, address and website. The address shows under the name.
+          </LI>
+          <LI>
             <strong>Notes</strong> — its own Edit button.
           </LI>
           <LI>
-            <strong>Status</strong> and <strong>Core Competency</strong> in
-            the sidebar — save the moment you change them.
+            <strong>Status</strong>, <strong>Category</strong> and{" "}
+            <strong>Sub-Category</strong> in the sidebar — save the moment
+            you change them. A supplier has one <strong>Category</strong>
+            (what it mainly supplies) and any number of{" "}
+            <strong>Sub-Categories</strong> (the other things it supplies).
+            The Sub-Category list is the same whatever the Category, because
+            one Sub-Category belongs under many. Both offer whatever choices
+            the list has in SharePoint, so a new one Supply Chain adds there
+            shows up straight away. Sub-Category is the field that used to be
+            called Core Competency.
           </LI>
           <LI>
             <strong>Assigned Buyer</strong>, <strong>Point of Contact</strong>{" "}
@@ -5968,10 +6537,20 @@ const SECTIONS: ManualSection[] = [
             buyer leaves them watching until they press Unwatch.
           </LI>
           <LI>
-            <strong>Primary Supply Focus</strong> and a{" "}
-            <strong>Panels Only</strong> Yes/No flag — both on the Details
-            card's Edit button. Panels Only can also be set when you first
-            add the supplier.
+            You can also set the Point of Contact from a contact: open its
+            card and turn on <strong>Primary point of contact</strong>, or
+            answer Yes to it when you add the contact. It replaces whoever
+            was the Point of Contact before, and turning it off clears it.
+            The primary contact is marked <strong>Primary contact</strong>{" "}
+            and listed first.
+          </LI>
+          <LI>
+            <strong>Primary Supply Focus</strong>, a{" "}
+            <strong>Panels Only</strong> Yes/No flag,{" "}
+            <strong>Supplier Score</strong> and{" "}
+            <strong>Supplier Identifier</strong> — shown in the sidebar and
+            changed with the sidebar's <strong>Edit</strong> button. Panels
+            Only can also be set when you first add the supplier.
           </LI>
           <LI>
             Four <strong>performance</strong> figures — Supplier Performance
@@ -5979,7 +6558,9 @@ const SECTIONS: ManualSection[] = [
             Deliveries. They come from <strong>SAP</strong>, matched on the
             supplier's BP number, with SAP's <strong>A / B / C</strong>{" "}
             class and the year they cover ("From SAP · 2026"). SAP's figures
-            can't be edited in ARC.
+            can't be edited in ARC. <strong>What does Class mean?</strong>{" "}
+            under them opens the key: A is a supplier score of 85% or
+            higher, B 70% to 84%, C below 70%.
           </LI>
           <LI>
             When SAP has no figures for a supplier, the scores entered in
@@ -6004,7 +6585,11 @@ const SECTIONS: ManualSection[] = [
         <UL>
           <LI>
             <strong>Contacts</strong> — a person at the supplier: name,
-            email, phone, status and notes. Adding one asks which{" "}
+            email, phone, <strong>category</strong> (Quality, Accounting,
+            Customer Service, Sales, Operations, Shipping, Project Manager,
+            Quoting, Purchasing, General Manager, Administration or General
+            Inbox — shown on the contact's row), status and notes.
+            Adding one asks which{" "}
             <strong>supplier</strong> it belongs to; it comes prefilled to
             the supplier you're looking at, and you can change it before
             saving. It's required — a contact with no supplier shows up
@@ -6036,6 +6621,146 @@ const SECTIONS: ManualSection[] = [
           task or an EIR: @-mention someone and they're emailed and added as
           a watcher, and every watcher hears about every new comment.
         </P>
+        <H3>Documents</H3>
+        <P>
+          The <strong>Documents</strong> card keeps the supplier's{" "}
+          <strong>NDA</strong>, <strong>W-9</strong>,{" "}
+          <strong>Liability Certification</strong>,{" "}
+          <strong>Quality Certifications</strong> and{" "}
+          <strong>Miscellaneous</strong> files. Press <strong>Add</strong>{" "}
+          beside one, or drop files on it. Click a file to download it; the
+          buttons beside it rename it, move it to another type, or remove it
+          (it goes to the SharePoint recycle bin for 93 days).
+        </P>
+        <P>
+          The files are in the <strong>Supplier Documents</strong> library
+          in SharePoint: a folder for each supplier ("103832 - Arrow
+          Electronics") with a folder for each type inside it. ARC makes the
+          folders the first time a file is added, and{" "}
+          <strong>Open in SharePoint</strong> opens the supplier's folder.
+          SharePoint keeps every version of a file. Who can open the library
+          is set in SharePoint; without access, the card says so.
+        </P>
+        <P>
+          <strong>W-9s</strong> hold tax ids, so they're kept apart: in a
+          locked <strong>W-9</strong> folder at the top of the library that
+          only Supply Chain and Accounting can open, with a folder for each
+          supplier inside it. Everyone else sees the W-9 type marked
+          restricted, with nothing in it to open or add. Moving a file out of
+          W-9 asks first, because it can then be opened by everyone in PMO.
+        </P>
+        <P>
+          <strong>Other attachments</strong>, below it, holds files attached
+          to the supplier before the library existed, and files attached to
+          comments.
+        </P>
+        <H3>Quality notifications from SAP</H3>
+        <P>
+          Below Issues, <strong>Quality notifications</strong> lists the
+          vendor complaints raised against the supplier in SAP, matched on
+          its BP number: overdue ones first, then open ones, newest first,
+          then completed ones. Each shows the notification number, when it
+          was created, a description, the material, the PO, the quantity
+          and when it's due, and the card says how many are open and
+          overdue. The list sorts and filters like any other table.
+        </P>
+        <P>
+          The notifications are read-only in ARC; work them in SAP. SAP's
+          copy is reloaded every night, so a change made today shows
+          tomorrow. Reading them needs access to SAP data in Fabric, the
+          same as the performance figures; without it, the card says so.
+        </P>
+        <H3>MRB entries for the supplier</H3>
+        <P>
+          Below Issues, the <strong>MRB</strong> card lists the MRB entries
+          that name this supplier, in two tables:
+        </P>
+        <UL>
+          <LI>
+            <strong>Caused by the vendor</strong> — entries whose Where
+            Caused is Vendor, newest first. These are the ones about the
+            supplier's quality.
+          </LI>
+          <LI>
+            <strong>Other categories — for reference</strong> — Handling,
+            Operator Error, Documentation, the older unclassified entries and
+            any with no category, on this supplier's parts.
+          </LI>
+        </UL>
+        <P>
+          Each table says how many entries are live, how many still need a
+          disposition and their total cost, and sorts and filters like the
+          MRB register. Older entries from the Excel workbooks are marked
+          Archive. Click a row to open the entry.
+        </P>
+        <Tip>
+          MRB entries aren't linked to the Suppliers list, so ARC finds them
+          by the vendor name: the BP number an older entry starts with
+          ("103832 …"), or the supplier's company name, whatever its
+          capitals and Inc. or LLC. An entry whose vendor is spelt
+          differently won't appear; the card lists the spellings it matched.
+          When you add an MRB entry, pick the vendor from the names the
+          Vendor Name box suggests and it will show on the right supplier.
+        </Tip>
+      </>
+    ),
+  },
+  {
+    id: "srm-cold-call-log",
+    title: "Cold Call Log",
+    group: "Supply Chain",
+    keywords: [
+      "cold call",
+      "cold call log",
+      "prospective supplier",
+      "new supplier",
+      "potential supplier",
+      "supplier ideas",
+      "commodity",
+      "trade show",
+    ],
+    searchText:
+      "The Cold Call Log at /supply-chain/cold-call-log — its own card on the Dashboard under Supply Chain, under Departments > Supply Chain, and the Cold Call Log button on the Suppliers list — is part of the SRM tool: a list of suppliers we don't do business with yet, so somebody needing a new source can look there first. Each entry has a Company (required), Website, Commodity (free text — what they make or sell), a Contact Name, Contact Email and Contact Phone, and Notes. New entry adds one; clicking an entry opens it to edit, and Remove takes it off the log after a confirm. Anyone signed in can add, edit and remove entries. The search box covers every field, notes and who added it included; the table sorts by any column, and the Commodity and Added by columns can be narrowed to the values you pick. A website typed without https:// still opens as a link, in a new tab. An entry is not a supplier on the Suppliers List and is not linked to one — when a company becomes a supplier, set it up in Medius (Supplier Onboarding) as usual.",
+    render: () => (
+      <>
+        <P>
+          <strong>Departments → Supply Chain → Cold Call Log</strong>{" "}
+          (<code>/supply-chain/cold-call-log</code>), also reached from its
+          card on the Dashboard and the <strong>Cold Call Log</strong> button
+          on the Suppliers list, keeps
+          suppliers we don&apos;t do business with yet — a company met at a
+          show, or one that called us — so anyone looking for a new source can
+          start there.
+        </P>
+        <UL>
+          <LI>
+            Each entry has a <strong>Company</strong> (the only required
+            field), <strong>Website</strong>, <strong>Commodity</strong> (free
+            text — what they make or sell), a <strong>Contact Name</strong>,{" "}
+            <strong>Contact Email</strong> and <strong>Contact Phone</strong>,
+            and <strong>Notes</strong>.
+          </LI>
+          <LI>
+            <strong>New entry</strong> adds one. Click an entry to edit it;{" "}
+            <strong>Remove</strong>, in the same form, takes it off the log
+            after you confirm.
+          </LI>
+          <LI>
+            Search covers every field, notes and who added it included. Sort
+            by any column; Commodity and Added by can be narrowed to the values
+            you pick.
+          </LI>
+          <LI>
+            A website typed as <code>example.com</code> still opens as a link,
+            in a new tab.
+          </LI>
+          <LI>Anyone signed in can add, edit and remove entries.</LI>
+        </UL>
+        <Tip>
+          An entry isn&apos;t a supplier on the Suppliers List and isn&apos;t
+          linked to one. When a company becomes a supplier, set it up through{" "}
+          <strong>Supplier Onboarding</strong> (Medius) as usual.
+        </Tip>
       </>
     ),
   },
@@ -6337,7 +7062,7 @@ const SECTIONS: ManualSection[] = [
       "manager",
     ],
     searchText:
-      "Insourcing Quotes at /sales/quotes, under Departments > Supply Chain (listed there for now). It takes the final cost of each part being quoted and turns it into a selling price, and is where Sales, Engineering, Supply Chain and Operations discuss the quote. Each line carries its final Material cost, Labor cost and Overhead as a percent of material (18% unless you change it); the line's target gross margin prices it from that total cost, with up to three quantity breaks and an optional manual price. A Customer reference / description prints on the quote and shows in the quotes list. A Customer type (Cooper, Arcline or External) is set on the quote and never prints. Each line can carry the customer's target price and estimated EAU; the Target & volume card shows our price against their target, a year's revenue at the EAU, its GM and GM in dollars (quoters and managers), and a free-text Project context — none of it prints. The customer's notes from the customer list show on each of their quotes but never print. Link a quote to an Engineering or Operations task and project in the right-hand panel. An Alternates table — a designator per row, up to three options, each a manufacturer, its part number and lead time, plus the reason for choosing the alternate — typed or pasted from Excel, prints on its own page of the PDF under Alternate 1, 2 and 3. SAP part numbers are entered as ####-####-## (10 digits), formatted as you type. Quote numbers look like IQ-COO-0042-R1: the customer code, a running number and the rev. Three roles on the Quote Roles list: viewer (sees quotes and sell prices, comments, attaches), quoter (sees cost and margin, creates and edits quotes and lines, links tasks, new revs, generates the PDF), manager (also sets Won, Lost or Expired, creates customers and manages roles). No role means no access. Viewers can't see cost or margin on screen, but that is not a security boundary. New revision keeps what was sent; editing updates the current rev in place and asks first if it was Sent. Generate the customer PDF locally; it names you, whoever generates it, as Prepared by. Save PDF to folder writes it to General/IC Quotes on the Altronic_PMO site, and Saved PDFs on the quote lists every one saved for any rev. Budgetary text, quote notes, the customer reference and the Alternates table print on the customer's quote; comments, attachments, customer notes, cost and margin never do.",
+      "Insourcing Quotes at /sales/quotes, under Departments > Supply Chain (listed there for now). It takes the final cost of each part being quoted and turns it into a selling price, and is where Sales, Engineering, Supply Chain and Operations discuss the quote. Each line carries its final Material cost, Labor cost and Overhead as a percent of material (18% unless you change it); the line's target gross margin prices it from that total cost, with up to three quantity breaks and an optional manual price. A Customer reference / description prints on the quote and shows in the quotes list. A Customer type (Cooper, Arcline or External) is set on the quote and never prints. Each line can carry the customer's target price and estimated EAU, and the target is in USD or EUR (EUR converted at a changeable EUR → USD rate, 1.12 by default); the Target & volume card shows each part on its own — our price against its target, a year's revenue at its EAU, its GM and GM in dollars (quoters and managers) — and a free-text Project context; none of it prints. Statuses come from the SharePoint list (Labor/Component quotes in process, Ready to quote, Sent, Won, Lost, Expired and the Waiting on… statuses); a new quote has none. A Status note says where a quote stands and an Assigned person says who is working it (and is emailed when assigned); neither prints. Each line can carry an MOQ / Mult, Line notes and a notes table (to itemize an NRE charge, say), and the quote a Lead time and the Customer data revision; all four print. The quotes list shows Annual Revenue. The PDF leads each line with the customer's part number. Each quote has a Project folder in General/IC Quotes — create and name it from the quote or link an existing one, then open and create subfolders and upload files in the quote; every rev shares it. The customer's notes from the customer list show on each of their quotes but never print. Link a quote to an Engineering or Operations task and project in the right-hand panel. An Alternates table — a designator per row, up to three options, each a manufacturer, its part number and lead time, plus the reason for choosing the alternate — typed or pasted from Excel, prints on its own page of the PDF under Alternate 1, 2 and 3. SAP part numbers are entered as ####-####-## (10 digits), formatted as you type. Quote numbers look like IQ-COO-0042-R1: the customer code, a running number and the rev. Three roles on the Quote Roles list: viewer (sees quotes and sell prices, comments, attaches), quoter (sees cost and margin, creates and edits quotes and lines, links tasks, new revs, generates the PDF), manager (also sets Won, Lost or Expired, creates customers and manages roles). No role means no access. Viewers can't see cost or margin on screen, but that is not a security boundary. New revision keeps what was sent; editing updates the current rev in place and asks first if it was Sent. Generate the customer PDF locally; it names you, whoever generates it, as Prepared by. Save PDF to folder writes it to General/IC Quotes on the Altronic_PMO site, and Saved PDFs on the quote lists every one saved for any rev. Budgetary text, quote notes, the customer reference and the Alternates table print on the customer's quote; comments, attachments, customer notes, cost and margin never do.",
     render: () => (
       <>
         <P>
@@ -6397,7 +7122,13 @@ const SECTIONS: ManualSection[] = [
           The code is fixed once the customer is created. Renaming the
           customer later changes neither its code nor any quote number. A
           customer you no longer quote to is <strong>retired</strong>, never
-          deleted, because its quotes still point at it. A quoter who needs a
+          deleted, because its quotes still point at it. Retiring is the
+          customer&apos;s <strong>Status</strong> in its Edit form (Active /
+          Retired), and a manager can switch it either way at any time. Every
+          customer stays on the customer list, retired ones marked Retired. A
+          retired customer isn&apos;t offered on New quote, which names the
+          retired customers it leaves out. Leave a customer Active while you wait for
+          their SAP number. A quoter who needs a
           new customer picks from the existing ones and asks a manager to add
           it.
         </P>
@@ -6416,22 +7147,71 @@ const SECTIONS: ManualSection[] = [
           RFQ number, or a few words on what is being quoted. It prints on the
           quote under the customer, and shows in the quotes list, where the
           search finds it too. Pick the <strong>Customer type</strong> —
-          Cooper, Arcline or External; it is internal and never prints. The
+          the choices are the ones set on the SharePoint list (Cooper, Arcline
+          and External today); it is internal and never prints. The Status
+          and Customer type choices always match SharePoint's list. The
           quotes list shows it in its own column, and the{" "}
           <strong>Customer type</strong> filter narrows the list to one type
-          (or to quotes with none set). ARC
+          (or to quotes with none set). The{" "}
+          <strong>Customer data revision</strong> — the revision of the
+          customer's drawing or data you priced from — and the quote's{" "}
+          <strong>Lead time</strong> (for example "6–8 weeks ARO") both print
+          on the quote. ARC
           numbers it for you —{" "}
           <code>IQ-COO-0042-R1</code> is customer code COO, quote 42, rev 1.
           The running number is shared by every customer, so two quotes can
-          never get the same number. A new quote starts as{" "}
-          <strong>Draft</strong>.
+          never get the same number. A new quote starts with{" "}
+          <strong>no status</strong>.
+        </P>
+        <H3>Status</H3>
+        <P>
+          The <strong>Status</strong> panel offers the statuses on the
+          SharePoint list: <strong>Labor/Component quotes in process</strong>,{" "}
+          <strong>Ready to quote</strong>, <strong>Sent</strong>, <strong>Won</strong>,{" "}
+          <strong>Lost</strong>, <strong>Expired</strong>,{" "}
+          <strong>Waiting on labor</strong>, <strong>Waiting on customer</strong>,{" "}
+          <strong>Waiting on material quotes</strong>,{" "}
+          <strong>Revisiting COGS</strong> and{" "}
+          <strong>Engineering Task in process</strong>. A status added there
+          shows up in ARC with no update. Quoters move a quote between the
+          working statuses; only a manager sets or leaves Won, Lost or Expired.
+          A quote from before Draft was removed keeps showing Draft until
+          someone picks another status. The quotes list has a pill for each
+          status, and <strong>No status</strong> while any quote has none.
+        </P>
+        <P>
+          Under the status buttons, the{" "}
+          <strong>Status note</strong> says where the quote stands in your own
+          words — "waiting on the harness labor", say. Type it and press Enter
+          or click away to save. It shows under the status in the quotes list,
+          the search finds it, and it never prints.
+        </P>
+        <P>
+          <strong>Assigned</strong>, in the right-hand panel, is who is working
+          the quote. Pick a person and they are emailed that the quote is
+          theirs, and added as a watcher. If you replace someone, they're
+          told they've been unassigned. Clearing it doesn't remove anyone as a
+          watcher. It is internal, and the
+          quotes list has an Assigned column you can sort and filter by.
         </P>
         <H3>Adding lines</H3>
         <P>
           A quote holds one or more <strong>line items</strong> — the parts the
-          customer would buy. Press <strong>Add line</strong> and enter its
-          <strong>Part Number</strong>, SAP and customer part numbers, a description, the quantity
-          quoted, and the part's <strong>final</strong> cost of one:
+          customer would buy. Press <strong>Add line</strong> and enter the
+          customer's part number and, if it has one, the{" "}
+          <strong>Altronic Part Number</strong> — it's optional, but a line
+          needs one of the two. Then the SAP part number, a description, the
+          quantity quoted, and the part's <strong>final</strong> cost of one.
+          A line can also carry an <strong>MOQ / Mult</strong> (minimum order
+          quantity and order multiple, typed as you want it printed — "100 /
+          25", say) and <strong>Line notes</strong>; both print under its
+          description on the customer's quote. Under the notes,{" "}
+          <strong>Add a table</strong> itemizes something like an NRE charge:
+          it starts with Item and Amount columns, which you can rename, and you
+          can add up to four columns and twenty rows — or copy cells in Excel
+          and paste them into any cell. The table prints under the line, and
+          doesn't change the line's price or the quote total. A
+          line is shown by the customer's part number first:
         </P>
         <UL>
           <LI>
@@ -6449,7 +7229,9 @@ const SECTIONS: ManualSection[] = [
         </UL>
         <P>
           Then set the line's <strong>target gross margin</strong>, up to three
-          quantity breaks, and an optional manual price. The form shows the
+          quantity breaks, and an optional manual price. A new break starts at
+          the quantity quoted and each further one steps up by it (quoted 100:
+          100, 200, 300) — change any of them. The form shows the
           material, overhead, labor and total cost, and the price they give.
         </P>
         <P>
@@ -6472,16 +7254,26 @@ const SECTIONS: ManualSection[] = [
           one and their <strong>estimated EAU</strong> (estimated annual usage,
           units a year). Both are optional and internal — they never print.
         </P>
+        <P>
+          The target is in <strong>USD</strong> or <strong>EUR</strong> —
+          pick which beside it. In EUR, the <strong>EUR → USD rate</strong>{" "}
+          appears — 1.12, the 2026 average, unless you change it — and the form
+          shows what the target comes to in dollars. The line keeps the rate it
+          was converted at, so changing the rate on a new line never changes
+          an older one.
+        </P>
         <H3>Target &amp; volume</H3>
         <P>
           The <strong>Target &amp; volume</strong> card, right under the quote details,
-          shows each line's price against the customer's target — how much
-          above or below, in dollars and percent — and what a year at their
-          EAU is worth in revenue. Our price is the line's unit price at its
-          quoted quantity, the same price as its Subtotal. Quoters and
-          managers also see the GM % and the GM in dollars a year. The totals
-          add up only the lines that have an EAU, and the card says how many
-          are left out.
+          shows <strong>each part on its own</strong> — every line with a
+          target or an EAU set, led by the customer's part number. For each
+          part: its target (and the euros it came from, if given in euros),
+          our price, how much above or below the target in dollars and
+          percent, its EAU, and what a year at that EAU is worth in revenue.
+          Our price is the line's unit price at its quoted quantity, the same
+          price as its Subtotal. Quoters and managers also see each part's GM %
+          and GM in dollars a year. The parts are not added up; a line with no
+          target or EAU isn't shown, and the card says how many.
         </P>
         <P>
           The <strong>Project context</strong> at the bottom of the card is a
@@ -6494,6 +7286,28 @@ const SECTIONS: ManualSection[] = [
           components. ARC no longer shows those components — open the line and
           enter its final material and labor cost to price it again.
         </Tip>
+        <H3>Project folder</H3>
+        <P>
+          Each quote can have a <strong>project folder</strong> in{" "}
+          <strong>General / IC Quotes</strong> on the Altronic_PMO site, shown
+          in the <strong>Project folder</strong> card above Attachments. A
+          quoter or manager names it — the quote number is filled in to start
+          with — and presses <strong>Create folder</strong>, or uses{" "}
+          <strong>Link an existing folder</strong> to pick one already in IC
+          Quotes. Every revision of the quote shares the same folder.
+        </P>
+        <P>
+          Once it's set, the card shows what's in the folder. Click a subfolder
+          to open it and the path above to go back; you can't go above the
+          quote's own folder. <strong>New subfolder</strong> makes a folder
+          wherever you are, <strong>Upload files</strong> adds files there —
+          or drag files onto the card to upload them into the folder you're
+          in, or onto a subfolder to upload them straight into it — and{" "}
+          <strong>Open in SharePoint</strong> opens the folder you're in — rename
+          or delete things there. If the folder is renamed or moved in
+          SharePoint, the card says it can't find it and offers to link it
+          again.
+        </P>
         <H3>Linked work</H3>
         <P>
           The <strong>Linked work</strong> panel on the right links the quote
@@ -6600,7 +7414,9 @@ const SECTIONS: ManualSection[] = [
           </LI>
         </UL>
         <P>
-          The quote list shows the latest rev of each quote. Tick{" "}
+          The quotes list shows each quote's <strong>Annual Revenue</strong> —
+          every line's price at its quoted quantity times its estimated EAU,
+          added up over the lines that have an EAU. The quote list shows the latest rev of each quote. Tick{" "}
           <strong>Show earlier revisions</strong> to list the older ones too, and
           a quote's page links to its other revs.
         </P>
@@ -6611,10 +7427,11 @@ const SECTIONS: ManualSection[] = [
           PDF shows the quote number with its rev, the date and expiry, the
           customer, and — under <strong>Prepared by</strong> — your name and
           email, since you generated it, so the customer knows who to
-          contact. Each line runs across the full width of the page: its part
-          number and description in a grey band with the SAP and customer
-          part numbers under them, then the quantity quoted, unit price and
-          Subtotal, and the volume pricing when the line has quantity breaks.
+          contact. Each line leads with the <strong>customer's part
+          number</strong> in bold, with ours (Altronic and SAP) in small print
+          under it when there is one; a line with no customer part number
+          leads with ours. Then the description, the price and any volume
+          pricing, the quantity quoted and the Subtotal.
           The Total comes after the last line, then the quote notes, and the
           Alternates table on a page of its own. Your customer reference prints
           under the customer. It never shows material, labor, overhead, cost,
@@ -7257,7 +8074,7 @@ const SECTIONS: ManualSection[] = [
       "please provide serial numbers",
     ],
     searchText:
-      "ECNs at /engineering/ecns, under Engineering — Engineering Change Notices, the record of a change to a released product, backed by the ECN NEW list on the Altronic Engineering SharePoint site. The table lists every notice newest first by Log#. Search covers everything including the Detailed Description, so you can find which ECN changed a part number. Filter by project, In House Stock disposition, whether the drawings are complete, whether the notice is on hold, and Serial numbers. Setting Serial numbers to Waiting shows the notices that still need their serial numbers: every notice whose Serial Numbers field says 'Please provide serial numbers', whatever its In House Stock and whatever else the field holds; and any notice whose In House Stock is set to modify stock (Engineering - Modify stock or Operations - Stock modified) with the Serial Numbers field empty or only asking for them in other words. Recorded shows the notices that have serial numbers on file and aren't waiting; entries such as N/A, Not a serialized product or See R1 count as recorded. Click a row to open it. New ECN raises one: pick the project it belongs to, and type the Log# yourself because it comes off the ECN paperwork, and a revision keeps the number of the notice it revises with an R suffix (260059R1); the form refuses a number another ECN already has. On the notice, each card has one Edit button in its header that opens a box with that card's fields — Change (final assembly part numbers, detailed description, serial numbers), Disposition (in house stock, field returns impacted, drawings complete, on hold) and Sign-off (engineering comments, sign-off status). Save changes writes only the fields you touched. The Log#, Title and Project are edited the same way, from Edit Details in the sidebar. The Dashboard's ECN card counts the notices on file and narrows with the project picker, and clicking it opens the list already filtered to that project. Yes/No columns are picked as Yes or No rather than ticked. Distribution: every ECN has a Distribution list, the same ten roles as the DISTRIBUTION block on the paper form (CAD Department, VP Operations Eng., Quality Manager, Logistics Manager, Production Director, Sales, Op. Program Manager, Purchasing Manager, SHE Coordinator, Panel Plant). A new ECN starts with the seven the paper form ticks, VP Operations Eng. through Purchasing Manager; untick or add any before raising it, or later from the Distribution card's Edit button. The first time the ECN's Sign-off status is filled in, everyone in the ticked roles is emailed the ECN — not the person who filled it in — and the card then shows who it went to and when. Editing the sign-off afterwards sends nothing more. The card shows who each ticked role reaches and warns about a role nobody is set up for. If a signed-off ECN was never sent, because nobody was set up at the time or the email failed, the card has a Send now button. Who is in each role is set by ARC admins on the Distribution groups screen, from the button on the ECN list; anyone can view it there. You can attach files to a notice. Comments work differently from the rest of ARC: an ECN has no watchers, so posting a comment emails the person who submitted the ECN and anyone you @-mention, and nobody else. Admins can delete a notice from its page — for a duplicate or one entered by mistake — and are asked to confirm first; a superseded ECN should still be revised rather than deleted. Nobody else sees the Delete button. Every ECN also carries the Cross-Functional ECN Checklist (Form# MFGFRM-038) at the bottom of its page: all 84 review steps across the form's ten sections, filled out in ARC rather than on paper. A new ECN gets its checklist automatically; an ECN raised before this existed gets one from the Create checklist button. The card shows how many steps are answered with a progress bar; open it and each section expands to its own steps. Each step is marked Complete, N/A or Flagged, with a Findings / comments box beside it. Mark a step N/A when it does not apply to this ECN — that is what lets a finished checklist reach 100% on an ECN that never touches chemicals or CSA files — and Flagged when it needs a department review before release. Steps carry the form's own two markers: Must be on ECN means details have to appear on the notice, and Needs department review mirrors the form's review column. Changes save on their own a moment after you stop typing or click away, so there is no Save button. Who is involved? (RACI) opens the form's role matrix as reference — 32 roles across nine departments, with the R/A/C/I legend; steps that have a RACI assigned show a RACI link that opens the matrix at that step. The RACI is reference only and is never stored against an ECN.",
+      "ECNs at /engineering/ecns, under Engineering — Engineering Change Notices, the record of a change to a released product, backed by the ECN NEW list on the Altronic Engineering SharePoint site. The table lists every notice newest first by Log#. Search covers everything including the Detailed Description, so you can find which ECN changed a part number. Filter by project, In House Stock disposition, whether the drawings are complete, whether the notice is on hold, and Serial numbers. Setting Serial numbers to Waiting shows the notices that still need their serial numbers: every notice whose Serial Numbers field says 'Please provide serial numbers', whatever its In House Stock and whatever else the field holds; and any notice whose In House Stock is set to modify stock (Engineering - Modify stock or Operations - Stock modified) with the Serial Numbers field empty or only asking for them in other words. Recorded shows the notices that have serial numbers on file and aren't waiting; entries such as N/A, Not a serialized product or See R1 count as recorded. Click a row to open it. New ECN raises one: pick the project it belongs to, and type the Log# yourself because it comes off the ECN paperwork, and a revision keeps the number of the notice it revises with an R suffix (260059R1); the form refuses a number another ECN already has. On the notice, each card has one Edit button in its header that opens a box with that card's fields — Change (final assembly part numbers, detailed description, serial numbers), Disposition (in house stock, field returns impacted, drawings complete, on hold) and Sign-off (engineering comments, sign-off status). Save changes writes only the fields you touched. The Log#, Title and Project are edited the same way, from Edit Details in the sidebar. The Dashboard's ECN card counts the notices on file and narrows with the project picker, and clicking it opens the list already filtered to that project. Yes/No columns are picked as Yes or No rather than ticked. Distribution: every ECN has a Distribution list, the same ten roles as the DISTRIBUTION block on the paper form (CAD Department, VP Operations Eng., Quality Manager, Logistics Manager, Production Director, Sales, Op. Program Manager, Purchasing Manager, SHE Coordinator, Panel Plant). A new ECN starts with the seven the paper form ticks, VP Operations Eng. through Purchasing Manager; untick or add any before raising it, or later from the Distribution card's Edit button. When an ECN is raised, everyone in its ticked roles is emailed to say it exists, with a link to review it — for information only, and not the person who raised it. The first time the ECN's Sign-off status is filled in, everyone in the ticked roles is emailed the ECN — not the person who filled it in — and the card then shows who it went to and when. Editing the sign-off afterwards sends nothing more. The card shows who each ticked role reaches and warns about a role nobody is set up for. If a signed-off ECN was never sent, because nobody was set up at the time or the email failed, the card has a Send now button. Who is in each role is set by ARC admins on the Distribution groups screen, from the button on the ECN list; anyone can view it there. You can attach files to a notice. Comments work differently from the rest of ARC: an ECN has no watchers, so posting a comment emails the person who submitted the ECN and anyone you @-mention, and nobody else. Admins can delete a notice from its page — for a duplicate or one entered by mistake — and are asked to confirm first; a superseded ECN should still be revised rather than deleted. Nobody else sees the Delete button. Every ECN also carries the Cross-Functional ECN Checklist (Form# MFGFRM-038) at the bottom of its page: all 84 review steps across the form's ten sections, filled out in ARC rather than on paper. A new ECN gets its checklist automatically; an ECN raised before this existed gets one from the Create checklist button. The card shows how many steps are answered with a progress bar; open it and each section expands to its own steps. Each step is marked Complete, N/A or Flagged, with a Findings / comments box beside it. Mark a step N/A when it does not apply to this ECN — that is what lets a finished checklist reach 100% on an ECN that never touches chemicals or CSA files — and Flagged when it needs a department review before release. Steps carry the form's own two markers: Must be on ECN means details have to appear on the notice, and Needs department review mirrors the form's review column. Changes save on their own a moment after you stop typing or click away, so there is no Save button. Who is involved? (RACI) opens the form's role matrix as reference — 32 roles across nine departments, with the R/A/C/I legend; steps that have a RACI assigned show a RACI link that opens the matrix at that step. The RACI is reference only and is never stored against an ECN.",
     render: () => (
       <>
         <P>
@@ -7366,6 +8183,11 @@ const SECTIONS: ManualSection[] = [
           <strong>Edit</strong> button.
         </P>
         <UL>
+          <LI>
+            <strong>When an ECN is raised</strong>, everyone in its ticked
+            roles is emailed to say it exists, with a link to review it. It is
+            for information only, and the person who raised it isn't sent one.
+          </LI>
           <LI>
             <strong>The first time Sign-off status is filled in</strong>,
             everyone in the ticked roles is emailed the ECN (not the person
@@ -7766,7 +8588,7 @@ const SECTIONS: ManualSection[] = [
       "sil cat",
     ],
     searchText:
-      "The Parts List holds every Altronic part number, under Engineering. It replaces the Altronic Component List Power App and its 175 separate lists with two: the Altronic Part List (every prefix except the HCO components) and the Altronic Component List (601 and 611 Through Hole, 701 711 and 712 Surface Mount, 722 SIL). A part's first three digits are its parts list and its first digit is its Parts Book. From the landing page pick a Parts Book (100 to 900) and then a list, or type into the box: a three-digit number opens that list, a whole part number opens the part, a single digit opens that book, and anything else runs a Global Search. Global Search covers both lists at once. A part's page and a single list load just what they show, in about a second; Global Search, the Parts Book counts and New part need every part number, so they take longer the first time, and New part leaves the number blank until both lists have loaded. Export components downloads the Component List as a CSV. The search panel down the left has one box per field; searches are not case sensitive and match part of the text, so apacit finds capacitor. Use & to search several things in one box, like resistor&1k; spaces around & count as part of the search, but spaces around a dash don't, so capacitor-ceramic finds CAPACITOR - CERAMIC. Use * as a wildcard: 15k* finds values starting with 15k, *50 values ending with 50, *50* values with 50 anywhere. Search everything matches words in any field. Every search is in the web address, so you can send a search as a link. The table sorts by any column and each column header opens a filter. A component's page shows what Rating A, B and C mean for that type of component, from the HCO entry rules. Parts loaded from the old app have no sign-off status because it didn't record approvals. Adding, editing and approving parts is limited to the people on the Parts Roles list, managed by ARC admins at Admin, Parts Roles: The Add role adds Part List parts and HCO components except 722, and suggests corrections to parts they cannot edit; Parts editor also edits existing parts on both lists and adds to 722; Reviewing engineer approves new components at Engineering Review; SAP admin adds new parts to SAP, gives final approval and can edit every field. Click New part on a list to add one; the next free number is filled in. Only the SAP admin can start a new list; anyone else typing a number on a list that does not exist yet gets an Ask the SAP admin button, which emails the request. A new component goes to the reviewing engineers, then the SAP admin; a new Part List part goes to the SAP admin. A workflow diagram shows both approval paths, the sign-off status at each step, and who is emailed. Approve records a comment in the Approval history. The SAP admin answers Added to SAP, Does not need to be added to SAP, or Will be added to SAP but requires more information, from the buttons in the email or on the part's page; every answer approves the part and emails whoever added it which answer was given. Editing an approved part does not send it back for approval, but the SAP admin is emailed what changed. Part numbers can't be changed. A new component's description is picked: a Description, then a Type from that description's list, and on the 722 list a SIL category first, saved in capitals like SIL CAT 1 - CAPACITOR - CERAMIC. Editing a component keeps a plain text box. The SAP admin and the reviewing engineers manage the description lists from Descriptions on the Parts List landing page.",
+      "The Parts List holds every Altronic part number, under Engineering. It replaces the Altronic Component List Power App and its 175 separate lists with two: the Altronic Part List (every prefix except the HCO components) and the Altronic Component List (601 and 611 Through Hole, 701 711 and 712 Surface Mount, 722 and 723 Controlled Parts). A part's first three digits are its parts list and its first digit is its Parts Book. From the landing page pick a Parts Book (100 to 900) and then a list, or type into the box: a three-digit number opens that list, a whole part number opens the part, a single digit opens that book, and anything else runs a Global Search. Global Search covers both lists at once. A part's page and a single list load just what they show, in about a second; Global Search, the Parts Book counts and New part need every part number, so they take longer the first time, and New part leaves the number blank until both lists have loaded. Export components downloads the Component List as a CSV. The search panel down the left has one box per field; searches are not case sensitive and match part of the text, so apacit finds capacitor. Use & to search several things in one box, like resistor&1k; spaces around & count as part of the search, but spaces around a dash don't, so capacitor-ceramic finds CAPACITOR - CERAMIC. Use * as a wildcard: 15k* finds values starting with 15k, *50 values ending with 50, *50* values with 50 anywhere. Search everything matches words in any field. Every search is in the web address, so you can send a search as a link. The table sorts by any column and each column header opens a filter. A component's page shows what Rating A, B and C mean for that type of component, from the HCO entry rules. Parts loaded from the old app have no sign-off status because it didn't record approvals. Adding, editing and approving parts is limited to the people on the Parts Roles list, managed by ARC admins at Admin, Parts Roles: The Add role adds Part List parts and HCO components except 722, and suggests corrections to parts they cannot edit; Parts editor also edits existing parts on both lists and adds to 722; Reviewing engineer approves new components at Engineering Review; SAP admin adds new parts to SAP, gives final approval and can edit every field. Click New part on a list to add one; the next free number is filled in. Only the SAP admin can start a new list; anyone else typing a number on a list that does not exist yet gets an Ask the SAP admin button, which emails the request. A new component goes to the reviewing engineers, then the SAP admin; a new Part List part goes to the SAP admin. A workflow diagram shows both approval paths, the sign-off status at each step, and who is emailed. Approve records a comment in the Approval history. The SAP admin answers Added to SAP, Does not need to be added to SAP, or Will be added to SAP but requires more information, from the buttons in the email or on the part's page; every answer approves the part and emails whoever added it which answer was given. Editing an approved part does not send it back for approval, but the SAP admin is emailed what changed. Part numbers can't be changed. A new component's description is picked: a Description, then a Type from that description's list, and on the 722 and 723 Controlled Parts lists a control category first: a SIL category such as SIL CAT 1, saved in capitals like SIL CAT 1 - CAPACITOR - CERAMIC, or COO-CNTL for a controlled part that is not SIL, saved like COO-CNTL - CAPACITOR - CERAMIC. Editing a component keeps a plain text box. The SAP admin and the reviewing engineers manage the description lists from Descriptions on the Parts List landing page.",
     render: () => (
       <>
         <P>
@@ -7776,7 +8598,7 @@ const SECTIONS: ManualSection[] = [
           <strong>Altronic Part List</strong> and the{" "}
           <strong>Altronic Component List</strong>, which holds the HCO
           components (601 and 611 Through Hole, 701, 711 and 712 Surface Mount,
-          and 722 SIL). Reach it from the <strong>Parts List</strong> card on the
+          and 722 and 723 Controlled Parts). Reach it from the <strong>Parts List</strong> card on the
           Dashboard, or the <strong>Departments</strong> dropdown's Engineering
           group.
         </P>
@@ -7798,7 +8620,7 @@ const SECTIONS: ManualSection[] = [
           digit in the EWI's own words. Where EWI-005 doesn't assign a device type,
           only the assembly level is shown. Older part numbers predate the
           guideline, so not every part in a list will match its label. The HCO
-          lists keep their Through Hole, Surface Mount and SIL labels.
+          lists keep their Through Hole, Surface Mount and Controlled Parts labels.
         </P>
         <H3>Finding a part</H3>
         <P>
@@ -7887,7 +8709,7 @@ const SECTIONS: ManualSection[] = [
           601 or 611 looks through both — the old app kept these as one Surface
           Mount list and one Through Hole list. The count above the table says
           which lists it covered. With no search, a list shows only its own
-          parts. 722 (SIL) searches on its own.
+          parts. 722 and 723 (Controlled Parts) search each other the same way.
         </P>
         <P>
           <strong>Range search.</strong> On the component lists (601, 611, 701,
@@ -7943,12 +8765,22 @@ const SECTIONS: ManualSection[] = [
           A datasheet is optional. To add one with a new part, choose the PDF under{" "}
           <strong>Datasheet</strong> on the New Part form. It's saved as the part number (for example{" "}
           <code>604613.pdf</code>) once the part is added, whatever the file was
-          called, and a component's Has Data Sheet is set to Yes for you. A part
+          called, and a component's Has Data Sheet is set to Yes for you. The PDF
+          is read as soon as you choose it, so renaming or moving the file
+          afterwards doesn't stop the upload; if it can't be read, the form says
+          so and you choose it again. A part
           with no datasheet shows <strong>Upload datasheet</strong> on its page
           to anyone who can edit it or add parts to its list — the Add role
-          included — for an existing part or if an upload didn't go through. Only PDFs are accepted, and ARC never
-          replaces a datasheet already in the folder: to swap one, replace the
-          file in SharePoint.
+          included — for an existing part or if an upload didn't go through. Only PDFs are accepted, and an
+          upload never replaces a datasheet that is already there.
+        </P>
+        <P>
+          To swap a datasheet for a newer one, the SAP admin presses{" "}
+          <strong>Replace datasheet</strong> beside Open datasheet, chooses the new
+          PDF and confirms. It's saved under the same part-number name, so the
+          link doesn't change, and the old PDF stays in the file's SharePoint
+          version history if it's ever needed again. Nobody is emailed. Nobody
+          else sees the button.
         </P>
         <P>
           <strong>Sign-off status</strong> shows where a new part is in its
@@ -7966,12 +8798,12 @@ const SECTIONS: ManualSection[] = [
         <UL>
           <LI>
             <strong>Add</strong> — adds Part List parts and HCO components
-            (except in the 722 list). An editor can't change an existing part;
+            (except in the 722 and 723 Controlled Parts lists). An editor can't change an existing part;
             they use <strong>Suggest a correction</strong> instead.
           </LI>
           <LI>
             <strong>Parts editor (incl. HCO)</strong> — also edits existing parts
-            on both lists, and adds to the 722 list.
+            on both lists, and adds to the 722 and 723 lists.
           </LI>
           <LI>
             <strong>Reviewing engineer</strong> — approves new HCO components at
@@ -8006,13 +8838,16 @@ const SECTIONS: ManualSection[] = [
         </P>
         <P>
           The component lists are <strong>linked</strong>: 701, 711 and 712 for
-          Surface Mount, and 601 and 611 for Through Hole. When the list you open
+          Surface Mount, 601 and 611 for Through Hole, and 722 and 723 for
+          Controlled Parts. When the list you open
           is full, the form fills in the next free number from the next linked
           list instead and says so — on a full 701 and 711 you get a 712 number,
           with a note that 701 and 711 are full. When every linked list in the
           category is full, the form offers{" "}
           <strong>Ask the SAP admin for the next list</strong>, which emails them
-          to create one.
+          to create one. A new list has to be added to ARC before its first
+          part goes in; until then ARC would treat it as an ordinary Part List
+          list.
         </P>
         <P>
           Fields marked * are required, following the old app's rules. On a Part
@@ -8029,9 +8864,11 @@ const SECTIONS: ManualSection[] = [
           A new component's description is picked, not typed, as in the old app.
           Pick a <strong>Description</strong> first (Capacitor, Resistor, IC…),
           then a <strong>Type</strong> from that description's list — Type stays
-          greyed out until a Description is picked. On the 722 list you also pick
-          a <strong>SIL category</strong> (SIL CAT 1 or SIL CAT 2), which goes
-          first. The form shows what it will save, in capitals: for example{" "}
+          greyed out until a Description is picked. On the 722 and 723 Controlled
+          Parts lists you also pick a <strong>control category</strong>, which
+          goes first: a SIL category (SIL CAT 1 or SIL CAT 2), or{" "}
+          <strong>COO-CNTL</strong> for a controlled part that isn't SIL, which
+          saves as <strong>COO-CNTL - CAPACITOR - CERAMIC</strong>. The form shows what it will save, in capitals: for example{" "}
           <strong>SIL CAT 1 - CAPACITOR - CERAMIC</strong>. Some descriptions,
           like Relay, have no types and save on their own.
         </P>
@@ -8043,7 +8880,8 @@ const SECTIONS: ManualSection[] = [
         <P>
           The SAP admin and the reviewing engineers manage the lists: click{" "}
           <strong>Descriptions</strong> on the Parts List landing page to add,
-          rename, reorder or remove a description, its types, or a SIL category.
+          rename, reorder or remove a description, its types, or a control
+          category. Other is always offered and isn't on the list.
           Changes only affect what new parts are offered — no existing part
           changes.
         </P>
@@ -8150,13 +8988,20 @@ const SECTIONS: ManualSection[] = [
       "production complete",
       "build request production complete",
       "production hand-off",
+      "build request from eir",
+      "build request from gray market",
+      "build request from gmr",
+      "build request from fait",
+      "raised from",
+      "link existing",
+      "unlink build request",
       "workflow",
       "process",
       "diagram",
       "flowchart",
     ],
     searchText:
-      "Build Requests ask manufacturing to build parts. A workflow diagram shows the whole process: the requestor raises the request, which starts as Pending Submission while it is worked on; the engineer adds parts, prepares each one and presses Mark as Ready for Production on it; once every part is ready a note says Ready for Production needs pressing now, and the assigned engineer presses it on the request to submit it to production; Amanda Hoagland moves each part to In Production and then Production Complete, presses Build Request Production Complete, and Sheila Horn reviews the request and presses Mark Build Request Complete. There is no Status dropdown: these buttons move the request along. A request can also be raised from a task with the Create Build Request button on the task page, which prefills the task's name and project, locks the Task Reference, and copies the task's discussion into the request's comments; the two then link to each other and share one comment thread, with a comment on a part appearing on both marked as coming from that part. A request raised from the Build Requests list must name its task too: pick one (the request's project's tasks are listed first), or pick Create a task for this, which creates the task in the request's project and links them. A request with no task says so on its page and offers Link to a task, where you can pick a task or Create a task for this; a linked one has Change, which asks you to confirm before moving it to another task, a new one included. Anyone signed in can link or move one. The list's Not linked to a task box shows only the requests with no task, each marked No task. Comments made on the task or the request before they were linked are not copied: each page shows the other's earlier comments in a collapsed Earlier discussion panel, read-only, with a link to reply where they were posted.  Each request (BR_YYYY-####) has a header — status, type, lead time, requestor, engineer, customer — and any number of parts. Each part has its own comment thread, watchers, attachments, and a Part-Type checklist: PCB parts get the data-package checklist, Harness parts get the terminals checklist. A part's status moves through buttons, not a dropdown: Mark as Ready for Production (once its checklist, or its Part Number, Qty, Part Description, Part Type and Disposition, are complete), then Amanda Hoagland or an admin marks it In Production, On Hold or Production Complete. Create from the Build Requests list; add parts from the detail page. Email notifications fire for comments (request or part level), BR Status changes, Engineer Assigned changes, and a part's Part Status changes; part-comment emails open the request with that part expanded. Lead Free requests show a green flag and a warning banner on part printouts; each part has a Print part button for the production floor. Production hand-off: once every part is Ready for Production, the assigned engineer (or an admin) presses Ready for Production on the request, which emails Amanda Hoagland, Sheila Horn, the engineer, the watchers and the requestor; once every part is Production Complete the button becomes Build Request Production Complete, which asks Sheila Horn to review the request; she (or an admin) then presses Mark Build Request Complete, available while every part is still Production Complete. Each part reaching Production Complete emails the engineer, the request and part watchers and the requestor, and a request set from Production Complete to Complete emails the watchers, Amanda Hoagland, the engineer and the requestor. A task the request was raised from can't be marked Complete until the request is Complete. The list opens on Open requests and its search covers open requests; tick Search all build requests beside the search box to search every request whatever its status, Complete included.",
+      "Build Requests ask manufacturing to build parts. A workflow diagram shows the whole process: the requestor raises the request, which starts as Pending Submission while it is worked on; the engineer adds parts, prepares each one and presses Mark as Ready for Production on it; once every part is ready a note says Ready for Production needs pressing now, and the assigned engineer presses it on the request to submit it to production; Amanda Hoagland moves each part to In Production and then Production Complete, presses Build Request Production Complete, and Sheila Horn reviews the request and presses Mark Build Request Complete. There is no Status dropdown: these buttons move the request along. A request can also be raised from a task with the Create Build Request button on the task page, which prefills the task's name and project, locks the Task Reference, and copies the task's discussion into the request's comments; the two then link to each other and share one comment thread, with a comment on a part appearing on both marked as coming from that part. A request can also be raised from an EIR, a Gray Market request or a FAIT with the Create Build Request button in the Build requests card on its page: the form fills in the title and project, picks the record's linked task when there is one (an EIR's promoted task, or the task of the EIR a Gray Market request or FAIT names), copies the record's comments across once, and adds the record's part as the request's first part (from a Gray Market request with its Qty of Parts for BR) — change or clear any of it before creating. The request still needs a task, so pick one or Create a task for this if none was picked. The record's Build requests card then lists the requests raised from it, and the build request shows Raised from with a link back; a request raised from a Gray Market request also writes its number into that request's Build Request No. Later comments are not copied between them. Link existing, beside Create Build Request, links a build request that already exists instead: pick it (open ones are listed first) and press Link. A build request links to one EIR, one Gray Market request and one FAIT, so if it is already linked to another of the same kind you are asked before it moves. Each linked build request on the card has an Unlink button. Linking or unlinking copies no comments, adds no part and emails nobody; linking one to a Gray Market request writes its number into Build Request No too, and unlinking leaves that number as it is. A request raised from the Build Requests list must name its task too: pick one (the request's project's tasks are listed first), or pick Create a task for this, which creates the task in the request's project and links them. A request with no task says so on its page and offers Link to a task, where you can pick a task or Create a task for this; a linked one has Change, which asks you to confirm before moving it to another task, a new one included. Anyone signed in can link or move one. The list's Not linked to a task box shows only the requests with no task, each marked No task. Comments made on the task or the request before they were linked are not copied: each page shows the other's earlier comments in a collapsed Earlier discussion panel, read-only, with a link to reply where they were posted.  Each request (BR_YYYY-####) has a header — status, type, lead time, requestor, engineer, customer — and any number of parts. Each part has its own comment thread, watchers, attachments, and a Part-Type checklist: PCB parts get the data-package checklist, Harness parts get the terminals checklist. A part's status moves through buttons, not a dropdown: Mark as Ready for Production (once its checklist, or its Part Number, Qty, Part Description, Part Type and Disposition, are complete), then Amanda Hoagland or an admin marks it In Production, On Hold or Production Complete. Create from the Build Requests list; add parts from the detail page. Email notifications fire for comments (request or part level), BR Status changes, Engineer Assigned changes, and a part's Part Status changes; part-comment emails open the request with that part expanded. Lead Free requests show a green flag and a warning banner on part printouts; each part has a Print part button for the production floor. Production hand-off: once every part is Ready for Production, the assigned engineer (or an admin) presses Ready for Production on the request, which emails Amanda Hoagland, Sheila Horn, the engineer, the watchers and the requestor; once every part is Production Complete the button becomes Build Request Production Complete, which asks Sheila Horn to review the request; she (or an admin) then presses Mark Build Request Complete, available while every part is still Production Complete. Each part reaching Production Complete emails the engineer, the request and part watchers and the requestor, and a request set from Production Complete to Complete emails the watchers, Amanda Hoagland, the engineer and the requestor. A task the request was raised from can't be marked Complete until the request is Complete. The list opens on Open requests and its search covers open requests; tick Search all build requests beside the search box to search every request whatever its status, Complete included.",
     render: () => (
       <>
         <P>
@@ -8214,6 +9059,45 @@ const SECTIONS: ManualSection[] = [
           in the original thread. Each side emails its own watchers, so
           watching both the task and the request still means one email per
           comment.
+        </P>
+        <H3>Raising a request from an EIR, Gray Market request or FAIT</H3>
+        <P>
+          An EIR, a Gray Market request and a FAIT each have a{" "}
+          <strong>Build requests</strong> card with a{" "}
+          <strong>Create Build Request</strong> button. It opens this same
+          form with the record&apos;s title and project filled in and the
+          record shown as <em>Raised from</em>. If the record has a linked
+          task — an EIR&apos;s promoted task, or the task of the EIR a Gray
+          Market request or FAIT names — that task is already picked; you can
+          change it, and if none is picked you pick one or create one, as for
+          any build request.
+        </P>
+        <P>
+          The record&apos;s <strong>part</strong> is added as the request&apos;s
+          first part — its part number and description, and from a Gray Market
+          request its <em>Qty of Parts for BR</em>. Change it on the form, or
+          clear the part number to leave it off. The record&apos;s comments are
+          copied into the new request once, each keeping its original author
+          and time; comments made later are not copied between them.
+        </P>
+        <P>
+          Afterwards the record&apos;s Build requests card lists every request
+          raised from it with its status, and the build request shows{" "}
+          <strong>Raised from</strong> with a link back. A request raised from
+          a Gray Market request also writes its number into that request&apos;s{" "}
+          <em>Build Request No</em>, after any number already there.
+        </P>
+        <P>
+          For a build request that <strong>already exists</strong>, press{" "}
+          <strong>Link existing</strong> on the same card, pick it (open ones
+          are listed first) and press <strong>Link</strong>. A build request
+          links to one EIR, one Gray Market request and one FAIT, so if it is
+          already linked to another of the same kind ARC asks before moving
+          it. Each linked build request on the card has an{" "}
+          <strong>Unlink</strong> button, which asks first. Linking and
+          unlinking copy no comments, add no part and email nobody. Linking
+          one to a Gray Market request writes its number into Build Request
+          No; unlinking leaves that number alone.
         </P>
         <H3>Linking a request to a task later</H3>
         <P>
@@ -8448,15 +9332,19 @@ const SECTIONS: ManualSection[] = [
       "reorder quick links",
     ],
     searchText:
-      "Admins manage several things from the Admin section in the header: the list of admin users (/admin/admins), the Engineering Project Log — the master project list (/admin/projects), where a duplicate project can be deleted once nothing points at it any more, EIR roles (/admin/eir-roles) which control who can edit the Engineering Response (engineer role) and Buyer Code (supply chain role) fields on an EIR, the Operations Projects list (/admin/operations-projects) — the master project list for Operations tasks, Panel Projects and Panel User Roles, and Quick Links (/admin/quick-links) — button links shown above each department's cards on the Dashboard, grouped by department, reordered with up/down arrows within their own department, and shown to everyone signed in even though only admins can manage them. The Admin link only appears in the header for users on the admin list, and non-admins who open an /admin URL directly are sent back to the dashboard — the admin pages never show for them. Add an admin from the Admins page; their name appears in the header on their next sign-in. Removing yourself is disabled to prevent lockouts. A small hardcoded bootstrap set of admins stays in the code as a safety net.",
+      "The Admin link in the header opens the Admin page: a button for every screen ARC admins look after, grouped by department (ARC, Engineering, Panels, Operations, Harness, Quality Control, Supply Chain), with a search box. Admins manage several things from the Admin section in the header: the list of admin users (/admin/admins), the Engineering Project Log — the master project list (/admin/projects), where a duplicate project can be deleted once nothing points at it any more, EIR roles (/admin/eir-roles) which control who can edit the Engineering Response (engineer role) and Buyer Code (supply chain role) fields on an EIR, the Operations Projects list (/admin/operations-projects) — the master project list for Operations tasks, Panel Projects and Panel User Roles, and Quick Links (/admin/quick-links) — button links shown above each department's cards on the Dashboard, grouped by department, reordered with up/down arrows within their own department, and shown to everyone signed in even though only admins can manage them. The Admin link only appears in the header for users on the admin list, and non-admins who open an /admin URL directly are sent back to the dashboard — the admin pages never show for them. Add an admin from the Admins page; their name appears in the header on their next sign-in. Removing yourself is disabled to prevent lockouts. A small hardcoded bootstrap set of admins stays in the code as a safety net.",
     render: () => (
       <>
         <P>
           The <strong>Admin</strong> link in the header only shows up for users
-          whose email is in the Admins list. Click it to land on the Admins
-          page, which has a table of everyone who has admin access. If a
-          non-admin opens an <code>/admin</code> URL directly, they're redirected
-          to the dashboard — the admin pages never render for them.
+          whose email is in the Admins list. Click it to land on the Admin
+          page: a button for every screen ARC admins look after, grouped by
+          department — ARC, Engineering, Panels, Operations, Harness, Quality
+          Control and Supply Chain — with a search box at the top.{" "}
+          <strong>Admins</strong> opens the table of everyone who has admin
+          access. If a non-admin opens an <code>/admin</code> URL directly,
+          they're redirected to the dashboard — the admin pages never render for
+          them.
         </P>
         <H3>Adding or removing admins</H3>
         <P>
@@ -8474,7 +9362,7 @@ const SECTIONS: ManualSection[] = [
         </P>
         <H3>Engineering Project Log admin</H3>
         <P>
-          The <strong>Engineering Project Log →</strong> link on the Admins page
+          The <strong>Engineering Project Log</strong> button on the Admin page
           (or navigate to <code>/admin/projects</code> directly) opens the
           Engineering Project Log — the master list of projects. Add new projects
           there and they immediately become available as Project Reference
@@ -8659,7 +9547,7 @@ const SECTIONS: ManualSection[] = [
       "oldest first",
     ],
     searchText:
-      "The filter bar on List, Kanban, and Test Sheets has Project Reference (multi), Assigned (multi, defaults to you), free-text Search, Created By (single), and Watching (single, with your own name first — shows only tasks that person watches, for finding what you track but are not assigned to). Filters live in the URL — bookmark or share a filtered view as a link. People dropdowns (Assigned, Assigned Engineer, Reporter, Requestor, Watchers, Created By) match every word you type in any order, so first name plus surname works whichever way round the name is stored, and an email address finds someone too. admin.first.last accounts are hidden from people lists. Most tables also SORT by any column: click the small arrows beside a column name, and click again to reverse. Clicking the column NAME instead opens a checkbox list of that column's values, so you can narrow to one project, supplier, status or person — several columns can be narrowed at once, and they combine. Dates and numbers sort as values rather than as text, and a blank always sinks to the bottom rather than floating to the top, whichever direction you pick. Sorting and column filters are available on Visit Reports, ECNs, FAITs, Suppliers, CSA Listings, the Teradyne Log, Gray Market Requests, MRB, QC Time Tracking and the Panel QC Issue Tracker.",
+      "The filter bar on List, Kanban, and Test Sheets has Project Reference (multi), Category (multi — Task Type on Operations tasks; shows only tasks filed under the categories picked, not ones that mention the word), Assigned (multi, defaults to you), free-text Search, Created By (single), and Watching (single, with your own name first — shows only tasks that person watches, for finding what you track but are not assigned to). Filters live in the URL — bookmark or share a filtered view as a link. People dropdowns (Assigned, Assigned Engineer, Reporter, Requestor, Watchers, Created By) match every word you type in any order, so first name plus surname works whichever way round the name is stored, and an email address finds someone too. admin.first.last accounts are hidden from people lists. Most tables also SORT by any column: click the small arrows beside a column name, and click again to reverse. Clicking the column NAME instead opens a checkbox list of that column's values, so you can narrow to one project, supplier, status or person — several columns can be narrowed at once, and they combine. Dates and numbers sort as values rather than as text, and a blank always sinks to the bottom rather than floating to the top, whichever direction you pick. Sorting and column filters are available on Visit Reports, ECNs, FAITs, Suppliers, the Cold Call Log, CSA Listings, the Teradyne Log, Gray Market Requests, MRB, QC Time Tracking and the Panel QC Issue Tracker.",
     render: () => (
       <>
         <P>
@@ -8682,6 +9570,14 @@ const SECTIONS: ManualSection[] = [
           <LI>
             <strong>Created By</strong> — single-select. Filter to tasks
             created by a particular person.
+          </LI>
+          <LI>
+            <strong>Category</strong> — multi-select, beside Project
+            Reference. Shows only tasks filed under the categories you pick,
+            so a search for "label" no longer turns up every task that merely
+            mentions one — pick Label Change instead. A task with no category
+            never matches. On Operations tasks the same control is{" "}
+            <strong>Task Type</strong>.
           </LI>
           <LI>
             <strong>Watching</strong> — single-select, and{" "}

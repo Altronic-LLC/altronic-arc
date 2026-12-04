@@ -1,4 +1,4 @@
-import { graphFetch, graphFetchAll } from "./graph";
+import { GraphError, graphFetch, graphFetchAll } from "./graph";
 import { SITES, SP_PMO_SITE_URL, SP_SUPPLIERS_LIST_ID, USE_MOCK } from "./config";
 import {
   ensureLookupIds,
@@ -21,6 +21,8 @@ import { appendComment, replaceComment } from "@/lib/communicationParser";
 import { annotateMultiChoiceFields, multiPersonField } from "@/lib/graphFields";
 import { MOCK_SUPPLIERS } from "@/data/srmMockData";
 import { mockDelay } from "./mockLatency";
+import { readColumnChoices } from "./columnChoices";
+import { SUPPLIER_CATEGORIES, SUPPLIER_CORE_COMPETENCIES } from "@/types/task";
 
 // =============================================================================
 // "Suppliers List" — the SRM tool's anchor list, on the PMO site. Supplier
@@ -63,6 +65,49 @@ const SELECT =
   "Logo,Communication,Attachments,Created,Modified";
 
 /**
+ * `Category` (2026-12-03) came after the list and is added by
+ * scripts/set-supplier-categories.ps1, which runs separately from any deploy.
+ * Selecting a column a list hasn't got 400s the WHOLE read, so a read asks for
+ * it and, on a 400 only, retries without and remembers (the MRB Watchers
+ * arrangement). A write naming it is then refused, naming the script.
+ */
+let categoryColumnAvailable: boolean | null = null;
+
+/** False once a read has shown the Suppliers List has no Category column. */
+export function supplierCategoryAvailable(): boolean {
+  return categoryColumnAvailable !== false;
+}
+
+/** Tests only. */
+export function __resetSupplierCategoryColumn(): void {
+  categoryColumnAvailable = null;
+}
+
+const CATEGORY_MISSING =
+  "The Suppliers List has no Category column yet - run scripts/set-supplier-categories.ps1 -SetupColumns.";
+
+function refuseCategoryWhileMissing(fields: Record<string, unknown>): void {
+  if (categoryColumnAvailable === false && "Category" in fields) throw new Error(CATEGORY_MISSING);
+}
+
+/** Runs a read with Category in the $select, falling back without it on a 400. */
+async function readWithCategory<T>(read: (select: string) => Promise<T>): Promise<T> {
+  if (categoryColumnAvailable === false) return read(SELECT);
+  try {
+    const out = await read(`${SELECT},Category`);
+    categoryColumnAvailable = true;
+    return out;
+  } catch (err) {
+    if (categoryColumnAvailable === null && err instanceof GraphError && err.status === 400) {
+      const out = await read(SELECT);
+      categoryColumnAvailable = false;
+      return out;
+    }
+    throw err;
+  }
+}
+
+/**
  * Suppliers List multi-choice columns (`displayAs: "checkBoxes"`, confirmed
  * live 2026-09-24). `Status` is SINGLE-value and deliberately absent.
  *
@@ -82,14 +127,36 @@ export async function listSuppliers(): Promise<Supplier[]> {
   // lookupId. Read in parallel and BEST-EFFORT: a refused directory read
   // degrades a buyer to "User #n", never loses the whole list.
   const [items, siteUsers] = await Promise.all([
-    graphFetchAll<GraphListItem>(
-      `/sites/${SITES.pmo}/lists/${listId}/items?$expand=fields($select=${SELECT})&$top=999`,
+    readWithCategory((select) =>
+      graphFetchAll<GraphListItem>(
+        `/sites/${SITES.pmo}/lists/${listId}/items?$expand=fields($select=${select})&$top=999`,
+      ),
     ),
     listSiteUserDirectory(SITES.pmo).catch(() => new Map<number, Person>()),
   ]);
   const suppliers = items.map(toSupplier);
   attachSupplierPeople(suppliers, siteUsers);
   return suppliers.sort(compareSuppliers);
+}
+
+/**
+ * The Sub-Category (CoreCompetency) column's LIVE choices, so a choice Supply Chain adds in
+ * SharePoint is offered with no deploy. SUPPLIER_CORE_COMPETENCIES is only the
+ * fallback (mock mode, or the column can't be read).
+ */
+export async function listSupplierCoreCompetencyChoices(): Promise<string[]> {
+  if (USE_MOCK) return mockDelay([...SUPPLIER_CORE_COMPETENCIES]);
+  return readColumnChoices(SITES.pmo, SP_SUPPLIERS_LIST_ID, "CoreCompetency", SUPPLIER_CORE_COMPETENCIES);
+}
+
+/**
+ * The Category column's LIVE choices — a Category added in SharePoint is
+ * offered with no deploy. SUPPLIER_CATEGORIES is the fallback (mock mode, or
+ * the column can't be read or doesn't exist yet).
+ */
+export async function listSupplierCategoryChoices(): Promise<string[]> {
+  if (USE_MOCK) return mockDelay([...SUPPLIER_CATEGORIES]);
+  return readColumnChoices(SITES.pmo, SP_SUPPLIERS_LIST_ID, "Category", SUPPLIER_CATEGORIES);
 }
 
 export async function getSupplier(id: number): Promise<Supplier | null> {
@@ -101,12 +168,12 @@ export async function getSupplier(id: number): Promise<Supplier | null> {
   // failure into null made a refused or throttled re-read AFTER a successful
   // write report "disappeared after update" and roll the change off screen.
   const [item, siteUsers] = await Promise.all([
-    graphFetch<GraphListItem>(`${itemPath(id)}?$expand=fields($select=${SELECT})`).catch(
-      (err: unknown) => {
-        if (isNotFound(err)) return null;
-        throw err;
-      },
-    ),
+    readWithCategory((select) =>
+      graphFetch<GraphListItem>(`${itemPath(id)}?$expand=fields($select=${select})`),
+    ).catch((err: unknown) => {
+      if (isNotFound(err)) return null;
+      throw err;
+    }),
     listSiteUserDirectory(SITES.pmo).catch(() => new Map<number, Person>()),
   ]);
   if (!item) return null;
@@ -158,6 +225,7 @@ export async function createSupplier(input: SupplierInput): Promise<Supplier> {
       website: input.website.trim(),
       supplierScore: "",
       coreCompetencies: [],
+      category: input.category?.trim() || null,
       status: input.status,
       primarySupplyFocus: input.primarySupplyFocus.trim(),
       panelsOnly: input.panelsOnly,
@@ -181,11 +249,13 @@ export async function createSupplier(input: SupplierInput): Promise<Supplier> {
   }
 
   const listId = requireListId("create the supplier");
+  const fields = buildSupplierCreateFields(input, { assignedBuyer, watchers });
+  refuseCategoryWhileMissing(fields);
   const created = await graphFetch<GraphListItem>(
     `/sites/${SITES.pmo}/lists/${listId}/items`,
     {
       method: "POST",
-      body: JSON.stringify({ fields: buildSupplierCreateFields(input, { assignedBuyer, watchers }) }),
+      body: JSON.stringify({ fields }),
     },
   );
   return (await getSupplier(parseInt(created.id, 10))) ?? toSupplier(created);
@@ -325,6 +395,7 @@ async function updateSupplierFields(
     return mockDelay({ ...next });
   }
 
+  refuseCategoryWhileMissing(fields);
   await graphFetch(`${itemPath(id)}/fields`, {
     method: "PATCH",
     body: JSON.stringify(annotateMultiChoiceFields(fields, SUPPLIER_MULTI_CHOICE_FIELDS)),
@@ -354,6 +425,7 @@ function applyMockFields(next: Supplier, fields: Record<string, unknown>) {
   if ("SupplierIdentifier" in fields) next.supplierIdentifier = String(fields.SupplierIdentifier ?? "");
   if ("CoreCompetency" in fields)
     next.coreCompetencies = (fields.CoreCompetency as Supplier["coreCompetencies"]) ?? [];
+  if ("Category" in fields) next.category = (fields.Category as string | null) || null;
   if ("PrimarySupplyFocus" in fields)
     next.primarySupplyFocus = String(fields.PrimarySupplyFocus ?? "");
   if ("PanelsOnly" in fields) next.panelsOnly = fields.PanelsOnly === true;

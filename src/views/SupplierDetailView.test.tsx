@@ -31,10 +31,10 @@ async function renderDetail(id = 25) {
 }
 
 describe("SupplierDetailView", () => {
-  it("heads the page with the supplier's title", async () => {
+  it("heads the page with the company name, then the BP number", async () => {
     await renderDetail();
     expect(
-      screen.getByRole("heading", { name: "103832-Arrow Electronics", level: 1 }),
+      screen.getByRole("heading", { name: "Arrow Electronics – 103832", level: 1 }),
     ).toBeInTheDocument();
   });
 

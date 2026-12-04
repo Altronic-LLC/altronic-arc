@@ -4,6 +4,7 @@ import {
   createSupplierContact,
   deleteSupplierContact,
   editSupplierContactComment,
+  listSupplierContactCategoryChoices,
   listSupplierContacts,
   setSupplierContactWatchers,
   updateSupplierContactFields,
@@ -23,6 +24,8 @@ import {
   type MentionAutoWatch,
 } from "./mentionAutoWatch";
 import { newlyMentionedHtml } from "@/lib/mentions";
+import { describeListWriteFailure } from "@/lib/listWriteErrors";
+import { NO_EDIT_FAILURE_EMAIL } from "@/api/editFailureReport";
 
 // =============================================================================
 // Supplier Contacts hooks. The whole list is fetched once and scoped to one
@@ -36,6 +39,15 @@ export const SUPPLIER_CONTACTS_KEY = ["supplierContacts"] as const;
 
 function errorToast(message: string) {
   pushToast({ message, variant: "error" });
+}
+
+/** The Contact Category column's live choices (fallback: the built-in three). */
+export function useSupplierContactCategoryChoices() {
+  return useQuery({
+    queryKey: ["supplierContacts", "categoryChoices"] as const,
+    queryFn: listSupplierContactCategoryChoices,
+    staleTime: 10 * 60_000,
+  });
 }
 
 export function useSupplierContacts() {
@@ -125,7 +137,23 @@ export function useDeleteSupplierContact() {
       qc.setQueryData<SupplierContact[]>(SUPPLIER_CONTACTS_KEY, (old) => old?.filter((c) => c.id !== id));
       pushToast({ message: "Contact removed." });
     },
-    onError: (err: Error) => errorToast(`Couldn't remove the contact: ${err.message}`),
+    // Deleting a list item needs more SharePoint permission than editing one,
+    // so somebody who can edit a contact can still be refused here (Teresa
+    // Yurcich-Shannon, 2026-11-30). Say so in words, and offer the edit that
+    // does the same job, rather than the raw Graph error.
+    onError: (err: Error) =>
+      errorToast(
+        describeListWriteFailure(err, {
+          action: "remove this contact",
+          site: "Altronic_PMO",
+          alternative:
+            "You can set its Status to Not Active instead — that needs only edit access.",
+        }),
+      ),
+    // Nothing typed is lost when a delete fails, so the "Save failed" email
+    // has nothing to give back — and for someone without Send-As on the
+    // shared mailbox it fails too, burying the real error under its own.
+    meta: NO_EDIT_FAILURE_EMAIL,
     onSettled: () => qc.invalidateQueries({ queryKey: SUPPLIER_CONTACTS_KEY }),
   });
 }

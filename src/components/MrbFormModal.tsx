@@ -1,12 +1,15 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ClipboardX, Loader2, X } from "lucide-react";
 import type { MrbEntryInput } from "@/types/task";
 import { MRB_DISPOSITIONS, MRB_WHERE_CAUSED } from "@/types/task";
 import { useCreateMrbEntry } from "@/hooks/useMrb";
+import { useSuppliers } from "@/hooks/useSuppliers";
+import { supplierNameSuggestions } from "@/lib/supplierMrb";
 import { MRB_FIELD_BY_KEY } from "@/lib/mrbFields";
 import { expectedPricePerIssue, formatMoney } from "@/lib/mrbMapper";
 import { fromDateInputValue, toDateInputValue } from "@/lib/spDates";
 import { ChoiceSelect } from "./SearchableSelect";
+import { SuggestInput } from "./SuggestInput";
 import { AutoGrowTextarea } from "./AutoGrowTextarea";
 import { DateField } from "./DateField";
 import { YES, YesNoField } from "./YesNoField";
@@ -50,6 +53,11 @@ export function MrbFormModal({ onClose, onSaved }: MrbFormModalProps) {
   const [oldPartNumber, setOldPartNumber] = useState("");
   const [description, setDescription] = useState("");
   const [vendorName, setVendorName] = useState("");
+  // The suppliers' own spelling, offered as the vendor is typed, so the entry
+  // shows on that supplier's page (BusinessIT#84, lib/supplierMrb.ts). Free
+  // text still — a vendor not on the Suppliers List can be typed as before.
+  const { data: suppliers = [] } = useSuppliers();
+  const vendorSuggestions = useMemo(() => supplierNameSuggestions(suppliers), [suppliers]);
   const [mrbDate, setMrbDate] = useState<Date | null>(() =>
     fromDateInputValue(toDateInputValue(new Date())),
   );
@@ -193,12 +201,15 @@ export function MrbFormModal({ onClose, onSaved }: MrbFormModalProps) {
                 className="input"
               />
             </Field>
-            <Field label="Vendor Name">
-              <input
+            {/* `plain`: the suggestion list's chevron is a button, and a
+                button inside a <label> steals its click. */}
+            <Field label="Vendor Name" plain>
+              <SuggestInput
                 value={vendorName}
-                onChange={(e) => setVendorName(e.target.value)}
+                onChange={setVendorName}
+                options={vendorSuggestions}
                 disabled={busy}
-                className="input"
+                ariaLabel="Vendor Name"
               />
             </Field>
             <Field label="MRB Date" required>

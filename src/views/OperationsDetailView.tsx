@@ -53,12 +53,14 @@ import { OperationsStatusBadge } from "@/components/operationsAtoms";
 import { SingleSelect } from "@/components/SearchableSelect";
 import { LoadingTasks } from "@/components/LoadingTasks";
 import { DetailTopBar } from "@/components/DetailTopBar";
+import { tabLabel } from "@/lib/openItems";
 import { FromQuoteLink } from "@/components/FromQuoteLink";
 import { useDirectoryPeople } from "@/hooks/useDirectory";
 import { mergePeople } from "@/lib/people";
 import { isCommittableDate, toIsoDate } from "@/lib/dateInput";
 import { DateField } from "@/components/DateField";
 import { cn } from "@/lib/cn";
+import { commentAudience } from "@/lib/people";
 
 /**
  * Operations task detail — mirrors DetailView.tsx's structure and behavior,
@@ -282,7 +284,11 @@ export function OperationsDetailView() {
 
   return (
     <div className="mx-auto max-w-[1400px] px-4 py-4 sm:px-6 sm:py-6">
-      <DetailTopBar category="Operational Tasks" listTo="/operations/tasks" />
+      <DetailTopBar
+          category="Operational Tasks"
+          listTo="/operations/tasks"
+          keepOpenLabel={tabLabel(task.taskNumber, task.title)}
+        />
 
       <div className="flex flex-col gap-4 lg:flex-row">
         <div className="flex min-w-0 flex-1 flex-col gap-4">
@@ -372,13 +378,13 @@ export function OperationsDetailView() {
             </h2>
             {/* A failed post is reported by the composer, which puts the
                 comment back in the box. */}
-            <CommentComposer
+            <CommentComposer notifies={commentAudience(task.watchers, task.assigned)}
               draftKey={`opsTask:${taskId}`} onSubmit={handleAddComment} mentionablePeople={mentionCandidates} uploadFile={uploadCommentFile} />
             {newExternalComments.length > 0 && (
               <NewCommentsBanner comments={newExternalComments} onShow={handleShowNewComments} />
             )}
             <div className="mt-5">
-              <CommentThread
+              <CommentThread notifies={commentAudience(task.watchers, task.assigned)}
                 uploadFile={uploadCommentFile}
                 comments={displayedComments}
                 currentUserEmail={currentUser.email}

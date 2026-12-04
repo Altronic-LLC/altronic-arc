@@ -28,6 +28,7 @@ import { CommentThread } from "@/components/CommentThread";
 import { DetailTopBar } from "@/components/DetailTopBar";
 import { LoadingTasks } from "@/components/LoadingTasks";
 import { PersonMultiField } from "@/components/PersonMultiField";
+import { commentAudience } from "@/lib/people";
 
 // =============================================================================
 // One ARC Feature Request.
@@ -119,7 +120,7 @@ export function FeatureRequestDetailView() {
 
   return (
     <div className="mx-auto flex max-w-[1200px] flex-col gap-4 px-4 py-4 sm:px-6 sm:py-6">
-      <DetailTopBar category="Feature Requests" listTo="/feature-requests" />
+      <DetailTopBar category="Feature Requests" listTo="/feature-requests" keepOpenLabel={featureRequestLabel(request)} />
 
       <div className="flex flex-wrap items-start gap-3">
         <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-ajax-yellow/10 text-ajax-yellow">
@@ -155,14 +156,14 @@ export function FeatureRequestDetailView() {
             <h2 className="mb-3 font-display text-sm font-semibold uppercase tracking-wider text-fg-muted">
               Comments
             </h2>
-            <CommentComposer
+            <CommentComposer notifies={commentAudience(request.watchers, request.requestedBy)}
               draftKey={`featureRequest:${requestId}`}
               onSubmit={handleAddComment}
               mentionablePeople={mentionCandidates}
               uploadFile={uploadCommentFile}
             />
             <div className="mt-5">
-              <CommentThread
+              <CommentThread notifies={commentAudience(request.watchers, request.requestedBy)}
                 comments={request.comments}
                 currentUserEmail={currentUser.email}
                 currentUserName={currentUser.displayName}

@@ -65,6 +65,7 @@ import { estimatedHoursProblem, parseEstimatedHours, scheduleProblem } from "@/l
 import { panelTaskWorkItem } from "@/lib/panelCapacity";
 import { pushToast } from "@/components/Toast";
 import { chainWaitingOn, ORDER_HOLD_TASK_STATUS } from "@/lib/panelOrderChain";
+import { commentAudience } from "@/lib/people";
 
 export function PanelTaskDetailView() {
   const { id } = useParams<{ id: string }>();
@@ -209,7 +210,7 @@ export function PanelTaskDetailView() {
 
   return (
     <div className="mx-auto max-w-[1400px] px-4 py-4 sm:px-6 sm:py-6">
-      <DetailTopBar category="Panel Tasks" listTo="/panels/tasks" />
+      <DetailTopBar category="Panel Tasks" listTo="/panels/tasks" keepOpenLabel={task.title} />
 
       <div className="flex flex-col gap-4 lg:flex-row">
         {/* Main column */}
@@ -271,10 +272,10 @@ export function PanelTaskDetailView() {
             <h2 className="mb-3 font-display text-sm font-semibold uppercase tracking-wider text-fg-muted">
               Comments
             </h2>
-            <CommentComposer
+            <CommentComposer notifies={commentAudience(task.watchers, task.assigned)}
               draftKey={`panelTask:${taskId}`} onSubmit={handleAddComment} mentionablePeople={mentionCandidates} uploadFile={uploadCommentFile} />
             <div className="mt-5">
-              <CommentThread
+              <CommentThread notifies={commentAudience(task.watchers, task.assigned)}
                 uploadFile={uploadCommentFile}
                 comments={task.comments}
                 currentUserEmail={currentUser.email}

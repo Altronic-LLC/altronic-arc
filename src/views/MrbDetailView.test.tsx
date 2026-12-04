@@ -209,3 +209,19 @@ describe("MrbDetailView — the Panel department flag", () => {
     expect(input.whereCaused).toBe("Operator Error");
   });
 });
+
+// BusinessIT#84. The Suppliers list is read through its real mock branch —
+// the demo suppliers include Arrow Electronics (id 25, BP 103832).
+describe("MrbDetailView — the supplier the vendor matches", () => {
+  it("links to the supplier a legacy vendor's BP number names", async () => {
+    render(entry({ vendorName: "103832 Arrow Electronics Inc" }));
+    const link = await screen.findByRole("link", { name: /Supplier: Arrow Electronics/ });
+    expect(link).toHaveAttribute("href", "/supply-chain/supplier/25");
+  });
+
+  it("adds no link for a vendor that isn't on the Suppliers list", async () => {
+    render(entry({ vendorName: "Altronic LLC" }));
+    await screen.findByText("Altronic LLC");
+    expect(screen.queryByRole("link", { name: /^Supplier:/ })).not.toBeInTheDocument();
+  });
+});
