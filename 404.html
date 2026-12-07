@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<!--
+  Redirect-only page for the OLD address, https://altronic-llc.github.io/altronic-arc/.
+  ARC moved to https://arc.altronic-llc.com in 2026-12. Publish this file as BOTH
+  index.html and 404.html in a public repo named Altronic-LLC/altronic-arc with
+  GitHub Pages on, so every old link (/altronic-arc/task/3344?x=1#y) lands on the
+  same page at the new address (/task/3344?x=1#y). It carries no ARC code or data.
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="robots" content="noindex" />
+    <title>ARC has moved</title>
+    <script>
+      (function () {
+        var path = location.pathname.replace(/^\/altronic-arc(?=\/|$)/i, "") || "/";
+        location.replace("https://arc.altronic-llc.com" + path + location.search + location.hash);
+      })();
+    </script>
+    <noscript><meta http-equiv="refresh" content="0; url=https://arc.altronic-llc.com/" /></noscript>
+  </head>
+  <body style="font-family: sans-serif; padding: 2rem">
+    <p>ARC has moved to <a href="https://arc.altronic-llc.com/">arc.altronic-llc.com</a>.</p>
+  </body>
+</html>
